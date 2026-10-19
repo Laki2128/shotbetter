@@ -1,0 +1,950 @@
+/* Copyright 2009-2011 Yorba Foundation
+ *
+ * This software is licensed under the GNU LGPL (version 2.1 or later).
+ * See the COPYING file in this distribution. 
+ */
+
+// defined by ./configure or Makefile and included by gcc -D
+public extern const string _PREFIX;
+public extern const string _VERSION;
+public extern const string GETTEXT_PACKAGE;
+public extern const string _LIB;
+
+namespace Resources {
+    public const string APP_TITLE = "Shotbetter";
+    public const string APP_LIBRARY_ROLE = _("Photo Manager");
+    public const string APP_DIRECT_ROLE = _("Photo Viewer");
+    public const string APP_VERSION = _VERSION;
+    public const string COPYRIGHT = _("Copyright 2009-2011 Yorba Foundation\nShotbetter fork Copyright 2026 laki");
+    public const string APP_GETTEXT_PACKAGE = GETTEXT_PACKAGE;
+    
+    public const string WEBSITE_URL = "https://lakiweb.net/article/gtk2/shotbetter/index.html";
+    public const string WIKI_URL = "https://lakiweb.net/article/gtk2/shotbetter/wiki.html";
+    public const string FAQ_URL = "https://lakiweb.net/article/gtk2/shotbetter/faq.html";
+    public const string DIR_PATTERN_URI_SYSWIDE = "ghelp:shotbetter?other-files";
+
+    private const string LIB = _LIB;
+
+    public const string PREFIX = _PREFIX;
+
+    public const double TRANSIENT_WINDOW_OPACITY = 0.90;
+    
+    public const int DEFAULT_ICON_SCALE = 24;
+    
+    public const string[] AUTHORS = {
+        "laki",
+        null
+    };
+
+    public const string LICENSE = """
+Shotbetter is free software; you can redistribute it and/or modify it under the 
+terms of the GNU Lesser General Public License as published by the Free 
+Software Foundation; either version 2.1 of the License, or (at your option) 
+any later version.
+
+Shotbetter is distributed in the hope that it will be useful, but WITHOUT 
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public License for 
+more details.
+
+You should have received a copy of the GNU Lesser General Public License 
+along with Shotbetter; if not, write to the Free Software Foundation, Inc., 
+51 Franklin St, Fifth Floor, Boston, MA  02110-1301 USA
+""";
+
+    public const string CLOCKWISE = "object-rotate-right";
+    public const string COUNTERCLOCKWISE = "object-rotate-left";
+    public const string HFLIP = "object-flip-horizontal";
+    public const string VFLIP = "object-flip-vertical";
+    public const string CROP = "shotbetter-crop";
+    public const string REDEYE = "shotbetter-redeye";
+    public const string ADJUST = "shotbetter-adjust";
+    public const string PIN_TOOLBAR = "shotbetter-pin-toolbar";
+    public const string MAKE_PRIMARY = "shotbetter-make-primary";
+    public const string IMPORT = "shotbetter-import";
+    public const string IMPORT_ALL = "shotbetter-import-all";
+    public const string ENHANCE = "shotbetter-auto-enhance";
+    public const string CROP_PIVOT_RETICLE = "shotbetter-crop-pivot-reticle";
+    public const string PUBLISH = "applications-internet";
+    public const string MERGE = "shotbetter-merge-events";
+    public const string SEARCHBOX_FIND = "shotbetter-searchbox-find";
+    public const string SEARCHBOX_CLEAR = "shotbetter-searchbox-clear";
+
+    public const string ICON_APP = "shotbetter.svg";
+    public const string ICON_APP16 = "shotbetter-16.svg";
+    public const string ICON_APP24 = "shotbetter-24.svg";
+    
+    public const string APP_ICONS[] = { ICON_APP, ICON_APP16, ICON_APP24 };
+    
+    public const string ICON_ABOUT_LOGO = "shotbetter-street.jpg";
+    public const string ICON_GENERIC_PLUGIN = "generic-plugin.png";
+    public const string ICON_SLIDESHOW_EXTENSION_POINT = "slideshow-extension-point";
+    public const string ICON_RATING_REJECTED = "rejected.svg";
+    public const string ICON_RATING_ONE = "one-star.svg";
+    public const string ICON_RATING_TWO = "two-stars.svg";
+    public const string ICON_RATING_THREE = "three-stars.svg";
+    public const string ICON_RATING_FOUR = "four-stars.svg";
+    public const string ICON_RATING_FIVE = "five-stars.svg";
+    public const string ICON_FILTER_REJECTED_OR_BETTER = "all-rejected.png";
+    public const int ICON_FILTER_REJECTED_OR_BETTER_FIXED_SIZE = 32;
+    public const string ICON_FILTER_UNRATED_OR_BETTER = "shotbetter-16.svg";
+    public const int ICON_FILTER_UNRATED_OR_BETTER_FIXED_SIZE = 16;
+    public const string ICON_FILTER_ONE_OR_BETTER = "one-star-filter-plus.svg";
+    public const string ICON_FILTER_TWO_OR_BETTER = "two-star-filter-plus.svg";
+    public const string ICON_FILTER_THREE_OR_BETTER = "three-star-filter-plus.svg";
+    public const string ICON_FILTER_FOUR_OR_BETTER = "four-star-filter-plus.svg";
+    public const string ICON_FILTER_FIVE = "five-star-filter.svg";
+    public const string ICON_ZOOM_IN = "zoom-in.png";
+    public const string ICON_ZOOM_OUT = "zoom-out.png";
+    public const int ICON_ZOOM_SCALE = 16;
+
+    public const string ICON_CAMERAS = "camera-photo";
+    public const string ICON_EVENTS = "multiple-events";
+    public const string ICON_ONE_EVENT = "one-event";
+    public const string ICON_ONE_TAG = "one-tag";
+    public const string ICON_TAGS = "multiple-tags";
+    public const string ICON_FOLDER_CLOSED = "folder";
+    public const string ICON_FOLDER_OPEN = "folder-open";
+    public const string ICON_IMPORTING = "go-down";
+    public const string ICON_LAST_IMPORT = "document-open-recent";
+    public const string ICON_MISSING_FILES = "process-stop";
+    public const string ICON_PHOTOS = "shotbetter-16";
+    public const string ICON_SINGLE_PHOTO = "image-x-generic";
+    public const string ICON_FILTER_PHOTOS = "filter-photos";
+    public const string ICON_FILTER_PHOTOS_DISABLED = "filter-photos-disabled";
+    public const string ICON_FILTER_VIDEOS = "filter-videos";
+    public const string ICON_FILTER_VIDEOS_DISABLED = "filter-videos-disabled";
+    public const string ICON_FILTER_RAW = "filter-raw";
+    public const string ICON_FILTER_RAW_DISABLED = "filter-raw-disabled";
+    public const string ICON_FILTER_FLAGGED = "filter-flagged";
+    public const string ICON_FILTER_FLAGGED_DISABLED = "filter-flagged-disabled";
+    public const string ICON_TRASH_EMPTY = "user-trash";
+    public const string ICON_TRASH_FULL = "user-trash-full";
+    public const string ICON_VIDEOS_PAGE = "videos-page";
+    public const string ICON_FLAGGED_PAGE = "flag-page";
+    public const string ICON_FLAGGED_TRINKET = "flag-trinket.png";
+
+    public const string ROTATE_CW_MENU = _("Rotate _Right");
+    public const string ROTATE_CW_LABEL = _("Rotate");
+    public const string ROTATE_CW_FULL_LABEL = _("Rotate Right");
+    public const string ROTATE_CW_TOOLTIP = _("Rotate the photos right (press Ctrl to rotate left)");
+    
+    public const string ROTATE_CCW_MENU = _("Rotate _Left");
+    public const string ROTATE_CCW_LABEL = _("Rotate");
+    public const string ROTATE_CCW_FULL_LABEL = _("Rotate Left");
+    public const string ROTATE_CCW_TOOLTIP = _("Rotate the photos left");
+    
+    public const string HFLIP_MENU = _("Flip Hori_zontally");
+    public const string HFLIP_LABEL = _("Flip Horizontally");
+    
+    public const string VFLIP_MENU = _("Flip Verti_cally");
+    public const string VFLIP_LABEL = _("Flip Vertically");
+    
+    public const string ENHANCE_MENU = _("_Enhance");
+    public const string ENHANCE_LABEL = _("Enhance");
+    public const string ENHANCE_TOOLTIP = _("Automatically improve the photo's appearance");
+    
+    public const string CROP_MENU = _("_Crop");
+    public const string CROP_LABEL = _("Crop");
+    public const string CROP_TOOLTIP = _("Crop the photo's size");
+    
+    public const string RED_EYE_MENU = _("_Red-eye");
+    public const string RED_EYE_LABEL = _("Red-eye");
+    public const string RED_EYE_TOOLTIP = _("Reduce or eliminate any red-eye effects in the photo");
+    
+    public const string ADJUST_MENU = _("_Adjust");
+    public const string ADJUST_LABEL = _("Adjust");
+    public const string ADJUST_TOOLTIP = _("Adjust the photo's color and tone");
+    
+    public const string REVERT_MENU = _("Re_vert to Original");
+    public const string REVERT_LABEL = _("Revert to Original");
+    
+    public const string REVERT_EDITABLE_MENU = _("Revert External E_dits");
+    public const string REVERT_EDITABLE_TOOLTIP = _("Revert to the master photo");
+    
+    public const string SET_BACKGROUND_MENU = _("Set as _Desktop Background");
+    public const string SET_BACKGROUND_TOOLTIP = _("Set selected image to be the new desktop background");
+    public const string SET_BACKGROUND_SLIDESHOW_MENU = _("Set as _Desktop Slideshow...");
+    
+    public const string UNDO_MENU = _("_Undo");
+    public const string UNDO_LABEL = _("Undo");
+    
+    public const string REDO_MENU = _("_Redo");
+    public const string REDO_LABEL = _("Redo");
+    
+    public const string RENAME_EVENT_MENU = _("Re_name Event...");
+    public const string RENAME_EVENT_LABEL = _("Rename Event");
+    
+    public const string MAKE_KEY_PHOTO_MENU = _("Make _Key Photo for Event");
+    public const string MAKE_KEY_PHOTO_LABEL = _("Make Key Photo for Event");
+    
+    public const string NEW_EVENT_MENU = _("_New Event");
+    public const string NEW_EVENT_LABEL = _("New Event");
+            
+    public const string SET_PHOTO_EVENT_LABEL = _("Move Photos");
+    public const string SET_PHOTO_EVENT_TOOLTIP = _("Move photos to an event");
+    
+    public const string MERGE_MENU = _("_Merge Events");
+    public const string MERGE_LABEL = _("Merge");
+
+    public const string RATING_MENU = _("_Set Rating");
+    public const string RATING_LABEL = _("Set Rating");
+    public const string RATING_TOOLTIP = _("Change the rating of your photo");
+
+    public const string INCREASE_RATING_MENU = _("_Increase");
+    public const string INCREASE_RATING_LABEL = _("Increase Rating");
+    
+    public const string DECREASE_RATING_MENU = _("_Decrease");
+    public const string DECREASE_RATING_LABEL = _("Decrease Rating");
+
+    public const string RATE_UNRATED_MENU = _("_Unrated");
+    public const string RATE_UNRATED_COMBO_BOX = _("Unrated");
+    public const string RATE_UNRATED_LABEL = _("Rate Unrated");
+    public const string RATE_UNRATED_PROGRESS = _("Setting as unrated");
+    public const string RATE_UNRATED_TOOLTIP = _("Remove any ratings");
+    
+    public const string RATE_REJECTED_MENU = _("_Rejected");
+    public const string RATE_REJECTED_COMBO_BOX = _("Rejected");
+    public const string RATE_REJECTED_LABEL = _("Rate Rejected");
+    public const string RATE_REJECTED_PROGRESS = _("Setting as rejected");
+    public const string RATE_REJECTED_TOOLTIP = _("Set rating to rejected");
+    
+    public const string DISPLAY_REJECTED_ONLY_MENU = _("Rejected _Only");
+    public const string DISPLAY_REJECTED_ONLY_LABEL = _("Rejected Only");
+    public const string DISPLAY_REJECTED_ONLY_TOOLTIP = _("Show only rejected photos");
+    
+    public const string DISPLAY_REJECTED_OR_HIGHER_MENU = _("All + _Rejected");
+    public const string DISPLAY_REJECTED_OR_HIGHER_LABEL = _("Show all photos, including rejected");
+    public const string DISPLAY_REJECTED_OR_HIGHER_TOOLTIP = _("Show all photos, including rejected");
+    
+    public const string DISPLAY_UNRATED_OR_HIGHER_MENU = _("_All Photos");
+    public const string DISPLAY_UNRATED_OR_HIGHER_LABEL = _("Show all photos");
+    public const string DISPLAY_UNRATED_OR_HIGHER_TOOLTIP = _("Show all photos");
+
+    public const string VIEW_RATINGS_MENU = _("_Ratings");
+    public const string VIEW_RATINGS_TOOLTIP = _("Display each photo's rating");
+
+    public const string FILTER_PHOTOS_MENU = _("_Filter Photos");
+    public const string FILTER_PHOTOS_LABEL = _("Filter Photos");
+    public const string FILTER_PHOTOS_TOOLTIP = _("Limit the number of photos displayed based on a filter");
+    
+    public const string DUPLICATE_PHOTO_MENU = _("_Duplicate");
+    public const string DUPLICATE_PHOTO_LABEL = _("Duplicate");
+    public const string DUPLICATE_PHOTO_TOOLTIP = _("Make a duplicate of the photo");
+
+    public const string EXPORT_MENU = _("_Export...");
+    
+    public const string PRINT_MENU = _("_Print...");
+    
+    public const string PUBLISH_MENU = _("Pu_blish...");
+    public const string PUBLISH_LABEL = _("Publish");
+    public const string PUBLISH_TOOLTIP = _("Publish to various websites");
+
+    public const string EDIT_TITLE_MENU = _("E_dit Title...");
+    public const string EDIT_TITLE_LABEL = _("Edit Title");
+
+    public const string ADJUST_DATE_TIME_MENU = _("_Adjust Date and Time...");
+    public const string ADJUST_DATE_TIME_LABEL = _("Adjust Date and Time");
+    
+    public const string ADD_TAGS_MENU = _("Add _Tags...");
+    public const string ADD_TAGS_TITLE = _("Add Tags");
+
+    public const string PREFERENCES_MENU = _("_Preferences");
+    
+    public const string EXTERNAL_EDIT_MENU = _("_Open With External Editor");
+    
+    public const string EXTERNAL_EDIT_RAW_MENU = _("Open With RA_W Editor");
+    
+    public const string SEND_TO_MENU = _("Send _To...");
+    
+    public const string FIND_MENU = _("_Find...");
+    public const string FIND_LABEL = _("Find");
+    public const string FIND_TOOLTIP = _("Find an image by typing text that appears in its name or tags");
+    
+    public const string FLAG_MENU = _("_Flag");
+    
+    public const string UNFLAG_MENU = _("Un_flag");
+    
+    public string launch_editor_failed(Error err) {
+        return _("Unable to launch editor: %s").printf(err.message);
+    }
+    
+    public string add_tags_label(string[] names) {
+        if (names.length == 1)
+            return _("Add Tag \"%s\"").printf(names[0]);
+        else if (names.length == 2)
+            return _("Add Tags \"%s\" and \"%s\"").printf(names[0], names[1]);
+        else
+            return _("Add Tags");
+    }
+    
+    public string delete_tag_menu(string name) {
+        return _("_Delete Tag \"%s\"").printf(name);
+    }
+    
+    public string delete_tag_label(string name) {
+        return _("Delete Tag \"%s\"").printf(name);
+    }
+    
+    public string delete_tag_tooltip(string name, int count) {
+        return ngettext("Remove the tag \"%s\" from one photo", "Remove the tag \"%s\" from %d photos",
+            count).printf(name, count);
+    }
+    
+    public const string DEFAULT_SAVED_SEARCH_NAME = _("Saved Search");
+    
+    public string delete_search_menu(string name) {
+        return _("_Delete Search \"%s\"").printf(name);
+    }
+    
+    public string delete_search_tooltip(string name) {
+        return _("Delete saved search: \"%s\"").printf(name);
+    }
+    
+    public const string DELETE_TAG_TITLE = _("Delete Tag");
+    
+    public string rename_tag_menu(string name) {
+        return _("Re_name Tag \"%s\"...").printf(name);
+    }
+    
+    public string rename_tag_label(string old_name, string new_name) {
+        return _("Rename Tag \"%s\" to \"%s\"").printf(old_name, new_name);
+    }
+    
+    public string rename_tag_tooltip(string name) {
+        return _("Rename the tag \"%s\"").printf(name);
+    }
+    
+    public const string RENAME_TAG_TITLE = _("Rename Tag");
+    
+    public const string MODIFY_TAGS_MENU = _("Modif_y Tags...");
+    public const string MODIFY_TAGS_LABEL = _("Modify Tags");
+    
+    public string tag_photos_label(string name, int count) {
+        return ((count == 1) ? _("Tag Photo as \"%s\"") : _("Tag Photos as \"%s\"")).printf(name);
+    }
+    
+    public string tag_photos_tooltip(string name, int count) {
+        return ((count == 1) ? _("Tag the selected photo as \"%s\"") :
+            _("Tag the selected photos as \"%s\"")).printf(name);
+    }
+    
+    public string untag_photos_menu(string name, int count) {
+        return ((count == 1) ? _("Remove Tag \"%s\" From _Photo") :
+            _("Remove Tag \"%s\" From _Photos")).printf(name);
+    }
+    
+    public string untag_photos_label(string name, int count) {
+        return ((count == 1) ? _("Remove Tag \"%s\" From Photo") :
+            _("Remove Tag \"%s\" From Photos")).printf(name);
+    }
+    
+    public string untag_photos_tooltip(string name, int count) {
+        return ((count == 1) ? _("Remove tag \"%s\" from the selected photo") :
+            _("Remove tag \"%s\" from the selected photos")).printf(name);
+    }
+    
+    public static string rename_tag_exists_message(string name) {
+        return _("Unable to rename tag to \"%s\" because the tag already exists.").printf(name);
+    }
+
+    public const string ALBUMS_MENU = _("_Albums");
+    public const string NEW_ALBUM_MENU = _("New _Album...");
+    public const string NEW_ALBUM_TITLE = _("New Album");
+    public const string ADD_TO_ALBUM_MENU = _("Add to A_lbum...");
+    public const string RENAME_ALBUM_TITLE = _("Rename Album");
+    public const string DELETE_ALBUM_TITLE = _("Delete Album");
+    public const string ALBUM_NAME_LABEL = _("Album name:");
+
+    public string new_album_label(string name) {
+        return _("Create Album \"%s\"").printf(name);
+    }
+
+    public string add_to_album_label(string name, int count) {
+        return ((count == 1) ? _("Add Photo to Album \"%s\"") :
+            _("Add Photos to Album \"%s\"")).printf(name);
+    }
+
+    public string add_to_album_tooltip(string name, int count) {
+        return ((count == 1) ? _("Add the selected photo to the album \"%s\"") :
+            _("Add the selected photos to the album \"%s\"")).printf(name);
+    }
+
+    public string remove_from_album_menu(string name, int count) {
+        return _("Remove From Album \"%s\"").printf(name);
+    }
+
+    public string remove_from_album_label(string name, int count) {
+        return ((count == 1) ? _("Remove Photo From Album \"%s\"") :
+            _("Remove Photos From Album \"%s\"")).printf(name);
+    }
+
+    public string remove_from_album_tooltip(string name, int count) {
+        return ((count == 1) ? _("Remove the selected photo from the album \"%s\"") :
+            _("Remove the selected photos from the album \"%s\"")).printf(name);
+    }
+
+    public string rename_album_menu(string name) {
+        return _("Re_name Album \"%s\"...").printf(name);
+    }
+
+    public string rename_album_label(string old_name, string new_name) {
+        return _("Rename Album \"%s\" to \"%s\"").printf(old_name, new_name);
+    }
+
+    public string rename_album_tooltip(string name) {
+        return _("Rename the album \"%s\"").printf(name);
+    }
+
+    public string delete_album_menu(string name) {
+        return _("_Delete Album \"%s\"").printf(name);
+    }
+
+    public string delete_album_label(string name) {
+        return _("Delete Album \"%s\"").printf(name);
+    }
+
+    public string delete_album_tooltip(string name, int count) {
+        if (count == 0)
+            return _("Delete the album \"%s\"").printf(name);
+
+        return ngettext("Delete the album \"%s\" (its photo stays in the library)",
+            "Delete the album \"%s\" (its %d photos stay in the library)", count)
+            .printf(name, count);
+    }
+
+    public static string album_exists_message(string name) {
+        return _("An album named \"%s\" already exists.").printf(name);
+    }
+
+    public static string rename_album_exists_message(string name) {
+        return _("Unable to rename album to \"%s\" because the album already exists.").printf(name);
+    }
+    
+    public string delete_search_label(string name) {
+        return _("Delete Search \"%s\"").printf(name);
+    }
+    
+    public static string rename_search_exists_message(string name) {
+        return _("Unable to rename search to \"%s\" because the search already exists.").printf(name);
+    }
+    
+    public const string DELETE_SAVED_SEARCH_DIALOG_TITLE = _("Delete Search");
+    
+    public string edit_search_menu(string name) {
+        return _("_Edit Search \"%s\"...").printf(name);
+    }
+    
+    public string edit_search_tooltip(string name) {
+        return _("Edit the search \"%s\"").printf(name);
+    }
+    
+    public string rename_search_menu(string name) {
+        return _("Re_name Search \"%s\"...").printf(name);
+    }
+    
+    public string rename_search_tooltip(string name) {
+        return _("Rename the search \"%s\"").printf(name);
+    }
+    
+    public string rename_search_label(string old_name, string new_name) {
+        return _("Rename Search \"%s\" to \"%s\"").printf(old_name, new_name);
+    }
+
+    
+    private unowned string rating_menu(Rating rating) {
+        switch (rating) {
+            case Rating.REJECTED:
+                return RATE_REJECTED_MENU;
+            case Rating.UNRATED:
+                return RATE_UNRATED_MENU;
+            case Rating.ONE:
+                return RATE_ONE_MENU;
+            case Rating.TWO:
+                return RATE_TWO_MENU;
+            case Rating.THREE:
+                return RATE_THREE_MENU;
+            case Rating.FOUR:
+                return RATE_FOUR_MENU;
+            case Rating.FIVE:
+                return RATE_FIVE_MENU;
+            default:
+                return RATE_UNRATED_MENU;
+        }
+    }
+
+    private unowned string rating_label(Rating rating) {
+        switch (rating) {
+            case Rating.REJECTED:
+                return RATE_REJECTED_LABEL;
+            case Rating.UNRATED:
+                return RATE_UNRATED_LABEL;
+            case Rating.ONE:
+                return RATE_ONE_LABEL;
+            case Rating.TWO:
+                return RATE_TWO_LABEL;
+            case Rating.THREE:
+                return RATE_THREE_LABEL;
+            case Rating.FOUR:
+                return RATE_FOUR_LABEL;
+            case Rating.FIVE:
+                return RATE_FIVE_LABEL;
+            default:
+                return RATE_UNRATED_LABEL;
+        }
+    }
+    
+    private unowned string rating_combo_box(Rating rating) {
+        switch (rating) {
+            case Rating.REJECTED:
+                return RATE_REJECTED_COMBO_BOX;
+            case Rating.UNRATED:
+                return RATE_UNRATED_COMBO_BOX;
+            case Rating.ONE:
+                return RATE_ONE_MENU;
+            case Rating.TWO:
+                return RATE_TWO_MENU;
+            case Rating.THREE:
+                return RATE_THREE_MENU;
+            case Rating.FOUR:
+                return RATE_FOUR_MENU;
+            case Rating.FIVE:
+                return RATE_FIVE_MENU;
+            default:
+                return RATE_UNRATED_MENU;
+        }
+    }
+    
+    private string get_rating_filter_tooltip(RatingFilter filter) {
+        switch (filter) {
+            case RatingFilter.REJECTED_OR_HIGHER:
+                return Resources.DISPLAY_REJECTED_OR_HIGHER_TOOLTIP;
+            
+            case RatingFilter.ONE_OR_HIGHER:
+                return Resources.DISPLAY_ONE_OR_HIGHER_TOOLTIP;
+            
+            case RatingFilter.TWO_OR_HIGHER:
+                return Resources.DISPLAY_TWO_OR_HIGHER_TOOLTIP;
+            
+            case RatingFilter.THREE_OR_HIGHER:
+                return Resources.DISPLAY_THREE_OR_HIGHER_TOOLTIP;
+            
+            case RatingFilter.FOUR_OR_HIGHER:
+                return Resources.DISPLAY_FOUR_OR_HIGHER_TOOLTIP;
+            
+            case RatingFilter.FIVE_ONLY:
+            case RatingFilter.FIVE_OR_HIGHER:
+                return Resources.DISPLAY_FIVE_OR_HIGHER_TOOLTIP;
+            
+            case RatingFilter.REJECTED_ONLY:
+                return Resources.DISPLAY_REJECTED_ONLY_TOOLTIP;
+            
+            case RatingFilter.UNRATED_OR_HIGHER:
+            default:
+                return Resources.DISPLAY_UNRATED_OR_HIGHER_TOOLTIP;
+        }
+    }
+
+    private string rating_progress(Rating rating) {
+        switch (rating) {
+            case Rating.REJECTED:
+                return RATE_REJECTED_PROGRESS;
+            case Rating.UNRATED:
+                return RATE_UNRATED_PROGRESS;
+            case Rating.ONE:
+                return RATE_ONE_PROGRESS;
+            case Rating.TWO:
+                return RATE_TWO_PROGRESS;
+            case Rating.THREE:
+                return RATE_THREE_PROGRESS;
+            case Rating.FOUR:
+                return RATE_FOUR_PROGRESS;
+            case Rating.FIVE:
+                return RATE_FIVE_PROGRESS;
+            default:
+                return RATE_UNRATED_PROGRESS;
+        }
+    }
+
+    // TODO: remove unicode stars from the code, replace with HTML escape
+    private string get_stars(Rating rating) {
+        switch (rating) {
+            case Rating.ONE:
+                return "★";
+            case Rating.TWO:
+                return "★★";
+            case Rating.THREE:
+                return "★★★";
+            case Rating.FOUR:
+                return "★★★★";
+            case Rating.FIVE:
+                return "★★★★★";
+            default:
+                return "";
+        }
+    }
+
+    private Gdk.Pixbuf? get_rating_trinket(Rating rating, int scale) {
+        switch (rating) {
+            case Rating.REJECTED:
+                return Resources.get_icon(Resources.ICON_RATING_REJECTED, scale);
+            // case Rating.UNRATED needs no icon
+            case Rating.ONE:
+                return Resources.get_icon(Resources.ICON_RATING_ONE, scale);
+            case Rating.TWO:
+                return Resources.get_icon(Resources.ICON_RATING_TWO, scale*2);
+            case Rating.THREE:
+                return Resources.get_icon(Resources.ICON_RATING_THREE, scale*3);
+            case Rating.FOUR:
+                return Resources.get_icon(Resources.ICON_RATING_FOUR, scale*4);
+            case Rating.FIVE:
+                return Resources.get_icon(Resources.ICON_RATING_FIVE, scale*5);
+            default:
+                return null;
+        }
+    }
+    
+    private void generate_rating_strings() {
+        string menu_base = "%s";
+        string label_base = _("Rate %s");
+        string tooltip_base = _("Set rating to %s");
+        string progress_base = _("Setting rating to %s");
+        string display_rating_menu_base = "%s";
+        string display_rating_label_base = _("Display %s");
+        string display_rating_tooltip_base = _("Only show photos with a rating of %s");
+        string display_rating_or_higher_menu_base = _("%s or Better");
+        string display_rating_or_higher_label_base = _("Display %s or Better");
+        string display_rating_or_higher_tooltip_base = _("Only show photos with a rating of %s or better");
+
+        RATE_ONE_MENU = menu_base.printf(get_stars(Rating.ONE));
+        RATE_TWO_MENU = menu_base.printf(get_stars(Rating.TWO));
+        RATE_THREE_MENU = menu_base.printf(get_stars(Rating.THREE));
+        RATE_FOUR_MENU = menu_base.printf(get_stars(Rating.FOUR));
+        RATE_FIVE_MENU = menu_base.printf(get_stars(Rating.FIVE));
+
+        RATE_ONE_LABEL = label_base.printf(get_stars(Rating.ONE));
+        RATE_TWO_LABEL = label_base.printf(get_stars(Rating.TWO));
+        RATE_THREE_LABEL = label_base.printf(get_stars(Rating.THREE));
+        RATE_FOUR_LABEL = label_base.printf(get_stars(Rating.FOUR));
+        RATE_FIVE_LABEL = label_base.printf(get_stars(Rating.FIVE));
+
+        RATE_ONE_TOOLTIP = tooltip_base.printf(get_stars(Rating.ONE));
+        RATE_TWO_TOOLTIP = tooltip_base.printf(get_stars(Rating.TWO));
+        RATE_THREE_TOOLTIP = tooltip_base.printf(get_stars(Rating.THREE));
+        RATE_FOUR_TOOLTIP = tooltip_base.printf(get_stars(Rating.FOUR));
+        RATE_FIVE_TOOLTIP = tooltip_base.printf(get_stars(Rating.FIVE));
+
+        RATE_ONE_PROGRESS = progress_base.printf(get_stars(Rating.ONE));
+        RATE_TWO_PROGRESS = progress_base.printf(get_stars(Rating.TWO));
+        RATE_THREE_PROGRESS = progress_base.printf(get_stars(Rating.THREE));
+        RATE_FOUR_PROGRESS = progress_base.printf(get_stars(Rating.FOUR));
+        RATE_FIVE_PROGRESS = progress_base.printf(get_stars(Rating.FIVE));
+
+        DISPLAY_ONE_OR_HIGHER_MENU = display_rating_or_higher_menu_base.printf(get_stars(Rating.ONE));
+        DISPLAY_TWO_OR_HIGHER_MENU = display_rating_or_higher_menu_base.printf(get_stars(Rating.TWO));
+        DISPLAY_THREE_OR_HIGHER_MENU = display_rating_or_higher_menu_base.printf(get_stars(Rating.THREE));
+        DISPLAY_FOUR_OR_HIGHER_MENU = display_rating_or_higher_menu_base.printf(get_stars(Rating.FOUR));
+        DISPLAY_FIVE_OR_HIGHER_MENU = display_rating_menu_base.printf(get_stars(Rating.FIVE));
+
+        DISPLAY_ONE_OR_HIGHER_LABEL = display_rating_or_higher_label_base.printf(get_stars(Rating.ONE));
+        DISPLAY_TWO_OR_HIGHER_LABEL = display_rating_or_higher_label_base.printf(get_stars(Rating.TWO));
+        DISPLAY_THREE_OR_HIGHER_LABEL = display_rating_or_higher_label_base.printf(get_stars(Rating.THREE));
+        DISPLAY_FOUR_OR_HIGHER_LABEL = display_rating_or_higher_label_base.printf(get_stars(Rating.FOUR));
+        DISPLAY_FIVE_OR_HIGHER_LABEL = display_rating_label_base.printf(get_stars(Rating.FIVE));
+
+        DISPLAY_ONE_OR_HIGHER_TOOLTIP = display_rating_or_higher_tooltip_base.printf(get_stars(Rating.ONE));
+        DISPLAY_TWO_OR_HIGHER_TOOLTIP = display_rating_or_higher_tooltip_base.printf(get_stars(Rating.TWO));
+        DISPLAY_THREE_OR_HIGHER_TOOLTIP = display_rating_or_higher_tooltip_base.printf(get_stars(Rating.THREE));
+        DISPLAY_FOUR_OR_HIGHER_TOOLTIP = display_rating_or_higher_tooltip_base.printf(get_stars(Rating.FOUR));
+        DISPLAY_FIVE_OR_HIGHER_TOOLTIP = display_rating_tooltip_base.printf(get_stars(Rating.FIVE));
+    }
+
+    private string RATE_ONE_MENU;
+    private string RATE_ONE_LABEL;
+    private string RATE_ONE_TOOLTIP;
+    private string RATE_ONE_PROGRESS;
+    
+    private string RATE_TWO_MENU;
+    private string RATE_TWO_LABEL;
+    private string RATE_TWO_TOOLTIP;
+    private string RATE_TWO_PROGRESS;
+
+    private string RATE_THREE_MENU;
+    private string RATE_THREE_LABEL;
+    private string RATE_THREE_TOOLTIP;
+    private string RATE_THREE_PROGRESS;
+
+    private string RATE_FOUR_MENU;
+    private string RATE_FOUR_LABEL;
+    private string RATE_FOUR_TOOLTIP;
+    private string RATE_FOUR_PROGRESS;
+
+    private string RATE_FIVE_MENU;
+    private string RATE_FIVE_LABEL;
+    private string RATE_FIVE_TOOLTIP;
+    private string RATE_FIVE_PROGRESS;
+
+    private string DISPLAY_ONE_OR_HIGHER_MENU;
+    private string DISPLAY_ONE_OR_HIGHER_LABEL;
+    private string DISPLAY_ONE_OR_HIGHER_TOOLTIP;
+
+    private string DISPLAY_TWO_OR_HIGHER_MENU;
+    private string DISPLAY_TWO_OR_HIGHER_LABEL;
+    private string DISPLAY_TWO_OR_HIGHER_TOOLTIP;
+
+    private string DISPLAY_THREE_OR_HIGHER_MENU;
+    private string DISPLAY_THREE_OR_HIGHER_LABEL;
+    private string DISPLAY_THREE_OR_HIGHER_TOOLTIP;
+
+    private string DISPLAY_FOUR_OR_HIGHER_MENU;
+    private string DISPLAY_FOUR_OR_HIGHER_LABEL;
+    private string DISPLAY_FOUR_OR_HIGHER_TOOLTIP;
+
+    private string DISPLAY_FIVE_OR_HIGHER_MENU;
+    private string DISPLAY_FIVE_OR_HIGHER_LABEL;
+    private string DISPLAY_FIVE_OR_HIGHER_TOOLTIP;
+
+    public const string DELETE_PHOTOS_MENU = _("_Delete");
+    public const string DELETE_FROM_TRASH_TOOLTIP = _("Remove the selected photos from the trash");
+    public const string DELETE_FROM_LIBRARY_TOOLTIP = _("Remove the selected photos from the library");
+    
+    public const string RESTORE_PHOTOS_MENU = _("_Restore");
+    public const string RESTORE_PHOTOS_TOOLTIP = _("Move the selected photos back into the library");
+    
+    public const string JUMP_TO_FILE_MENU = _("Show in File Mana_ger");
+    public const string JUMP_TO_FILE_TOOLTIP = _("Open the selected photo's directory in the file manager");
+    
+    public string jump_to_file_failed(Error err) {
+        return _("Unable to open in file manager: %s").printf(err.message);
+    }
+    
+    public const string REMOVE_FROM_LIBRARY_MENU = _("R_emove From Library");
+    
+    public const string MOVE_TO_TRASH_MENU = _("_Move to Trash");
+    
+    public const string SELECT_ALL_MENU = _("Select _All");
+    public const string SELECT_ALL_TOOLTIP = _("Select all items");
+    
+    private Gtk.IconFactory factory = null;
+    private Gee.HashMap<string, Gdk.Pixbuf> icon_cache = null;
+    Gee.HashMap<string, Gdk.Pixbuf> scaled_icon_cache = null;
+    
+    public void init () {
+        // load application-wide stock icons as IconSets
+        factory = new Gtk.IconFactory();
+
+        File icons_dir = AppDirs.get_resources_dir().get_child("icons");
+        add_stock_icon(icons_dir.get_child("crop.svg"), CROP);
+        add_stock_icon(icons_dir.get_child("redeye.png"), REDEYE);
+        add_stock_icon(icons_dir.get_child("image-adjust.svg"), ADJUST);
+        add_stock_icon(icons_dir.get_child("pin-toolbar.svg"), PIN_TOOLBAR);
+        add_stock_icon(icons_dir.get_child("make-primary.svg"), MAKE_PRIMARY);
+        add_stock_icon(icons_dir.get_child("import.svg"), IMPORT);
+        add_stock_icon(icons_dir.get_child("import-all.png"), IMPORT_ALL);
+        add_stock_icon(icons_dir.get_child("enhance.png"), ENHANCE);
+        add_stock_icon(icons_dir.get_child("crop-pivot-reticle.png"), CROP_PIVOT_RETICLE);
+        add_stock_icon(icons_dir.get_child("merge.svg"), MERGE);
+        add_stock_icon(icons_dir.get_child("searchbox-find.svg"), SEARCHBOX_FIND);
+        add_stock_icon(icons_dir.get_child("searchbox-clear.svg"), SEARCHBOX_CLEAR);
+        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FLAGGED_PAGE), ICON_FLAGGED_PAGE);
+        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_VIDEOS_PAGE), ICON_VIDEOS_PAGE);
+        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_SINGLE_PHOTO), ICON_SINGLE_PHOTO);
+        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_CAMERAS), ICON_CAMERAS);
+        
+        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FILTER_FLAGGED), 
+            ICON_FILTER_FLAGGED_DISABLED, dim_pixbuf);
+        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FILTER_PHOTOS), 
+            ICON_FILTER_PHOTOS_DISABLED, dim_pixbuf);
+        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FILTER_VIDEOS), 
+            ICON_FILTER_VIDEOS_DISABLED, dim_pixbuf);
+        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FILTER_RAW), 
+            ICON_FILTER_RAW_DISABLED, dim_pixbuf);
+        
+        factory.add_default();
+
+        generate_rating_strings();
+    }
+    
+    public void terminate() {
+    }
+
+    public File get_ui(string filename) {
+        return AppDirs.get_resources_dir().get_child("ui").get_child(filename);
+    }
+
+    private const string NONINTERPRETABLE_BADGE_FILE = "noninterpretable-video.png";
+    private Gdk.Pixbuf? noninterpretable_badge_pixbuf = null;
+
+    public Gdk.Pixbuf? get_noninterpretable_badge_pixbuf() {
+        if (noninterpretable_badge_pixbuf == null) {
+            try {
+                noninterpretable_badge_pixbuf = new Gdk.Pixbuf.from_file(AppDirs.get_resources_dir().get_child(
+                    "icons").get_child(NONINTERPRETABLE_BADGE_FILE).get_path());
+            } catch (Error err) {
+                error("VideoReader can't load noninterpretable badge image: %s", err.message);
+            }
+        }
+        
+        return noninterpretable_badge_pixbuf;
+    }
+    
+    public Gtk.IconTheme get_icon_theme_engine() {
+        Gtk.IconTheme icon_theme = Gtk.IconTheme.get_default();
+        icon_theme.append_search_path(AppDirs.get_resources_dir().get_child("icons").get_path());
+        
+        return icon_theme;
+    }
+    
+    // This method returns a reference to a cached pixbuf that may be shared throughout the system.
+    // If the pixbuf is to be modified, make a copy of it.
+    public Gdk.Pixbuf? get_icon(string name, int scale = DEFAULT_ICON_SCALE) {
+        if (scaled_icon_cache != null) {
+            string scaled_name = "%s-%d".printf(name, scale);
+            if (scaled_icon_cache.has_key(scaled_name))
+                return scaled_icon_cache.get(scaled_name);
+        }
+        
+        // stash icons not available through the UI Manager (i.e. used directly as pixbufs)
+        // in the local cache
+        if (icon_cache == null)
+            icon_cache = new Gee.HashMap<string, Gdk.Pixbuf>();
+        
+        // fetch from cache and if not present, from disk
+        Gdk.Pixbuf? pixbuf = icon_cache.get(name);
+        if (pixbuf == null) {
+            pixbuf = load_icon(name, 0);
+            if (pixbuf == null)
+                return null;
+            
+            icon_cache.set(name, pixbuf);
+        }
+        
+        if (scale <= 0)
+            return pixbuf;
+        
+        Gdk.Pixbuf scaled_pixbuf = scale_pixbuf(pixbuf, scale, Gdk.InterpType.BILINEAR, false);
+        
+        if (scaled_icon_cache == null)
+            scaled_icon_cache = new Gee.HashMap<string, Gdk.Pixbuf>();
+        
+        scaled_icon_cache.set("%s-%d".printf(name, scale), scaled_pixbuf);
+        
+        return scaled_pixbuf;
+    }
+    
+    public Gdk.Pixbuf? load_icon(string name, int scale = DEFAULT_ICON_SCALE) {
+        File icons_dir = AppDirs.get_resources_dir().get_child("icons");
+        
+        Gdk.Pixbuf pixbuf = null;
+        try {
+            pixbuf = new Gdk.Pixbuf.from_file(icons_dir.get_child(name).get_path());
+        } catch (Error err) {
+            critical("Unable to load icon %s: %s", name, err.message);
+        }
+
+        if (pixbuf == null)
+            return null;
+        
+        return (scale > 0) ? scale_pixbuf(pixbuf, scale, Gdk.InterpType.BILINEAR, false) : pixbuf;
+    }
+    
+    private void add_stock_icon(File file, string stock_id) {
+        Gdk.Pixbuf pixbuf = null;
+        try {
+            pixbuf = new Gdk.Pixbuf.from_file(file.get_path());
+        } catch (Error err) {
+            error("%s", err.message);
+        }
+        
+        Gtk.IconSet icon_set = new Gtk.IconSet.from_pixbuf(pixbuf);
+        factory.add(stock_id, icon_set);
+    }
+    
+    public delegate void AddStockIconModify(Gdk.Pixbuf pixbuf);
+    
+    private void add_stock_icon_from_themed_icon(GLib.ThemedIcon gicon, string stock_id, 
+        AddStockIconModify? modify = null) {
+        Gtk.IconTheme icon_theme = Gtk.IconTheme.get_default();
+        icon_theme.append_search_path(AppDirs.get_resources_dir().get_child("icons").get_path());
+
+        Gtk.IconInfo? info = icon_theme.lookup_by_gicon(gicon, 
+            Resources.DEFAULT_ICON_SCALE, Gtk.IconLookupFlags.FORCE_SIZE);
+        if (info == null) {
+            debug("unable to load icon for: %s", stock_id);
+            return;
+        }
+        
+        try {
+            Gdk.Pixbuf pix = info.load_icon();
+            if (modify != null) {
+                modify(pix);
+            }
+            Gtk.IconSet icon_set = new Gtk.IconSet.from_pixbuf(pix);
+                factory.add(stock_id, icon_set);
+        } catch (Error err) {
+            debug("%s", err.message);
+        }
+    }
+
+    // Get the directory where our help files live.  Returns a string
+    // describing the help path we want, or, if we're installed system
+    // -wide already, returns null.
+    public static string? get_help_path() {
+        // Try looking for our 'index.page' in the build directory.
+        //
+        // TODO: Need to look for internationalized help before falling back on help/C
+        
+        File help_dir = AppDirs.get_exec_dir().get_child("help").get_child("C");
+        File help_index = help_dir.get_child("index.page");
+        
+        if (help_index.query_exists(null)) {
+            string help_path;
+
+            help_path = help_dir.get_path();
+         
+            if (!help_path.has_suffix("/"))
+                help_path += "/";
+            
+            // Found it.
+            return help_path;
+        }
+        
+        // "./help/C/index.page" doesn't exist, so we're installed  
+        // system-wide, and the caller should assume the default 
+        // help location. 
+        return null;
+    }
+
+    public static void launch_help(Gdk.Screen screen, string? anchor=null) throws Error {
+        string? help_path = get_help_path();
+        
+        if(help_path != null) {
+            // We're running from the build directory; use local help.
+            
+            // Allow the caller to request a specific page.
+            if (anchor != null) {
+                help_path +=anchor;
+            }
+                        
+            string[] argv = new string[2];
+            argv[0] = "gnome-help";
+            argv[1] = help_path;
+            
+            Pid pid;
+            if (Gdk.spawn_on_screen(screen, AppDirs.get_exec_dir().get_path(), argv, null,
+                SpawnFlags.SEARCH_PATH | SpawnFlags.STDERR_TO_DEV_NULL, null, out pid)) {
+                return;
+            }
+            
+            warning("Unable to launch %s", argv[0]);
+        }
+        
+        // launch from system-installed help
+        if (anchor != null) {
+            sys_show_uri(screen, "ghelp:shotbetter" + anchor);
+        } else {
+            sys_show_uri(screen, "ghelp:shotbetter");
+        }
+    }
+}
+

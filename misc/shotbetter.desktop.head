@@ -1,0 +1,15 @@
+[Desktop Entry]
+Version=1.0
+Name=Shotbetter
+GenericName=Photo Manager
+Comment=Organize your photos
+Exec=shotbetter %U
+Icon=shotbetter
+Terminal=false
+Type=Application
+MimeType=x-content/image-dcf;
+Categories=Graphics;Photography;GNOME;GTK;
+X-GIO-NoFuse=true
+X-GNOME-Gettext-Domain=shotbetter
+X-GNOME-FullName=Shotbetter Photo Manager
+StartupWMClass=shotbetter

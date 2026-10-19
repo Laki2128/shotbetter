@@ -1,0 +1,123 @@
+# Building Shotbetter
+
+Shotbetter is a fork of Shotwell 0.10.1, the last GTK2-based Shotwell
+release. It is written in Vala and needs several libraries whose modern
+versions have incompatible APIs, so the build uses a self-contained legacy
+toolchain in the sibling directory `../shotbetter-buildenv`.
+
+## Quick build
+
+```sh
+./build.sh
+```
+
+This produces the `shotbetter` binary in this directory and the video
+thumbnailer at `thumbnailer/shotbetter-video-thumbnailer`.
+
+To clean or rebuild:
+
+```sh
+./build.sh clean
+./build.sh
+```
+
+To install into a staging directory (useful for packaging):
+
+```sh
+make install DESTDIR=/tmp/shotbetter-stage PREFIX=/usr \
+    DISABLE_PLUGINS_INSTALL=1 DISABLE_ICON_UPDATE=1 DISABLE_DESKTOP_UPDATE=1
+```
+
+## Running from the build directory
+
+The binary is relocatable, but it still needs the private `libgee.so.2` from
+the build environment while running from the source tree:
+
+```sh
+HOME=/home/laki DISPLAY=:1 \
+LD_LIBRARY_PATH=../shotbetter-buildenv/sysroot/lib \
+./shotbetter --datadir="$HOME/.shotbetter-dev"
+```
+
+`--datadir` keeps a separate photo database so a development build does not
+touch your normal library. Omit it to use `~/.shotbetter`.
+
+## Dependencies
+
+The build environment contains Vala 0.56, libgee 0.6.8 and the old
+development headers. The system needs the GTK2, GLib/GIO, GStreamer 1.0,
+GExiv2, SQLite, libexif, libxml2 and gudev development packages.
+
+On Debian or Ubuntu:
+
+```sh
+sudo apt install build-essential pkg-config libgtk2.0-dev libglib2.0-dev \
+    libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgexiv2-dev \
+    libsqlite3-dev libexif-dev libxml2-dev libgudev-1.0-dev libgphoto2-dev \
+    libraw-dev libcairo2-dev libcairo-gobject2
+```
+
+On Fedora:
+
+```sh
+sudo dnf install gcc make pkgconf gtk2-devel glib2-devel \
+    gstreamer1-devel gstreamer1-plugins-base-devel gexiv2-devel \
+    sqlite-devel libexif-devel libxml2-devel libgudev-devel \
+    libgphoto2-devel LibRaw-devel cairo-devel cairo-gobject-devel
+```
+
+On Arch:
+
+```sh
+sudo pacman -S base-devel pkgconf gtk2 glib2 gstreamer gst-plugins-base \
+    gexiv2 sqlite libexif libxml2 libgudev libgphoto2 libraw cairo
+```
+
+## Build environment
+
+The `shotbetter-buildenv` directory contains:
+
+- Vala 0.56, extracted from Debian packages
+- libgee 0.6.8, built from source because current distributions only carry
+  the incompatible 0.8 API
+- the development headers that are no longer packaged by current releases
+- a `valac` wrapper that points the compiler at the bundled VAPI files
+
+Everything is kept outside the system directories, so building does not
+install anything globally. The release build environment tarball is written
+to `dist/` by `packaging/build-packages.sh`.
+
+## Packaging
+
+```sh
+./packaging/build-packages.sh
+```
+
+The script builds and stages everything and writes these files to `dist/`:
+
+- `shotbetter_<version>-2_<arch>.deb`
+- `shotbetter-<version>-2.<arch>.rpm`
+- `shotbetter-<version>-linux-<arch>.tar.gz`
+- `shotbetter-<version>-source.tar.gz`
+- `shotbetter-<version>-buildenv-<arch>.tar.xz`
+
+The binary and thumbnailer are linked with an
+`$ORIGIN/../lib/shotbetter` runpath, and `libgee.so.2` is installed in
+`/usr/lib/shotbetter`, so the packages do not need to modify the system
+loader configuration.
+
+## Notes for future work
+
+- The original source is licensed under the LGPL 2.1 or later. Keep the
+  original copyright notices in source files. Fork attribution lives in
+  `NOTICE`, `AUTHORS` and `MAINTAINERS`.
+- Configuration is stored in `~/.config/shotbetter/settings.ini`. The old
+  GConf backend has been replaced with a small GLib keyfile store.
+- The publishing plugins are not built because they depended on WebKitGTK
+  1.0 and libsoup 2.4, both obsolete. The core application builds and runs
+  without them.
+- RAW support is disabled. RAW files are skipped during import and RAW rows
+  from older libraries are left out of the collection. The old LibRaw
+  bindings do not work reliably with current LibRaw releases.
+- Video support was ported from GStreamer 0.10 to GStreamer 1.0 and is only
+  lightly tested.

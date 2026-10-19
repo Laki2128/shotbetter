@@ -1,0 +1,26 @@
+<page xmlns="http://projectmallard.org/1.0/"
+      type="guide"
+      id="running">
+
+    <info>
+        <link type="guide" xref="index"/>
+        <link type="seealso" xref="other-multiple" />
+        <desc>Find Shotbetter in the Applications menu, or have it start automatically when you plug in a camera.</desc>
+    </info>
+
+	<title>Running Shotbetter</title>
+
+<p>Once installed, Shotbetter is available in your <gui>Applications</gui> menu under <gui>Graphics</gui> or <gui>Photography</gui>.</p>
+
+<p>Shotbetter may also be executed automatically when a camera is plugged in to your computer. To check
+that your system is set up to run Shotbetter when a camera is detected, go to
+<guiseq><gui>Edit</gui><gui>Preferences</gui></guiseq> in any
+Nautilus (file browser) window and choose the <gui>Media</gui> tab.  You'll see a dropdown box
+entitled <gui>Photos:</gui> which lets you choose Shotbetter as your photo handling application.</p>
+
+<note style="advanced">
+ <p>Shotbetter may also be executed directly from its build directory, although this is only recommended for testing out Shotbetter or for developers.</p>
+</note>
+   
+</page>
+

@@ -1,0 +1,13 @@
+<page xmlns="http://projectmallard.org/1.0/"
+      type="guide"
+      id="slideshow">
+
+    <info>
+        <link type="guide" xref="index#share"/>
+        <desc>Watch a slideshow of your photos.</desc>
+    </info>
+
+	<title>Slideshows</title>
+
+    <p>To see a sideshow of any collection in Shotbetter, navigate to that collection and select <guiseq><gui>View</gui><gui>Slideshow</gui></guiseq>.</p>
+</page>

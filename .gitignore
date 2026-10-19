@@ -1,0 +1,20 @@
+# Build products
+/shotbetter
+/libshotbetter.so
+/shotbetter-plugin-dev-1.0.*
+/src/**/*.c
+/src/**/*.o
+/src/.stamp
+/src/.unitize/
+/src/.unitize.stamp
+/thumbnailer/shotbetter-video-thumbnailer
+/locale-langpack/
+/misc/*.desktop
+/misc/gschemas.compiled
+# Temporary / generated
+*.bak
+*.orig
+*.rej
+*.log
+/dist/
+/lib/

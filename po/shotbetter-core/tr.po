@@ -1,0 +1,3694 @@
+# po/shotbetter-core/shotbetter.pot
+# PO message string template file for Shotbetter Core Components
+# Copyright (C) 2009-2011 Yorba Foundation
+# This file is distributed under the GNU LGPL, version 2.1.
+# 
+msgid ""
+msgstr ""
+"Project-Id-Version: shotbetter-0.10.1\n"
+"Report-Msgid-Bugs-To: vera@yorba.org\n"
+"POT-Creation-Date: 2011-05-20 19:12-0700\n"
+"PO-Revision-Date: 2011-05-21 02:17+0000\n"
+"Last-Translator: verayin <vera@yorba.org>\n"
+"Language-Team: Turkish (http://www.transifex.net/projects/p/shotbetter/team/tr/)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tr\n"
+"Plural-Forms: nplurals=1; plural=0\n"
+
+# Translator credits string for the about box -- translators, add your name
+# below if it's not already present
+#: src/AppWindow.vala:661 plugins/common/Resources.vala:28
+msgid "translator-credits"
+msgstr ""
+"Yiğit Ateş <yigitates52@gmail.com>\n"
+"Hüseyin Demirtaş <h.demirtas.l10n@gmail.com>"
+
+# GNOME Application Name
+msgid "Shotbetter Photo Manager"
+msgstr ""
+
+# GNOME Application Class ("Generic Name")
+#: src/Resources.vala:15
+msgid "Photo Manager"
+msgstr "Fotoğraf Yöneticisi"
+
+# GNOME Application Comment
+msgid "Organize your photos"
+msgstr ""
+
+# GNOME Application Name for Direct Edit Mode
+msgid "Shotbetter Photo Viewer"
+msgstr ""
+
+# GNOME Application Class for Direct Edit Mode
+#: src/Resources.vala:16
+msgid "Photo Viewer"
+msgstr "Fotoğraf Görüntüleyici"
+
+#: src/AppWindow.vala:57
+msgid "Pin Toolbar"
+msgstr "Araç Çubuğunu Sabitle"
+
+#: src/AppWindow.vala:58
+msgid "Pin the toolbar open"
+msgstr "Araç çubuğunu açık olarak sabitle"
+
+#: src/AppWindow.vala:61 src/AppWindow.vala:139
+msgid "Leave fullscreen"
+msgstr "Tam ekrandan çık"
+
+#: src/AppWindow.vala:138
+msgid "Leave _Fullscreen"
+msgstr "_Tam Ekrandan Çık"
+
+#: src/AppWindow.vala:475
+msgid "_Quit"
+msgstr "_Çık"
+
+#: src/AppWindow.vala:480
+msgid "_About"
+msgstr "_Hakkında"
+
+#: src/AppWindow.vala:485
+msgid "Fulls_creen"
+msgstr "Tam e_kran"
+
+#: src/AppWindow.vala:490
+msgid "_Contents"
+msgstr "_İçindekiler"
+
+#: src/AppWindow.vala:495
+msgid "_Frequently Asked Questions"
+msgstr ""
+
+#: src/AppWindow.vala:593 src/AppWindow.vala:611 src/AppWindow.vala:628
+#: src/publishing/PublishingUI.vala:480 src/Dialogs.vala:18
+#: src/Dialogs.vala:26 src/Dialogs.vala:1003 src/Dialogs.vala:1026
+msgid "_Cancel"
+msgstr "İ_ptal"
+
+#: src/AppWindow.vala:638
+#, c-format
+msgid ""
+"A fatal error occurred when accessing Shotbetter's library.  Shotbetter cannot continue.\n"
+"\n"
+"%s"
+msgstr ""
+"Shotbetter kütüphanesine erişim sırasında kritik bir hata meydana geldi.  Shotbetter işlemi sürdüremiyor.\n"
+"\n"
+"%s"
+
+#: src/AppWindow.vala:658 plugins/common/Resources.vala:9
+msgid "Visit the Yorba web site"
+msgstr "Yorba web sitesini ziyaret edin"
+
+#: src/AppWindow.vala:670
+#, c-format
+msgid "Unable to display help: %s"
+msgstr "Yardım görüntülenemiyor: %s"
+
+#: src/AppWindow.vala:678
+#, c-format
+msgid "Unable to display FAQ: %s"
+msgstr ""
+
+#: src/SlideshowPage.vala:41 src/SlideshowPage.vala:221
+msgid "Settings"
+msgstr "Ayarlar"
+
+#: src/SlideshowPage.vala:43
+msgid "_Delay:"
+msgstr ""
+
+#: src/SlideshowPage.vala:45 src/SlideshowPage.vala:47
+msgid "seconds"
+msgstr "saniye"
+
+#: src/SlideshowPage.vala:63
+msgid "_Transition effect:"
+msgstr ""
+
+#: src/SlideshowPage.vala:90
+msgid "Transition d_elay:"
+msgstr ""
+
+#: src/SlideshowPage.vala:187
+msgid "Slideshow"
+msgstr "Slayt gösterisi"
+
+#: src/SlideshowPage.vala:200
+msgid "Back"
+msgstr "Geri"
+
+#: src/SlideshowPage.vala:201
+msgid "Go to the previous photo"
+msgstr "Önceki fotoğrafa git"
+
+#: src/SlideshowPage.vala:207 src/SlideshowPage.vala:312
+msgid "Pause"
+msgstr "Durdur"
+
+#: src/SlideshowPage.vala:208 src/SlideshowPage.vala:313
+msgid "Pause the slideshow"
+msgstr "Slayt gösterisini durdur"
+
+#: src/SlideshowPage.vala:214
+msgid "Next"
+msgstr "Sonraki"
+
+#: src/SlideshowPage.vala:215
+msgid "Go to the next photo"
+msgstr "Sonraki fotoğrafa git"
+
+#: src/SlideshowPage.vala:222
+msgid "Change slideshow settings"
+msgstr "Slayt gösterisi ayarlarını değiştir"
+
+#: src/SlideshowPage.vala:276
+msgid "All photo source files are missing."
+msgstr "Fotoğraf kaynak dosyaları bulunamıyor."
+
+#: src/SlideshowPage.vala:308
+msgid "Play"
+msgstr "Oynat"
+
+#: src/SlideshowPage.vala:309
+msgid "Continue the slideshow"
+msgstr "Slayt gösterisine devam et"
+
+#: src/Photo.vala:2747
+msgid "modified"
+msgstr "değiştirilmiş"
+
+#: src/Resources.vala:18
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:32
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:32
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:32
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:32
+msgid "Copyright 2009-2011 Yorba Foundation"
+msgstr "Telif Hakkı 2009-2010 Yorba Vakfı"
+
+#: src/Resources.vala:130
+msgid "Rotate _Right"
+msgstr "_Sağa Çevir"
+
+#: src/Resources.vala:131 src/Resources.vala:136
+msgid "Rotate"
+msgstr "Çevir"
+
+#: src/Resources.vala:132
+msgid "Rotate Right"
+msgstr "Sağa Çevir"
+
+#: src/Resources.vala:133
+msgid "Rotate the photos right (press Ctrl to rotate left)"
+msgstr ""
+
+#: src/Resources.vala:135
+msgid "Rotate _Left"
+msgstr "S_ola Çevir"
+
+#: src/Resources.vala:137
+msgid "Rotate Left"
+msgstr "Sola Çevir"
+
+#: src/Resources.vala:138
+msgid "Rotate the photos left"
+msgstr "Fotoğrafları sola çevir"
+
+#: src/Resources.vala:140
+msgid "Flip Hori_zontally"
+msgstr "Ya_tay Çevir"
+
+#: src/Resources.vala:141
+msgid "Flip Horizontally"
+msgstr "Yatay Çevir"
+
+#: src/Resources.vala:143
+msgid "Flip Verti_cally"
+msgstr "Di_key Çevir"
+
+#: src/Resources.vala:144
+msgid "Flip Vertically"
+msgstr "Dikey Çevir"
+
+#: src/Resources.vala:146
+msgid "_Enhance"
+msgstr "_İyileştir"
+
+#: src/Resources.vala:147
+msgid "Enhance"
+msgstr "İyileştir"
+
+#: src/Resources.vala:148
+msgid "Automatically improve the photo's appearance"
+msgstr "Fotoğraf görünüşünü otomatik olarak iyileştir"
+
+#: src/Resources.vala:150
+msgid "_Crop"
+msgstr "_Kırp"
+
+#: src/Resources.vala:151
+msgid "Crop"
+msgstr "Kırp"
+
+#: src/Resources.vala:152
+msgid "Crop the photo's size"
+msgstr "Fotoğrafın boyutunu kırp"
+
+#: src/Resources.vala:154
+msgid "_Red-eye"
+msgstr "_Kırmızı-göz"
+
+#: src/Resources.vala:155
+msgid "Red-eye"
+msgstr "Kırmızı-göz"
+
+#: src/Resources.vala:156
+msgid "Reduce or eliminate any red-eye effects in the photo"
+msgstr "Fotoğraftaki kırmızı-göz etkilerini azalt veya kaldır"
+
+#: src/Resources.vala:158
+msgid "_Adjust"
+msgstr "_Ayarla"
+
+#: src/Resources.vala:159
+msgid "Adjust"
+msgstr "Ayarla"
+
+#: src/Resources.vala:160
+msgid "Adjust the photo's color and tone"
+msgstr "Fotoğrafın rengini ve tonunu ayarla"
+
+#: src/Resources.vala:162
+msgid "Re_vert to Original"
+msgstr "Özgün Haline Dö_ndür"
+
+#: src/Resources.vala:163
+msgid "Revert to Original"
+msgstr "Özgün Haline Döndür"
+
+#: src/Resources.vala:165
+msgid "Revert External E_dits"
+msgstr "Harici Değ_işiklikleri Geri Al"
+
+#: src/Resources.vala:166
+msgid "Revert to the master photo"
+msgstr "Esas fotoğrafa döndür"
+
+#: src/Resources.vala:168
+msgid "Set as _Desktop Background"
+msgstr "_Masaüstü Arkapılan olarak ayarla"
+
+#: src/Resources.vala:169
+msgid "Set selected image to be the new desktop background"
+msgstr "Seçili görüntüyü yeni masaüstü artalanı olarak ayarla"
+
+#: src/Resources.vala:170
+msgid "Set as _Desktop Slideshow..."
+msgstr "_Masaüstü Slayt gösterisi olarak ayarla..."
+
+#: src/Resources.vala:172
+msgid "_Undo"
+msgstr "_Geri Al"
+
+#: src/Resources.vala:173
+msgid "Undo"
+msgstr "Geri Al"
+
+#: src/Resources.vala:175
+msgid "_Redo"
+msgstr "_Yinele"
+
+#: src/Resources.vala:176
+msgid "Redo"
+msgstr "Yinele"
+
+#: src/Resources.vala:178
+msgid "Re_name Event..."
+msgstr "Olayı Yeniden _Adlandır..."
+
+#: src/Resources.vala:179 src/Dialogs.vala:920
+msgid "Rename Event"
+msgstr "Olayı Yeniden Adlandır"
+
+#: src/Resources.vala:181
+msgid "Make _Key Photo for Event"
+msgstr "Olay İçin _Anahtar Fotoğraf Oluştur"
+
+#: src/Resources.vala:182
+msgid "Make Key Photo for Event"
+msgstr "Olay İçin Anahtar Fotoğraf Oluştur"
+
+#: src/Resources.vala:184
+msgid "_New Event"
+msgstr "_Yeni Olay"
+
+#: src/Resources.vala:185
+msgid "New Event"
+msgstr "Yeni Olay"
+
+#: src/Resources.vala:187
+msgid "Move Photos"
+msgstr "Fotoğrafları Taşı"
+
+#: src/Resources.vala:188
+msgid "Move photos to an event"
+msgstr "Fotoğrafları bir olaya taşı"
+
+#: src/Resources.vala:190
+msgid "_Merge Events"
+msgstr "Olayları _Birleştir"
+
+#: src/Resources.vala:191
+msgid "Merge"
+msgstr "Birleştir"
+
+#: src/Resources.vala:193
+msgid "_Set Rating"
+msgstr "_Derecelendirmeyi Ayarla"
+
+#: src/Resources.vala:194
+msgid "Set Rating"
+msgstr "Derecelendirmeyi Ayarla"
+
+#: src/Resources.vala:195
+msgid "Change the rating of your photo"
+msgstr "Fotoğrafınızın derecelendirmesini değiştirin"
+
+#: src/Resources.vala:197
+msgid "_Increase"
+msgstr "_Derecelendirmeyi arttır"
+
+#: src/Resources.vala:198
+msgid "Increase Rating"
+msgstr "Derecelendirmeyi Arttır"
+
+#: src/Resources.vala:200
+msgid "_Decrease"
+msgstr "_Derecelendirmeyi Azalt"
+
+#: src/Resources.vala:201
+msgid "Decrease Rating"
+msgstr "Derecelendirmeyi Azalt"
+
+#: src/Resources.vala:203
+msgid "_Unrated"
+msgstr "_Derecesiz"
+
+#: src/Resources.vala:204
+msgid "Unrated"
+msgstr ""
+
+#: src/Resources.vala:205
+msgid "Rate Unrated"
+msgstr "Derecesiz Oran"
+
+#: src/Resources.vala:206
+msgid "Setting as unrated"
+msgstr "Derecelendirilmemiş olarak ayarla"
+
+#: src/Resources.vala:207
+msgid "Remove any ratings"
+msgstr "Derecelendirilmeyi kaldır"
+
+#: src/Resources.vala:209
+msgid "_Rejected"
+msgstr "_Reddedilmiş"
+
+#: src/Resources.vala:210
+msgid "Rejected"
+msgstr ""
+
+#: src/Resources.vala:211
+msgid "Rate Rejected"
+msgstr "Reddedilmiş Oran"
+
+#: src/Resources.vala:212
+msgid "Setting as rejected"
+msgstr "Reddedilen olarak ayarla"
+
+#: src/Resources.vala:213
+msgid "Set rating to rejected"
+msgstr "Reddedilmiş derecelendirmeyi ayarla"
+
+#: src/Resources.vala:215
+msgid "Rejected _Only"
+msgstr "_Sadece Reddedilmiş"
+
+#: src/Resources.vala:216
+msgid "Rejected Only"
+msgstr "Sadece Reddedilmiş"
+
+#: src/Resources.vala:217
+msgid "Show only rejected photos"
+msgstr "Sadece reddedilen fotoğraf"
+
+#: src/Resources.vala:219
+msgid "All + _Rejected"
+msgstr "Tüm + _Reddedilen"
+
+#: src/Resources.vala:220 src/Resources.vala:221
+msgid "Show all photos, including rejected"
+msgstr "Reddedilen dahil olmak üzere, tüm fotoğrafları göster"
+
+#: src/Resources.vala:223
+msgid "_All Photos"
+msgstr "_Tüm Fotoğraflar"
+
+#: src/Resources.vala:224 src/Resources.vala:225
+msgid "Show all photos"
+msgstr "Tüm fotoğrafları göster"
+
+#: src/Resources.vala:227
+msgid "_Ratings"
+msgstr "_Değerlendirme"
+
+#: src/Resources.vala:228
+msgid "Display each photo's rating"
+msgstr "Ekran ve fotoğrafı derecelendir"
+
+#: src/Resources.vala:230
+msgid "_Filter Photos"
+msgstr "_Filtreli Fotoğraflar"
+
+#: src/Resources.vala:231
+msgid "Filter Photos"
+msgstr "Filtreli Fotoğraflar"
+
+#: src/Resources.vala:232
+msgid "Limit the number of photos displayed based on a filter"
+msgstr "Fotoğrafları sınırlı sayıda filtreye dayalı görüntüle"
+
+#: src/Resources.vala:234
+msgid "_Duplicate"
+msgstr "_Kopya Oluştur"
+
+#: src/Resources.vala:235
+msgid "Duplicate"
+msgstr "Kopya Oluştur"
+
+#: src/Resources.vala:236
+msgid "Make a duplicate of the photo"
+msgstr "Fotoğrafın bir kopyasını oluştur"
+
+#: src/Resources.vala:238
+msgid "_Export..."
+msgstr "_Dışa Aktar..."
+
+#: src/Resources.vala:240
+msgid "_Print..."
+msgstr "_Baskı..."
+
+#: src/Resources.vala:242
+msgid "Pu_blish..."
+msgstr "Ya_yınla..."
+
+#: src/Resources.vala:243
+msgid "Publish"
+msgstr "Yayınla"
+
+#: src/Resources.vala:244
+msgid "Publish to various websites"
+msgstr "Çeşitli web sitelerinde yayınla"
+
+#: src/Resources.vala:246
+msgid "E_dit Title..."
+msgstr "Başlık Dü_zenle..."
+
+#: src/Resources.vala:247 src/Dialogs.vala:930
+msgid "Edit Title"
+msgstr "Başlık Düzenle"
+
+#: src/Resources.vala:249
+msgid "_Adjust Date and Time..."
+msgstr "_Tarih ve Zamanı Ayarla..."
+
+#: src/Resources.vala:250
+msgid "Adjust Date and Time"
+msgstr "Tarih ve Zamanı Ayarla"
+
+#: src/Resources.vala:252
+msgid "Add _Tags..."
+msgstr "_Etiket Ekle..."
+
+#: src/Resources.vala:253 src/Resources.vala:281
+msgid "Add Tags"
+msgstr "Etiket Ekle"
+
+#: src/Resources.vala:255
+msgid "_Preferences"
+msgstr "_Tercihler"
+
+#: src/Resources.vala:257
+msgid "_Open With External Editor"
+msgstr "Harici Düzenleyiciyle _Aç"
+
+#: src/Resources.vala:259
+msgid "Open With RA_W Editor"
+msgstr "RA_W Düzenleyicisi İle Aç"
+
+#: src/Resources.vala:261
+msgid "Send _To..."
+msgstr "Gön _der..."
+
+#: src/Resources.vala:263
+msgid "_Find..."
+msgstr ""
+
+#: src/Resources.vala:264
+msgid "Find"
+msgstr ""
+
+#: src/Resources.vala:265
+msgid "Find an image by typing text that appears in its name or tags"
+msgstr ""
+
+#: src/Resources.vala:267
+msgid "_Flag"
+msgstr "_Bayrak"
+
+#: src/Resources.vala:269
+msgid "Un_flag"
+msgstr ""
+
+#: src/Resources.vala:272
+#, c-format
+msgid "Unable to launch editor: %s"
+msgstr "Düzenleyici çalıştırılamadı: %s"
+
+#: src/Resources.vala:277
+#, c-format
+msgid "Add Tag \"%s\""
+msgstr "Etiket Ekle \"%s\""
+
+#: src/Resources.vala:279
+#, c-format
+msgid "Add Tags \"%s\" and \"%s\""
+msgstr "Etiketler Ekle \"%s\" ve \"%s\""
+
+#: src/Resources.vala:285
+#, c-format
+msgid "_Delete Tag \"%s\""
+msgstr "Etiketi _Sil \"%s\""
+
+#: src/Resources.vala:289
+#, c-format
+msgid "Delete Tag \"%s\""
+msgstr "Etiketi Sil \"%s\""
+
+#: src/Resources.vala:293
+#, c-format
+msgid "Remove the tag \"%s\" from one photo"
+msgid_plural "Remove the tag \"%s\" from %d photos"
+msgstr[0] ""
+
+#: src/Resources.vala:297
+msgid "Saved Search"
+msgstr ""
+
+#: src/Resources.vala:300
+#, c-format
+msgid "_Delete Search \"%s\""
+msgstr ""
+
+#: src/Resources.vala:304
+#, c-format
+msgid "Delete saved search: \"%s\""
+msgstr ""
+
+#: src/Resources.vala:307
+msgid "Delete Tag"
+msgstr "Etiketi Sil"
+
+#: src/Resources.vala:310
+#, c-format
+msgid "Re_name Tag \"%s\"..."
+msgstr "\"%s\" Etiketini Yeniden _Adlandır..."
+
+#: src/Resources.vala:314
+#, c-format
+msgid "Rename Tag \"%s\" to \"%s\""
+msgstr "\"%s\" Etiketini \"%s\" Olarak Yeniden Adlandır"
+
+#: src/Resources.vala:318
+#, c-format
+msgid "Rename the tag \"%s\""
+msgstr "\"%s\" etiketini kaldır"
+
+#: src/Resources.vala:321
+msgid "Rename Tag"
+msgstr "Etiketi Yeniden Adlandır"
+
+#: src/Resources.vala:323
+msgid "Modif_y Tags..."
+msgstr "Etiketleri Düzenl_e..."
+
+#: src/Resources.vala:324
+msgid "Modify Tags"
+msgstr "Etiketleri Düzenle"
+
+#: src/Resources.vala:327
+#, c-format
+msgid "Tag Photo as \"%s\""
+msgstr ""
+
+#: src/Resources.vala:327
+#, c-format
+msgid "Tag Photos as \"%s\""
+msgstr ""
+
+#: src/Resources.vala:331
+#, c-format
+msgid "Tag the selected photo as \"%s\""
+msgstr ""
+
+#: src/Resources.vala:332
+#, c-format
+msgid "Tag the selected photos as \"%s\""
+msgstr ""
+
+#: src/Resources.vala:336
+#, c-format
+msgid "Remove Tag \"%s\" From _Photo"
+msgstr ""
+
+#: src/Resources.vala:337
+#, c-format
+msgid "Remove Tag \"%s\" From _Photos"
+msgstr ""
+
+#: src/Resources.vala:341
+#, c-format
+msgid "Remove Tag \"%s\" From Photo"
+msgstr ""
+
+#: src/Resources.vala:342
+#, c-format
+msgid "Remove Tag \"%s\" From Photos"
+msgstr ""
+
+#: src/Resources.vala:346
+#, c-format
+msgid "Remove tag \"%s\" from the selected photo"
+msgstr ""
+
+#: src/Resources.vala:347
+#, c-format
+msgid "Remove tag \"%s\" from the selected photos"
+msgstr ""
+
+#: src/Resources.vala:351
+#, c-format
+msgid "Unable to rename tag to \"%s\" because the tag already exists."
+msgstr "Etiket \"%s\" olarak adlandırılamadı, çünkü etiket zaten mevcut."
+
+#: src/Resources.vala:355
+#, c-format
+msgid "Delete Search \"%s\""
+msgstr ""
+
+#: src/Resources.vala:359
+#, c-format
+msgid "Unable to rename search to \"%s\" because the search already exists."
+msgstr ""
+
+#: src/Resources.vala:362
+msgid "Delete Search"
+msgstr ""
+
+#: src/Resources.vala:365
+#, c-format
+msgid "_Edit Search \"%s\"..."
+msgstr ""
+
+#: src/Resources.vala:369
+#, c-format
+msgid "Edit the search \"%s\""
+msgstr ""
+
+#: src/Resources.vala:373
+#, c-format
+msgid "Re_name Search \"%s\"..."
+msgstr ""
+
+#: src/Resources.vala:377
+#, c-format
+msgid "Rename the search \"%s\""
+msgstr ""
+
+#: src/Resources.vala:381
+#, c-format
+msgid "Rename Search \"%s\" to \"%s\""
+msgstr ""
+
+#: src/Resources.vala:539
+#, c-format
+msgid "Rate %s"
+msgstr ""
+
+#: src/Resources.vala:540
+#, c-format
+msgid "Set rating to %s"
+msgstr ""
+
+#: src/Resources.vala:541
+#, c-format
+msgid "Setting rating to %s"
+msgstr ""
+
+#: src/Resources.vala:543
+#, c-format
+msgid "Display %s"
+msgstr ""
+
+#: src/Resources.vala:544
+#, c-format
+msgid "Only show photos with a rating of %s"
+msgstr ""
+
+#: src/Resources.vala:545
+#, c-format
+msgid "%s or Better"
+msgstr ""
+
+#: src/Resources.vala:546
+#, c-format
+msgid "Display %s or Better"
+msgstr ""
+
+#: src/Resources.vala:547
+#, c-format
+msgid "Only show photos with a rating of %s or better"
+msgstr ""
+
+#: src/Resources.vala:637 src/Dialogs.vala:18 src/Dialogs.vala:26
+#: src/Dialogs.vala:971
+msgid "_Delete"
+msgstr "_Sil"
+
+#: src/Resources.vala:638
+msgid "Remove the selected photos from the trash"
+msgstr "Seçili fotoğrafları çöp kutusundan geri getir"
+
+#: src/Resources.vala:639
+msgid "Remove the selected photos from the library"
+msgstr "Seçili fotoğrafları kitaplıktan çıkar"
+
+#: src/Resources.vala:641
+msgid "_Restore"
+msgstr "_Geri Getir"
+
+#: src/Resources.vala:642
+msgid "Move the selected photos back into the library"
+msgstr "Seçili fotoğrafları kitaplığa geri taşı"
+
+#: src/Resources.vala:644
+msgid "Show in File Mana_ger"
+msgstr "Dosya Yö_neticisinde Göster "
+
+#: src/Resources.vala:645
+msgid "Open the selected photo's directory in the file manager"
+msgstr "Seçili fotoğrafın ait olduğu dizini dosya yöneticisinde aç"
+
+#: src/Resources.vala:648
+#, c-format
+msgid "Unable to open in file manager: %s"
+msgstr "Dosya yöneticisinde açılamıyor: %s"
+
+#: src/Resources.vala:651
+msgid "R_emove From Library"
+msgstr "Kitaplıktan K_aldır"
+
+#: src/Resources.vala:653
+msgid "_Move to Trash"
+msgstr "_Çöpe Taşı"
+
+#: src/Resources.vala:655
+msgid "Select _All"
+msgstr "_Tümünü Seç"
+
+#: src/Resources.vala:656
+msgid "Select all items"
+msgstr ""
+
+#: src/Printing.vala:255
+msgid "Fill the entire page"
+msgstr ""
+
+#: src/Printing.vala:256
+msgid "2 images per page"
+msgstr ""
+
+#: src/Printing.vala:257
+msgid "4 images per page"
+msgstr ""
+
+#: src/Printing.vala:258
+msgid "6 images per page"
+msgstr ""
+
+#: src/Printing.vala:259
+msgid "8 images per page"
+msgstr ""
+
+#: src/Printing.vala:260
+msgid "16 images per page"
+msgstr ""
+
+#: src/Printing.vala:261
+msgid "32 images per page"
+msgstr ""
+
+#: src/Printing.vala:298
+msgid "Printed Image Size"
+msgstr "Basılan Görüntü Boyutu"
+
+#: src/Printing.vala:310
+msgid "Use a _standard size:"
+msgstr "_Standart bir boyut kullan:"
+
+#: src/Printing.vala:314
+msgid "Use a c_ustom size:"
+msgstr "Ö_zel bir boyut kullan:"
+
+#: src/Printing.vala:318
+msgid "_Autosize:"
+msgstr ""
+
+#: src/Printing.vala:387
+msgid "in."
+msgstr "inç"
+
+#: src/Printing.vala:388
+msgid "cm"
+msgstr "cm"
+
+#: src/Printing.vala:407
+msgid "_Match photo aspect ratio"
+msgstr "Fotoğraf en-boy oranını _eşleştir"
+
+#: src/Printing.vala:413
+msgid "Titles"
+msgstr ""
+
+#: src/Printing.vala:420
+msgid "Print image _title"
+msgstr ""
+
+#: src/Printing.vala:432
+msgid "Pixel Resolution"
+msgstr "Benek Çözünürlüğü"
+
+#: src/Printing.vala:438
+msgid "_Output photo at:"
+msgstr "Dosya çıktısı _konumu:"
+
+#: src/Printing.vala:453
+msgid "pixels per inch"
+msgstr "inç başına benek miktarı"
+
+#: src/Printing.vala:931 src/EditingTools.vala:656
+msgid "Wallet (2 x 3 in.)"
+msgstr "Cüzdan (2 x 3 inç)"
+
+#: src/Printing.vala:934 src/EditingTools.vala:657
+msgid "Notecard (3 x 5 in.)"
+msgstr "Not kartı (3 x 5 inç)"
+
+#: src/Printing.vala:937 src/EditingTools.vala:658
+msgid "4 x 6 in."
+msgstr "4 x 6 inç"
+
+#: src/Printing.vala:940 src/EditingTools.vala:659
+msgid "5 x 7 in."
+msgstr "5 x 7 inç"
+
+#: src/Printing.vala:943 src/EditingTools.vala:660
+msgid "8 x 10 in."
+msgstr "8 x 10 inç"
+
+#: src/Printing.vala:946 src/EditingTools.vala:661
+msgid "11 x 14 in."
+msgstr "11 x 14 inç"
+
+#: src/Printing.vala:949 src/EditingTools.vala:662
+msgid "16 x 20 in."
+msgstr "16 x 20 inç"
+
+#: src/Printing.vala:955 src/EditingTools.vala:664
+msgid "Metric Wallet (9 x 13 cm)"
+msgstr "Metrik Cüzdan (9 x 13 cm)"
+
+#: src/Printing.vala:958 src/EditingTools.vala:665
+msgid "Postcard (10 x 15 cm)"
+msgstr "Kartpostal (10 x 15 cm)"
+
+#: src/Printing.vala:961 src/EditingTools.vala:666
+msgid "13 x 18 cm"
+msgstr "13 x 18 cm"
+
+#: src/Printing.vala:964 src/EditingTools.vala:667
+msgid "18 x 24 cm"
+msgstr "18 x 24 cm"
+
+#: src/Printing.vala:967 src/EditingTools.vala:668
+msgid "20 x 30 cm"
+msgstr "20 x 30 cm"
+
+#: src/Printing.vala:970 src/EditingTools.vala:669
+msgid "24 x 40 cm"
+msgstr "24 x 40 cm"
+
+#: src/Printing.vala:973 src/EditingTools.vala:670
+msgid "30 x 40 cm"
+msgstr "30 x 40 cm"
+
+#: src/Printing.vala:989
+msgid "Image Settings"
+msgstr "Görüntü Ayarları"
+
+#: src/Printing.vala:1002
+msgid "Printing..."
+msgstr ""
+
+#: src/Printing.vala:1022 src/Printing.vala:1225
+#, c-format
+msgid ""
+"Unable to print photo:\n"
+"\n"
+"%s"
+msgstr ""
+"Fotoğraf yazdırılamıyor:\n"
+"\n"
+"%s"
+
+#: src/DirectoryMonitor.vala:879
+#, c-format
+msgid "Unable to monitor %s: Not a directory (%s)"
+msgstr ""
+
+#: src/VideoSupport.vala:444
+msgid "Export Videos"
+msgstr ""
+
+#: src/direct/DirectPhotoPage.vala:48 src/events/EventsDirectoryPage.vala:106
+#: src/library/ImportQueuePage.vala:56 src/library/TrashPage.vala:54
+#: src/library/OfflinePage.vala:59 src/PhotoPage.vala:2250
+#: src/camera/ImportPage.vala:741 src/MediaPage.vala:273
+msgid "_File"
+msgstr "_Dosya"
+
+#: src/direct/DirectPhotoPage.vala:53 src/direct/DirectPhotoPage.vala:373
+msgid "_Save"
+msgstr "_Kaydet"
+
+#: src/direct/DirectPhotoPage.vala:54
+msgid "Save photo"
+msgstr "Fotoğrafı kaydet"
+
+#: src/direct/DirectPhotoPage.vala:59
+msgid "Save _As..."
+msgstr "Farklı _Kaydet..."
+
+#: src/direct/DirectPhotoPage.vala:60
+msgid "Save photo with a different name"
+msgstr "Fotoğrafı farklı bir adla kaydet"
+
+#: src/direct/DirectPhotoPage.vala:71
+msgid "Print the photo to a printer connected to your computer"
+msgstr "Bigisayarınıza bağlı bir yazıcı ile fotoğrafı bastırın"
+
+#: src/direct/DirectPhotoPage.vala:75
+msgid "Edit"
+msgstr "Düzenle"
+
+#: src/direct/DirectPhotoPage.vala:79 src/PhotoPage.vala:2288
+msgid "_Photo"
+msgstr "_Fotoğraf"
+
+#: src/direct/DirectPhotoPage.vala:83 src/PhotoPage.vala:2292
+msgid "_Tools"
+msgstr "_Araçlar"
+
+#: src/direct/DirectPhotoPage.vala:88 src/PhotoPage.vala:2297
+msgid "_Previous Photo"
+msgstr "_Önceki Fotoğraf"
+
+#: src/direct/DirectPhotoPage.vala:89 src/PhotoPage.vala:2298
+msgid "Previous Photo"
+msgstr "Önceki Fotoğraf"
+
+#: src/direct/DirectPhotoPage.vala:94 src/PhotoPage.vala:2303
+msgid "_Next Photo"
+msgstr "_Sonraki Fotoğraf"
+
+#: src/direct/DirectPhotoPage.vala:95 src/PhotoPage.vala:2304
+msgid "Next Photo"
+msgstr "Sonraki Fotoğraf"
+
+#: src/direct/DirectPhotoPage.vala:161 src/events/EventsDirectoryPage.vala:110
+#: src/library/ImportQueuePage.vala:66 src/library/TrashPage.vala:74
+#: src/library/OfflinePage.vala:73 src/PhotoPage.vala:2284
+#: src/camera/ImportPage.vala:761 src/MediaPage.vala:398
+msgid "_View"
+msgstr "_Görünüm"
+
+#: src/direct/DirectPhotoPage.vala:165 src/events/EventsDirectoryPage.vala:114
+#: src/library/ImportQueuePage.vala:70 src/library/TrashPage.vala:78
+#: src/library/OfflinePage.vala:77 src/PhotoPage.vala:2443
+#: src/camera/ImportPage.vala:765 src/MediaPage.vala:410
+msgid "_Help"
+msgstr "_Yardım"
+
+#: src/direct/DirectPhotoPage.vala:170 src/PhotoPage.vala:2448
+#: src/MediaPage.vala:329
+msgid "Zoom _In"
+msgstr "_Yakınlaştır"
+
+#: src/direct/DirectPhotoPage.vala:171 src/PhotoPage.vala:2449
+msgid "Increase the magnification of the photo"
+msgstr "Fotoğrafı büyüt"
+
+#: src/direct/DirectPhotoPage.vala:176 src/PhotoPage.vala:2454
+#: src/MediaPage.vala:335
+msgid "Zoom _Out"
+msgstr "_Uzaklaştır"
+
+#: src/direct/DirectPhotoPage.vala:177 src/PhotoPage.vala:2455
+msgid "Decrease the magnification of the photo"
+msgstr "Fotoğrafı küçült"
+
+#: src/direct/DirectPhotoPage.vala:182 src/PhotoPage.vala:2460
+msgid "Fit to _Page"
+msgstr "Sayfaya sığdır"
+
+#: src/direct/DirectPhotoPage.vala:183 src/PhotoPage.vala:2461
+msgid "Zoom the photo to fit on the screen"
+msgstr "Fotoğrafı ekrana sığacak şekilde büyült"
+
+#: src/direct/DirectPhotoPage.vala:188 src/PhotoPage.vala:2466
+msgid "Zoom _100%"
+msgstr ""
+
+#: src/direct/DirectPhotoPage.vala:189 src/PhotoPage.vala:2467
+#, no-c-format
+msgid "Zoom the photo to 100% magnification"
+msgstr ""
+
+#: src/direct/DirectPhotoPage.vala:194 src/PhotoPage.vala:2472
+msgid "Zoom _200%"
+msgstr ""
+
+#: src/direct/DirectPhotoPage.vala:195 src/PhotoPage.vala:2473
+#, no-c-format
+msgid "Zoom the photo to 200% magnification"
+msgstr ""
+
+#: src/direct/DirectPhotoPage.vala:219
+#, c-format
+msgid "%s does not exist."
+msgstr "%s bulunamadı."
+
+#: src/direct/DirectPhotoPage.vala:221
+#, c-format
+msgid "%s is not a file."
+msgstr "%s bir dosya değil."
+
+#: src/direct/DirectPhotoPage.vala:223
+#, c-format
+msgid ""
+"%s does not support the file format of\n"
+"%s."
+msgstr ""
+"%s şu dosya biçimini desteklemiyor:\n"
+"%s."
+
+#: src/direct/DirectPhotoPage.vala:373
+msgid "_Save a Copy"
+msgstr "Bir Kopya _Kaydet"
+
+#: src/direct/DirectPhotoPage.vala:376
+#, c-format
+msgid "Lose changes to %s?"
+msgstr "%s dosyasındaki değişiklikler kaybedilsin mi?"
+
+#: src/direct/DirectPhotoPage.vala:377
+msgid "Close _without Saving"
+msgstr "_Kaydetmeden Kapat"
+
+#: src/direct/DirectPhotoPage.vala:410
+#, c-format
+msgid "Error while saving to %s: %s"
+msgstr "%s dosyasına kaydedilirken hata: %s"
+
+#: src/direct/DirectPhotoPage.vala:433 src/direct/DirectPhotoPage.vala:454
+msgid "Save As"
+msgstr "Farklı Kaydet"
+
+#: src/slideshow/TransitionEffects.vala:96
+msgid "(None)"
+msgstr ""
+
+#: src/slideshow/TransitionEffects.vala:292
+msgid "None"
+msgstr ""
+
+#: src/slideshow/Slideshow.vala:15
+msgid "Slideshow Transitions"
+msgstr ""
+
+#: src/Properties.vala:38
+msgid "%I:%M %p"
+msgstr "%H:%M"
+
+#: src/Properties.vala:50
+msgid "Today"
+msgstr "Bugün"
+
+#: src/Properties.vala:52
+msgid "Yesterday"
+msgstr "Dün"
+
+#: src/Properties.vala:283 src/Dialogs.vala:930
+msgid "Title:"
+msgstr "Başlık:"
+
+#: src/Properties.vala:286
+msgid "Items:"
+msgstr "Öğeler:"
+
+#: src/Properties.vala:289
+#, c-format
+msgid "%d Event"
+msgid_plural "%d Events"
+msgstr[0] "%d Olaylar"
+
+#: src/Properties.vala:296 src/events/EventDirectoryItem.vala:78
+#, c-format
+msgid "%d Photo"
+msgid_plural "%d Photos"
+msgstr[0] ""
+
+#: src/Properties.vala:298 src/events/EventDirectoryItem.vala:76
+#, c-format
+msgid "%d Video"
+msgid_plural "%d Videos"
+msgstr[0] "%d videolar"
+
+#: src/Properties.vala:320
+msgid "Date:"
+msgstr "Tarih:"
+
+#: src/Properties.vala:324
+msgid "Time:"
+msgstr "Zaman:"
+
+#: src/Properties.vala:327 src/Properties.vala:332
+msgid "From:"
+msgstr "İlk Tarih"
+
+#: src/Properties.vala:328 src/Properties.vala:333
+msgid "To:"
+msgstr "Son Tarih:"
+
+#: src/Properties.vala:338 src/EditingTools.vala:1740
+msgid "Size:"
+msgstr "Boyut:"
+
+#: src/Properties.vala:347
+msgid "Duration:"
+msgstr "Süre:"
+
+#: src/Properties.vala:347
+#, c-format
+msgid "%.1f seconds"
+msgstr "%.1f saniye"
+
+#: src/Properties.vala:371 src/Properties.vala:375 src/Properties.vala:382
+#: src/EditingTools.vala:2072
+msgid "Exposure:"
+msgstr "Pozlandırma:"
+
+#: src/Properties.vala:470
+msgid "Location:"
+msgstr "Konum:"
+
+#: src/Properties.vala:472
+msgid "File size:"
+msgstr "Dosya boyutu:"
+
+#: src/Properties.vala:475
+msgid "Original dimensions:"
+msgstr "Özgün boyutlar:"
+
+#: src/Properties.vala:478
+msgid "Camera make:"
+msgstr "Kamera yapımı:"
+
+#: src/Properties.vala:481
+msgid "Camera model:"
+msgstr "Kamera modeli:"
+
+#: src/Properties.vala:484
+msgid "Flash:"
+msgstr "Flaş:"
+
+#: src/Properties.vala:486
+msgid "Focal length:"
+msgstr "Odak uzaklığı:"
+
+#: src/Properties.vala:489
+msgid "Exposure bias:"
+msgstr "Pozlandırma sapması:"
+
+#: src/Properties.vala:491
+msgid "GPS latitude:"
+msgstr "GPS enlemi:"
+
+#: src/Properties.vala:494
+msgid "GPS longitude:"
+msgstr "GPS boylamı:"
+
+#: src/Properties.vala:497
+msgid "Artist:"
+msgstr "Sanatçı:"
+
+#: src/Properties.vala:499
+msgid "Copyright:"
+msgstr "Telif hakkı:"
+
+#: src/Properties.vala:501
+msgid "Software:"
+msgstr "Yazılım:"
+
+#: src/Properties.vala:510
+msgid "Extended Information"
+msgstr "Ayrıntılı Bilgi"
+
+#: src/tags/Branch.vala:87
+msgid "Tags"
+msgstr "Etiketler"
+
+#: src/searches/SavedSearchDialog.vala:160
+msgid "contains"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:161
+msgid "is exactly"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:162
+msgid "starts with"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:163
+msgid "ends with"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:164
+msgid "does not contain"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:165
+msgid "is not set"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:235
+#: src/searches/SavedSearchDialog.vala:304
+#: src/searches/SavedSearchDialog.vala:369
+msgid "is"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:236
+msgid "is not"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:242
+msgid "any photo"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:243
+msgid "a raw photo"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:244
+msgid "a video"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:298
+msgid "flagged"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:299
+msgid "not flagged"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:362
+msgid "and higher"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:363
+msgid "only"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:364
+msgid "and lower"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:490
+msgid "any"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:491
+msgid "all"
+msgstr ""
+
+#: src/searches/SavedSearchDialog.vala:492
+msgid "none"
+msgstr ""
+
+#: src/searches/SearchBoolean.vala:135
+msgid "Any text"
+msgstr ""
+
+#: src/searches/SearchBoolean.vala:138
+msgid "Title"
+msgstr ""
+
+#: src/searches/SearchBoolean.vala:141
+msgid "Tag"
+msgstr ""
+
+#: src/searches/SearchBoolean.vala:144
+msgid "Event name"
+msgstr ""
+
+#: src/searches/SearchBoolean.vala:147
+msgid "File name"
+msgstr ""
+
+#: src/searches/SearchBoolean.vala:150
+msgid "Media type"
+msgstr ""
+
+#: src/searches/SearchBoolean.vala:153
+msgid "Flag state"
+msgstr ""
+
+#: src/searches/SearchBoolean.vala:156 src/SearchFilter.vala:922
+msgid "Rating"
+msgstr ""
+
+#: src/searches/Branch.vala:65
+msgid "Saved Searches"
+msgstr ""
+
+#: src/sidebar/Tree.vala:157 src/library/LibraryWindow.vala:348
+msgid "Ne_w Search..."
+msgstr ""
+
+#: src/util/misc.vala:231 src/util/misc.vala:236
+msgid "%a %b %d"
+msgstr ""
+
+#: src/util/misc.vala:232
+msgid "%d, %Y"
+msgstr ""
+
+#: src/util/misc.vala:237 src/util/misc.vala:242 src/util/misc.vala:243
+#: src/util/misc.vala:251
+msgid "%a %b %d, %Y"
+msgstr "%a %d %b, %Y"
+
+#: src/BatchImport.vala:25
+msgid "Success"
+msgstr "Başarılı"
+
+#: src/BatchImport.vala:28
+msgid "File error"
+msgstr "Dosya hatası"
+
+#: src/BatchImport.vala:31
+msgid "Unable to decode file"
+msgstr "Dosya şifresi çözülemedi"
+
+#: src/BatchImport.vala:34
+msgid "Database error"
+msgstr "Veritabanı hatası"
+
+#: src/BatchImport.vala:37
+msgid "User aborted import"
+msgstr "Kullanıcı içe aktarma işlemini iptal etti"
+
+#: src/BatchImport.vala:40
+msgid "Not a file"
+msgstr "Bir dosya değil"
+
+#: src/BatchImport.vala:43
+msgid "File already exists in database"
+msgstr "Dosya zaten veritabanında mevcut"
+
+#: src/BatchImport.vala:46
+msgid "Unsupported file format"
+msgstr "Desteklenmeyen dosya biçimi"
+
+#: src/BatchImport.vala:49
+msgid "Not an image file"
+msgstr "Bir görüntü dosyası değil"
+
+#: src/BatchImport.vala:52
+msgid "Disk failure"
+msgstr "Disk hatası"
+
+#: src/BatchImport.vala:55
+msgid "Disk full"
+msgstr "Disk dolu"
+
+#: src/BatchImport.vala:58
+msgid "Camera error"
+msgstr "Kamera hatası"
+
+#: src/BatchImport.vala:61
+msgid "File write error"
+msgstr ""
+
+#: src/BatchImport.vala:64
+#, c-format
+msgid "Imported failed (%d)"
+msgstr "İçe aktarılamadı (%d)"
+
+#: src/EditingTools.vala:563
+msgid "Return to current photo dimensions"
+msgstr "Geçerli fotoğraf boyutlarına dön"
+
+#: src/EditingTools.vala:566
+msgid "Set the crop for this photo"
+msgstr "Bu fotoğraf için kırpmayı ayarla"
+
+#: src/EditingTools.vala:578
+msgid "Pivot the crop rectangle between portrait and landscape orientations"
+msgstr "Kırpma dikdörtgenini yatay ve düşey eksenler etrafında döndür"
+
+#: src/EditingTools.vala:648
+msgid "Unconstrained"
+msgstr "Sınırlandırılmamış"
+
+#: src/EditingTools.vala:649
+msgid "Square"
+msgstr "Kare"
+
+#: src/EditingTools.vala:650
+msgid "Screen"
+msgstr "Ekran"
+
+#: src/EditingTools.vala:651
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1242
+msgid "Original Size"
+msgstr "Özgün Boyut"
+
+#: src/EditingTools.vala:652 src/EditingTools.vala:655
+#: src/EditingTools.vala:663 src/EditingTools.vala:671
+msgid "-"
+msgstr "-"
+
+#: src/EditingTools.vala:653
+msgid "SD Video (4 : 3)"
+msgstr "SD Video (4 : 3)"
+
+#: src/EditingTools.vala:654
+msgid "HD Video (16 : 9)"
+msgstr "HD Video (16 : 9)"
+
+#: src/EditingTools.vala:672 src/Dialogs.vala:1806
+msgid "Custom"
+msgstr "Özel"
+
+#: src/EditingTools.vala:1755
+msgid "Close the red-eye tool"
+msgstr "Kırmızı-göz aracını kapat"
+
+#: src/EditingTools.vala:1758
+msgid "Remove any red-eye effects in the selected region"
+msgstr "Seçili bölgedeki kırmızı-göz etkilerini kaldır"
+
+#: src/EditingTools.vala:2061
+msgid "_Reset"
+msgstr "_Sıfırla"
+
+#: src/EditingTools.vala:2080
+msgid "Saturation:"
+msgstr "Renk doygunluğu:"
+
+#: src/EditingTools.vala:2088
+msgid "Tint:"
+msgstr "Renk tonu:"
+
+#: src/EditingTools.vala:2097
+msgid "Temperature:"
+msgstr "Sıcaklık:"
+
+#: src/EditingTools.vala:2105
+msgid "Shadows:"
+msgstr "Gölgeler:"
+
+#: src/EditingTools.vala:2159
+msgid "Reset Colors"
+msgstr "Renkleri Sıfırla"
+
+#: src/EditingTools.vala:2159
+msgid "Reset all color adjustments to original"
+msgstr "Tüm renk ayarlamalarını özgün haline getir"
+
+#: src/EditingTools.vala:2488
+msgid "Temperature"
+msgstr "Sıcaklık"
+
+#: src/EditingTools.vala:2494
+msgid "Tint"
+msgstr "Renk tonu"
+
+#: src/EditingTools.vala:2500
+msgid "Saturation"
+msgstr "Renk doygunluğu"
+
+#: src/EditingTools.vala:2506
+msgid "Exposure"
+msgstr "Pozlandırma"
+
+#: src/EditingTools.vala:2512
+msgid "Shadows"
+msgstr "Gölgeler"
+
+#: src/EditingTools.vala:2522
+msgid "Contrast Expansion"
+msgstr "Karşıtlık Genişlemesi"
+
+#: src/SearchFilter.vala:613 src/SearchFilter.vala:614
+#: src/SearchFilter.vala:911 src/library/FlaggedPage.vala:8
+msgid "Flagged"
+msgstr ""
+
+#: src/SearchFilter.vala:619 src/SearchFilter.vala:620
+msgid "Photos"
+msgstr "Fotoğraflar"
+
+#: src/SearchFilter.vala:625 src/SearchFilter.vala:626
+msgid "Videos"
+msgstr ""
+
+#: src/SearchFilter.vala:631
+msgid "RAW Photos"
+msgstr ""
+
+#: src/SearchFilter.vala:632
+msgid "RAW photos"
+msgstr ""
+
+#: src/SearchFilter.vala:878
+#, c-format
+msgid "Error loading UI file %s: %s"
+msgstr ""
+
+#: src/SearchFilter.vala:895
+msgid "Type"
+msgstr ""
+
+#: src/Exporter.vala:246
+#, c-format
+msgid "Unable to generate a temporary file for %s: %s"
+msgstr ""
+
+#: src/Exporter.vala:313
+msgid "Exporting"
+msgstr "Dışa Aktarılıyor"
+
+#: src/Exporter.vala:330
+#, c-format
+msgid "File %s already exists.  Replace?"
+msgstr "%s dosyası zaten mevcut.  Yer değiştirilsin mi?"
+
+#: src/Exporter.vala:332
+msgid "_Skip"
+msgstr "_Atla"
+
+#: src/Exporter.vala:332
+msgid "_Replace"
+msgstr "_Değiştir"
+
+#: src/Exporter.vala:332
+msgid "Replace _All"
+msgstr "_Tümünü Değiştir"
+
+#: src/Exporter.vala:332
+msgid "Export"
+msgstr ""
+
+#: src/AppDirs.vala:48
+#, c-format
+msgid "Unable to create data directory %s: %s"
+msgstr "Veri klasörü oluşturulamadı %s: %s"
+
+#: src/AppDirs.vala:84
+msgid "Pictures"
+msgstr "Resimler"
+
+#: src/AppDirs.vala:124
+#, c-format
+msgid "Unable to create temporary directory %s: %s"
+msgstr "Geçici klasör oluşturulamadı  %s: %s"
+
+#: src/AppDirs.vala:140
+#, c-format
+msgid "Unable to create data subdirectory %s: %s"
+msgstr "Altklasör oluşturulamadı  %s: %s"
+
+#: src/events/EventDirectoryItem.vala:74
+#, c-format
+msgid "%d Photo/Video"
+msgid_plural "%d Photos/Videos"
+msgstr[0] ""
+
+#: src/events/EventPage.vala:86
+msgid "No Event"
+msgstr ""
+
+#: src/events/EventsDirectoryPage.vala:118 src/library/TrashPage.vala:58
+#: src/library/OfflinePage.vala:63 src/PhotoPage.vala:2270
+#: src/camera/ImportPage.vala:757 src/MediaPage.vala:287
+msgid "_Edit"
+msgstr "_Düzenle"
+
+#: src/events/EventsDirectoryPage.vala:122 src/MediaPage.vala:305
+msgid "Even_ts"
+msgstr "Ola_ylar"
+
+#: src/events/EventsDirectoryPage.vala:154
+msgid "No events"
+msgstr ""
+
+#: src/events/EventsDirectoryPage.vala:158
+msgid "No events found"
+msgstr ""
+
+#: src/events/EventsDirectoryPage.vala:205
+msgid "Events"
+msgstr "Olaylar"
+
+#: src/events/EventsDirectoryPage.vala:219
+msgid "Undated"
+msgstr "Tarih Belirlenmemiş"
+
+#: src/events/EventsDirectoryPage.vala:220
+msgid "%Y"
+msgstr "%Y"
+
+#: src/events/EventsDirectoryPage.vala:221
+msgid "%B"
+msgstr "%B"
+
+#: src/DesktopIntegration.vala:118
+#, c-format
+msgid "Unable to launch Nautilus Send-To: %s"
+msgstr "Nautilus Send-To başlatılamadı: %s"
+
+#: src/DesktopIntegration.vala:126
+msgid "Send To"
+msgstr "Gönder"
+
+#: src/DesktopIntegration.vala:169
+#, c-format
+msgid "Unable to export background to %s: %s"
+msgstr "Artalan dışa aktarılamadı %s: %s"
+
+#: src/DesktopIntegration.vala:294
+#, c-format
+msgid "Unable to prepare desktop slideshow: %s"
+msgstr ""
+
+#: src/Dimensions.vala:17
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1130
+msgid "Original size"
+msgstr "Özgün boyut"
+
+#: src/Dimensions.vala:20
+msgid "Width or height"
+msgstr "Genişlik veya yükseklik"
+
+#: src/Dimensions.vala:23
+msgid "Width"
+msgstr "Genişlik"
+
+#: src/Dimensions.vala:26
+msgid "Height"
+msgstr "Yükseklik"
+
+#: src/main.vala:81
+#, c-format
+msgid ""
+"Your photo library is not compatible with this version of Shotbetter.  It "
+"appears it was created by Shotbetter %s (schema %d).  This version is %s "
+"(schema %d).  Please use the latest version of Shotbetter."
+msgstr ""
+
+#: src/main.vala:86
+#, c-format
+msgid ""
+"Shotbetter was unable to upgrade your photo library from version %s (schema "
+"%d) to %s (schema %d).  For more information please check the Shotbetter Wiki "
+"at %s"
+msgstr ""
+
+#: src/main.vala:92
+#, c-format
+msgid ""
+"Your photo library is not compatible with this version of Shotbetter.  It "
+"appears it was created by Shotbetter %s (schema %d).  This version is %s "
+"(schema %d).  Please clear your library by deleting %s and re-import your "
+"photos."
+msgstr ""
+
+#: src/main.vala:98
+#, c-format
+msgid "Unknown error attempting to verify Shotbetter's database: %s"
+msgstr ""
+
+#: src/main.vala:130
+msgid "Loading Shotbetter"
+msgstr "Shotbetter Yükleniyor"
+
+#: src/main.vala:347
+msgid "[FILE]"
+msgstr "[DOSYA]"
+
+#: src/main.vala:351
+#, c-format
+msgid "Run '%s --help' to see a full list of available command line options.\n"
+msgstr ""
+"Kullanılabilir komut satırı seçeneklerinin tam bir listesini görmek için '%s"
+" --help' komutunu çalıştırın.\n"
+
+#: src/publishing/PublishingUI.vala:69
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:913
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:844
+msgid "_Login"
+msgstr "_Oturum Aç"
+
+#: src/publishing/PublishingUI.vala:144
+msgid "The selected photos/videos were successfully published."
+msgstr ""
+
+#: src/publishing/PublishingUI.vala:146
+msgid "The selected videos were successfully published."
+msgstr ""
+
+#: src/publishing/PublishingUI.vala:148
+msgid "The selected photos were successfully published."
+msgstr "Seçili fotoğraflar başarıyla yayımlandı."
+
+#: src/publishing/PublishingUI.vala:151
+msgid "The selected video was successfully published."
+msgstr ""
+
+#: src/publishing/PublishingUI.vala:153
+msgid "The selected photo was successfully published."
+msgstr ""
+
+#: src/publishing/PublishingUI.vala:161
+msgid "Fetching account information..."
+msgstr "Hesap bilgileri alınıyor..."
+
+#: src/publishing/PublishingUI.vala:167
+msgid "Logging in..."
+msgstr "Oturum açılıyor..."
+
+#: src/publishing/PublishingUI.vala:218
+msgid "Publish Photos"
+msgstr "Fotoğrafları Yayımla"
+
+#: src/publishing/PublishingUI.vala:219
+msgid "Publish photos _to:"
+msgstr "Fotoğrafları ş_urada yayımla:"
+
+#: src/publishing/PublishingUI.vala:221
+msgid "Publish Videos"
+msgstr ""
+
+#: src/publishing/PublishingUI.vala:222
+msgid "Publish videos _to"
+msgstr ""
+
+#: src/publishing/PublishingUI.vala:224
+msgid "Publish Photos and Videos"
+msgstr ""
+
+#: src/publishing/PublishingUI.vala:225
+msgid "Publish photos and videos _to"
+msgstr ""
+
+#: src/publishing/PublishingUI.vala:390
+msgid "Unable to publish"
+msgstr ""
+
+#: src/publishing/PublishingUI.vala:391
+#, c-format
+msgid ""
+"Shotbetter cannot publish the selected items because you do not have a "
+"compatible publishing plugin enabled. To correct this, choose <b>Edit %s "
+"Preferences</b> and enable one or more of the publishing plugins on the "
+"<b>Plugin</b> tab."
+msgstr ""
+
+#: src/publishing/PublishingUI.vala:475
+msgid "_Close"
+msgstr "_Kapat"
+
+#: src/publishing/Publishing.vala:16
+msgid "Publishing"
+msgstr ""
+
+#: src/publishing/PublishingPluginHost.vala:11
+msgid "Preparing for upload"
+msgstr ""
+
+#: src/publishing/PublishingPluginHost.vala:12
+#, c-format
+msgid "Uploading %d of %d"
+msgstr ""
+
+#: src/publishing/PublishingPluginHost.vala:81
+#, c-format
+msgid "Publishing to %s can't continue because an error occurred:"
+msgstr ""
+
+#: src/publishing/PublishingPluginHost.vala:84
+msgid "To try publishing to another service, select one from the above menu."
+msgstr ""
+"Başka bir serviste yayımlamayı denemek için yukarıdaki menüden bir tane "
+"seçin."
+
+#: src/library/LastImportPage.vala:8
+msgid "Last Import"
+msgstr "Son İçe Aktarılanlar"
+
+#: src/library/ImportQueuePage.vala:8
+msgid "Importing..."
+msgstr "İçe aktarılıyor..."
+
+#: src/library/ImportQueuePage.vala:61
+msgid "_Stop Import"
+msgstr "İçe Aktarmayı _Durdur"
+
+#: src/library/ImportQueuePage.vala:62
+msgid "Stop importing photos"
+msgstr "Fotoğrafları içe aktarmayı durdur"
+
+#: src/library/ImportQueuePage.vala:126
+msgid "Preparing to import..."
+msgstr "İçe Aktarmaya Hazırlanıyor..."
+
+#: src/library/ImportQueuePage.vala:149
+#, c-format
+msgid "Imported %s"
+msgstr "İçe Aktarıldı %s"
+
+#: src/library/TrashPage.vala:8
+msgid "Trash"
+msgstr "Çöp"
+
+#: src/library/TrashPage.vala:124
+msgid "Trash is empty"
+msgstr ""
+
+#: src/library/TrashPage.vala:128
+msgid "Delete"
+msgstr "Sil"
+
+#: src/library/TrashPage.vala:129
+msgid "Deleting Photos"
+msgstr ""
+
+#: src/library/OfflinePage.vala:8
+msgid "Missing Files"
+msgstr "Eksik Dosyalar"
+
+#: src/library/OfflinePage.vala:122
+msgid "Deleting..."
+msgstr "Siliniyor..."
+
+#: src/library/LibraryWindow.vala:304
+msgid "_Import From Folder..."
+msgstr "Dizinden İçe _Aktar..."
+
+#: src/library/LibraryWindow.vala:305
+msgid "Import photos from disk to library"
+msgstr "Fotoğrafları diskten kitaplığa aktar"
+
+#: src/library/LibraryWindow.vala:315
+msgid "Sort _Events"
+msgstr "_Olayları Sırala"
+
+#: src/library/LibraryWindow.vala:325
+msgid "Empty T_rash"
+msgstr "Çö_p Kutusunu Boşalt"
+
+#: src/library/LibraryWindow.vala:326
+msgid "Delete all photos in the trash"
+msgstr "Çöp kutusundaki tüm fotoğrafları sil"
+
+#: src/library/LibraryWindow.vala:331
+msgid "View Eve_nt for Photo"
+msgstr "Resmin Etkinliğine Bak"
+
+#: src/library/LibraryWindow.vala:336
+msgid "_Find"
+msgstr ""
+
+#: src/library/LibraryWindow.vala:337
+msgid "Find photos and videos by search criteria"
+msgstr ""
+
+#: src/library/LibraryWindow.vala:359
+msgid "_Basic Information"
+msgstr "_Temel Bilgiler"
+
+#: src/library/LibraryWindow.vala:360
+msgid "Display basic information for the selection"
+msgstr "Seçili öğe için temel bilgileri görüntüle"
+
+#: src/library/LibraryWindow.vala:365
+msgid "E_xtended Information"
+msgstr "A_yrıntılı Bilgiler"
+
+#: src/library/LibraryWindow.vala:366
+msgid "Display extended information for the selection"
+msgstr "Seçili öğe için ayrıntılı bilgileri görüntüle"
+
+#: src/library/LibraryWindow.vala:371
+msgid "_Search Bar"
+msgstr ""
+
+#: src/library/LibraryWindow.vala:372
+msgid "Display the search bar"
+msgstr ""
+
+#: src/library/LibraryWindow.vala:384 src/MediaPage.vala:477
+msgid "_Ascending"
+msgstr "_Artan"
+
+#: src/library/LibraryWindow.vala:385 src/MediaPage.vala:478
+msgid "Sort photos in an ascending order"
+msgstr "Fotoğrafları artan düzene göre sırala"
+
+#: src/library/LibraryWindow.vala:391 src/MediaPage.vala:483
+msgid "D_escending"
+msgstr "A_zalan"
+
+#: src/library/LibraryWindow.vala:392 src/MediaPage.vala:484
+msgid "Sort photos in a descending order"
+msgstr "Fotoğrafarı azalan düzene göre sırala"
+
+#: src/library/LibraryWindow.vala:622
+msgid "Import From Folder"
+msgstr "Dizinden İçe Aktar"
+
+#: src/library/LibraryWindow.vala:685
+msgid "Empty Trash"
+msgstr "Çöp Kutusunu Boşalt"
+
+#: src/library/LibraryWindow.vala:685
+msgid "Emptying Trash..."
+msgstr "Çöp Kutusu Boşaltılıyor..."
+
+#: src/library/LibraryWindow.vala:828
+msgid "Shotbetter is configured to import photos to your home directory.\n"
+msgstr ""
+"Shotbetter, fotoğrafları içe aktarmak için ev dizinini kullanacak şekilde "
+"yapılandırıldı .\n"
+
+#: src/library/LibraryWindow.vala:831
+msgid "_Import"
+msgstr "_İçe Aktar"
+
+#: src/library/LibraryWindow.vala:831
+msgid "Library Location"
+msgstr "Kitaplık Konumu"
+
+#: src/library/LibraryWindow.vala:844
+msgid "Photos cannot be imported from this directory."
+msgstr "Fotoğraflar, bu dizinden içe aktarılamadı."
+
+#: src/library/LibraryWindow.vala:1169
+#, c-format
+msgid "%s (%d%%)"
+msgstr "%s (%d%%)"
+
+#: src/library/LibraryWindow.vala:1202 src/library/LibraryWindow.vala:1210
+msgid "Updating library..."
+msgstr "Kütüphane güncelleniyor..."
+
+#: src/library/LibraryWindow.vala:1215
+msgid "Preparing to auto-import photos..."
+msgstr "Fotoğraflar otomatik olarak içe aktarmaya hazırlanıyor..."
+
+#: src/library/LibraryWindow.vala:1220
+msgid "Auto-importing photos..."
+msgstr "Fotoğraflar otomatik olarak içe aktarılıyor..."
+
+#: src/library/LibraryWindow.vala:1225
+msgid "Writing metadata to files..."
+msgstr "Meta dosyaları yazılıyor..."
+
+#: src/library/LibraryWindow.vala:1230
+msgid "Processing RAW files..."
+msgstr "RAW dosyaları işleniyor..."
+
+#: src/library/Branch.vala:37
+msgid "Library"
+msgstr ""
+
+#: src/CollectionPage.vala:207 src/PhotoPage.vala:2492
+msgid "S_lideshow"
+msgstr ""
+
+#: src/CollectionPage.vala:208 src/PhotoPage.vala:2493
+msgid "Play a slideshow"
+msgstr "Bir slayt gösterisi oynat"
+
+#: src/CollectionPage.vala:428
+msgid "Export Photo/Video"
+msgstr "Resimleri/Videoları Dışa Aktar"
+
+#: src/CollectionPage.vala:428
+msgid "Export Photos/Videos"
+msgstr ""
+
+#: src/CollectionPage.vala:430 src/Dialogs.vala:40 src/PhotoPage.vala:2967
+msgid "Export Photo"
+msgstr "Fotoğrafları Dışa Aktar"
+
+#: src/CollectionPage.vala:430 src/Dialogs.vala:66
+msgid "Export Photos"
+msgstr "Fotoğrafları Dışa Aktar"
+
+#: src/CollectionPage.vala:518 src/CollectionPage.vala:534
+msgid "Rotating"
+msgstr "Döndürülüyor"
+
+#: src/CollectionPage.vala:518 src/CollectionPage.vala:534
+msgid "Undoing Rotate"
+msgstr "Döndürme İşlemi Geri Alınıyor"
+
+#: src/CollectionPage.vala:543
+msgid "Flipping Horizontally"
+msgstr "Yatay Olarak Çevriliyor"
+
+#: src/CollectionPage.vala:544
+msgid "Undoing Flip Horizontally"
+msgstr "Yatay Olarak Çevirme Geri Alınıyor"
+
+#: src/CollectionPage.vala:553
+msgid "Flipping Vertically"
+msgstr "Dikey Olarak Çevriliyor"
+
+#: src/CollectionPage.vala:554
+msgid "Undoing Flip Vertically"
+msgstr "Dikey Olarak Çevirme Geri Alınıyor"
+
+#: src/Dialogs.vala:14
+#, c-format
+msgid "This will remove the tag \"%s\" from one photo.  Continue?"
+msgid_plural "This will remove the tag \"%s\" from %d photos.  Continue?"
+msgstr[0] ""
+
+#: src/Dialogs.vala:23
+#, c-format
+msgid "This will remove the saved search \"%s\".  Continue?"
+msgstr ""
+
+#: src/Dialogs.vala:40
+msgid "Export Video"
+msgstr "Video Ihracatı"
+
+#: src/Dialogs.vala:94
+#, c-format
+msgid ""
+"Shotbetter couldn't create a file for editing this photo because you do not "
+"have permission to write to %s."
+msgstr ""
+
+#: src/Dialogs.vala:103
+msgid ""
+"Unable to export the following photo due to a file error.\n"
+"\n"
+msgstr ""
+"İzleyen fotoğraf bir dosya hatası nedeniyle dışa aktarılamadı.\n"
+"\n"
+
+#: src/Dialogs.vala:109
+msgid ""
+"\n"
+"\n"
+"Would you like to continue exporting?"
+msgstr ""
+"\n"
+"\n"
+"Dışa aktarmaya devam etmek istiyor musunuz?"
+
+#: src/Dialogs.vala:110
+msgid "Con_tinue"
+msgstr "Devam _Et"
+
+#: src/Dialogs.vala:126
+msgid "Unmodified"
+msgstr "Değiştirilmemiş"
+
+#: src/Dialogs.vala:127
+msgid "Current"
+msgstr "Mevcut"
+
+#: src/Dialogs.vala:191
+msgid "_Format:"
+msgstr "_Biçim:"
+
+#: src/Dialogs.vala:194
+msgid "_Quality:"
+msgstr "_Kalite:"
+
+#: src/Dialogs.vala:197
+msgid "_Scaling constraint:"
+msgstr "_Baskı ölçeklendiriliyor:"
+
+#: src/Dialogs.vala:200
+msgid " _pixels"
+msgstr "_benek"
+
+#: src/Dialogs.vala:437
+#, c-format
+msgid "(and %d more)\n"
+msgstr "(ve %d tane daha)\n"
+
+#: src/Dialogs.vala:493
+#, c-format
+msgid "1 duplicate photo was not imported:\n"
+msgid_plural "%d duplicate photos were not imported:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:496
+#, c-format
+msgid "1 duplicate video was not imported:\n"
+msgid_plural "%d duplicate videos were not imported:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:499
+#, c-format
+msgid "1 duplicate photo/video was not imported:\n"
+msgid_plural "%d duplicate photos/videos were not imported:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:513
+#, c-format
+msgid "1 photo failed to import due to a file or hardware error:\n"
+msgid_plural "%d photos failed to import due to a file or hardware error:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:516
+#, c-format
+msgid "1 video failed to import due to a file or hardware error:\n"
+msgid_plural "%d videos failed to import due to a file or hardware error:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:519
+#, c-format
+msgid "1 photo/video failed to import due to a file or hardware error:\n"
+msgid_plural ""
+"%d photos/videos failed to import due to a file or hardware error:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:522
+#, c-format
+msgid "1 file failed to import due to a file or hardware error:\n"
+msgid_plural "%d files failed to import due to a file or hardware error:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:536
+#, c-format
+msgid ""
+"1 photo failed to import because the photo library folder was not "
+"writable:\n"
+msgid_plural ""
+"%d photos failed to import because the photo library folder was not "
+"writable:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:539
+#, c-format
+msgid ""
+"1 video failed to import because the photo library folder was not "
+"writable:\n"
+msgid_plural ""
+"%d videos failed to import because the photo library folder was not "
+"writable:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:542
+#, c-format
+msgid ""
+"1 photo/video failed to import because the photo library folder was not "
+"writable:\n"
+msgid_plural ""
+"%d photos/videos failed to import because the photo library folder was not "
+"writable:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:545
+#, c-format
+msgid ""
+"1 file failed to import because the photo library folder was not writable:\n"
+msgid_plural ""
+"%d files failed to import because the photo library folder was not "
+"writable:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:559
+#, c-format
+msgid "1 photo failed to import due to a camera error:\n"
+msgid_plural "%d photos failed to import due to a camera error:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:562
+#, c-format
+msgid "1 video failed to import due to a camera error:\n"
+msgid_plural "%d videos failed to import due to a camera error:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:565
+#, c-format
+msgid "1 photo/video failed to import due to a camera error:\n"
+msgid_plural "%d photos/videos failed to import due to a camera error:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:568
+#, c-format
+msgid "1 file failed to import due to a camera error:\n"
+msgid_plural "%d files failed to import due to a camera error:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:585
+#, c-format
+msgid "1 unsupported photo skipped:\n"
+msgid_plural "%d unsupported photos skipped:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:600
+#, c-format
+msgid "1 non-image file skipped.\n"
+msgid_plural "%d non-image files skipped.\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:611
+#, c-format
+msgid "1 photo skipped due to user cancel:\n"
+msgid_plural "%d photos skipped due to user cancel:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:614
+#, c-format
+msgid "1 video skipped due to user cancel:\n"
+msgid_plural "%d videos skipped due to user cancel:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:617
+#, c-format
+msgid "1 photo/video skipped due to user cancel:\n"
+msgid_plural "%d photos/videos skipped due to user cancel:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:620
+#, c-format
+msgid "1 file skipped due to user cancel:\n"
+msgid_plural "%d file skipped due to user cancel:\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:634
+#, c-format
+msgid "1 photo successfully imported.\n"
+msgid_plural "%d photos successfully imported.\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:637
+#, c-format
+msgid "1 video successfully imported.\n"
+msgid_plural "%d videos successfully imported.\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:640
+#, c-format
+msgid "1 photo/video successfully imported.\n"
+msgid_plural "%d photos/videos successfully imported.\n"
+msgstr[0] ""
+
+#: src/Dialogs.vala:656
+msgid "No photos or videos imported.\n"
+msgstr "Alınan resim ve videolar yok.\n"
+
+#: src/Dialogs.vala:671
+msgid "Import Complete"
+msgstr "İçe Aktarma Tamamlandı"
+
+#: src/Dialogs.vala:833
+#, c-format
+msgid "%d second"
+msgid_plural "%d seconds"
+msgstr[0] ""
+
+#: src/Dialogs.vala:836
+#, c-format
+msgid "%d minute"
+msgid_plural "%d minutes"
+msgstr[0] ""
+
+#: src/Dialogs.vala:840
+#, c-format
+msgid "%d hour"
+msgid_plural "%d hours"
+msgstr[0] ""
+
+#: src/Dialogs.vala:843
+msgid "1 day"
+msgstr "1 gün"
+
+#: src/Dialogs.vala:920
+msgid "Name:"
+msgstr "Ad:"
+
+#: src/Dialogs.vala:946
+msgid "_Trash File"
+msgid_plural "_Trash Files"
+msgstr[0] ""
+
+#: src/Dialogs.vala:950
+msgid "Only _Remove"
+msgstr "Yalnızca _Kaldır"
+
+#: src/Dialogs.vala:970 src/camera/ImportPage.vala:1412
+msgid "_Keep"
+msgstr "_Koru"
+
+#: src/Dialogs.vala:993
+msgid "Revert External Edit?"
+msgstr ""
+
+#: src/Dialogs.vala:993
+msgid "Revert External Edits?"
+msgstr ""
+
+#: src/Dialogs.vala:995
+#, c-format
+msgid "This will destroy all changes made to the external file.  Continue?"
+msgid_plural ""
+"This will destroy all changes made to %d external files.  Continue?"
+msgstr[0] ""
+
+#: src/Dialogs.vala:999
+msgid "Re_vert External Edit"
+msgstr ""
+
+#: src/Dialogs.vala:999
+msgid "Re_vert External Edits"
+msgstr ""
+
+#: src/Dialogs.vala:1020
+#, c-format
+msgid "This will remove the photo from the library.  Continue?"
+msgid_plural "This will remove %d photos from the library.  Continue?"
+msgstr[0] ""
+
+#: src/Dialogs.vala:1027
+msgid "_Remove"
+msgstr "_Kaldır"
+
+#: src/Dialogs.vala:1028
+msgid "Remove Photo From Library"
+msgstr ""
+
+#: src/Dialogs.vala:1028
+msgid "Remove Photos From Library"
+msgstr ""
+
+#: src/Dialogs.vala:1117
+#, c-format
+msgid "%d%%"
+msgstr "%d%%"
+
+#: src/Dialogs.vala:1240
+msgid "AM"
+msgstr "ÖÖ"
+
+#: src/Dialogs.vala:1241
+msgid "PM"
+msgstr "ÖS"
+
+#: src/Dialogs.vala:1242
+msgid "24 Hr"
+msgstr "24 Saat"
+
+#: src/Dialogs.vala:1257
+msgid "_Shift photos/videos by the same amount"
+msgstr ""
+
+#: src/Dialogs.vala:1262
+msgid "Set _all photos/videos to this time"
+msgstr ""
+
+#: src/Dialogs.vala:1268
+msgid "_Modify original file"
+msgstr ""
+
+#: src/Dialogs.vala:1268
+msgid "_Modify original files"
+msgstr ""
+
+#: src/Dialogs.vala:1351
+msgid "Original: "
+msgstr "Özgün:"
+
+# The string %m/%d/%y, %H:%M:%S is a format string that describes a U.S.-style
+# 24 hour date and time (e.g. 9/22/2009, 13:15:04). You should translate
+# %m/%d/%y, %H:%M:%S so that it describes the 24 hour date and time format
+# used in your language and region. The format string you enter should conform
+# to POSIX date and time formatting conventions. See the strftime manpage for
+# a list of format specifiers and their meanings.
+#: src/Dialogs.vala:1352
+msgid "%m/%d/%Y, %H:%M:%S"
+msgstr "%d/%m/%Y, %H:%M:%S"
+
+# The string %m/%d/%y, %I:%M:%S %p is a format string that describes a
+# U.S.-style
+# 12 hour date and time with an am/pm specifier (e.g. 9/22/2009, 1:15:04 PM).
+# You
+# should translate %m/%d/%y, %I:%M:%S %p so that it describes the 12 hour date
+# and time format used in your language and region. If 12 hour time isn't used
+# in
+# your region, then use a format string for 24 hour time. The format string
+# you
+# enter should conform to POSIX date and time formatting conventions. See the
+# strftime manpage for a list of format specifiers and their meanings.
+#: src/Dialogs.vala:1353
+msgid "%m/%d/%Y, %I:%M:%S %p"
+msgstr "%d/m/%Y, %I:%M:%S %p"
+
+#: src/Dialogs.vala:1438
+#, c-format
+msgid ""
+"Exposure time will be shifted forward by\n"
+"%d %s, %d %s, %d %s, and %d %s."
+msgstr ""
+"Çekim tarihi ileri ötelenecek\n"
+"%d %s, %d %s, %d %s, and %d %s."
+
+#: src/Dialogs.vala:1439
+#, c-format
+msgid ""
+"Exposure time will be shifted backward by\n"
+"%d %s, %d %s, %d %s, and %d %s."
+msgstr ""
+"Çekim tarihi ötelenecek\n"
+"%d %s, %d %s, %d %s, and %d %s."
+
+#: src/Dialogs.vala:1441
+msgid "day"
+msgid_plural "days"
+msgstr[0] "gün"
+
+#: src/Dialogs.vala:1442
+msgid "hour"
+msgid_plural "hours"
+msgstr[0] "saat"
+
+#: src/Dialogs.vala:1443
+msgid "minute"
+msgid_plural "minutes"
+msgstr[0] "dakika"
+
+#: src/Dialogs.vala:1444
+msgid "second"
+msgid_plural "seconds"
+msgstr[0] "saniye"
+
+#: src/Dialogs.vala:1488
+#, c-format
+msgid ""
+"\n"
+"\n"
+"And %d other."
+msgid_plural ""
+"\n"
+"\n"
+"And %d others."
+msgstr[0] ""
+
+#: src/Dialogs.vala:1509 src/Dialogs.vala:1533
+msgid "Tags (separated by commas):"
+msgstr "Etiketler (virgülle ayrılmış):"
+
+#: src/Dialogs.vala:1590
+msgid "Welcome!"
+msgstr "Hoşgeldiniz!"
+
+#: src/Dialogs.vala:1598
+#, c-format
+msgid "Welcome to Shotbetter!"
+msgstr "Shotbetter'e Hoşgeldiniz!"
+
+#: src/Dialogs.vala:1603
+#, c-format
+msgid "To get started, import photos in any of these ways:"
+msgstr ""
+"Başlangıç olarak, fotoğraflarınızı şu yöntemlerden birini kullanarak içe "
+"aktarabilirsiniz:"
+
+#: src/Dialogs.vala:1626
+#, c-format
+msgid "Choose <span weight=\"bold\">File %s Import From Folder</span>"
+msgstr "Seç<span weight=\"bold\">%s Dosyasını Dizinden İçeri Aktar</span>"
+
+#: src/Dialogs.vala:1627
+msgid "Drag and drop photos onto the Shotbetter window"
+msgstr "Fotoğrafları sürükleyip Shotbetter penceresine bırakın"
+
+#: src/Dialogs.vala:1628
+msgid "Connect a camera to your computer and import"
+msgstr "Bilgisayarınıza bir kamera bağlayın ve içe aktarın"
+
+#: src/Dialogs.vala:1637
+msgid "Import photos from your _F-Spot library"
+msgstr ""
+
+#: src/Dialogs.vala:1644
+#, c-format
+msgid "_Import photos from your %s folder"
+msgstr ""
+
+#: src/Dialogs.vala:1654
+msgid "You can also import photos in any of these ways:"
+msgstr ""
+
+#: src/Dialogs.vala:1666
+msgid "_Don't show this message again"
+msgstr "_Bu iletiyi tekrar gösterme"
+
+#: src/Dialogs.vala:1786 src/Dialogs.vala:1790
+msgid "(Help)"
+msgstr ""
+
+#: src/Dialogs.vala:1799
+#, c-format
+msgid "Year%sMonth%sDay"
+msgstr ""
+
+#: src/Dialogs.vala:1801
+#, c-format
+msgid "Year%sMonth"
+msgstr ""
+
+#: src/Dialogs.vala:1803
+#, c-format
+msgid "Year%sMonth-Day"
+msgstr ""
+
+#: src/Dialogs.vala:1805
+msgid "Year-Month-Day"
+msgstr ""
+
+#: src/Dialogs.vala:2032
+msgid "Invalid pattern"
+msgstr ""
+
+#: src/Dialogs.vala:2112
+msgid ""
+"Shotbetter can copy the photos into your library folder or it can import them "
+"without copying."
+msgstr ""
+
+#: src/Dialogs.vala:2117
+msgid "Co_py Photos"
+msgstr ""
+
+#: src/Dialogs.vala:2118
+msgid "_Import in Place"
+msgstr ""
+
+#: src/Dialogs.vala:2119
+msgid "Import to Library"
+msgstr "Kitaplığa Aktar"
+
+#: src/Dialogs.vala:2129 src/PhotoPage.vala:2864
+msgid "Remove From Library"
+msgstr "Kitaplıktan Kaldır"
+
+#: src/Dialogs.vala:2130 src/PhotoPage.vala:2864
+msgid "Removing Photo From Library"
+msgstr ""
+
+#: src/Dialogs.vala:2130
+msgid "Removing Photos From Library"
+msgstr ""
+
+#: src/Dialogs.vala:2144
+#, c-format
+msgid ""
+"This will remove the photo/video from your Shotbetter library.  Would you also like to move the file to your desktop trash?\n"
+"\n"
+"This action cannot be undone."
+msgid_plural ""
+"This will remove %d photos/videos from your Shotbetter library.  Would you also like to move the files to your desktop trash?\n"
+"\n"
+"This action cannot be undone."
+msgstr[0] ""
+
+#: src/Dialogs.vala:2148
+#, c-format
+msgid ""
+"This will remove the video from your Shotbetter library.  Would you also like to move the file to your desktop trash?\n"
+"\n"
+"This action cannot be undone."
+msgid_plural ""
+"This will remove %d videos from your Shotbetter library.  Would you also like to move the files to your desktop trash?\n"
+"\n"
+"This action cannot be undone."
+msgstr[0] ""
+
+#: src/Dialogs.vala:2152
+#, c-format
+msgid ""
+"This will remove the photo from your Shotbetter library.  Would you also like to move the file to your desktop trash?\n"
+"\n"
+"This action cannot be undone."
+msgid_plural ""
+"This will remove %d photos from your Shotbetter library.  Would you also like to move the files to your desktop trash?\n"
+"\n"
+"This action cannot be undone."
+msgstr[0] ""
+
+#: src/Dialogs.vala:2184
+#, c-format
+msgid ""
+"The photo or video cannot be moved to your desktop trash.  Delete this file?"
+msgid_plural ""
+"%d photos/videos cannot be moved to your desktop trash.  Delete these files?"
+msgstr[0] ""
+
+#: src/Dialogs.vala:2201
+#, c-format
+msgid "The photo or video cannot be deleted."
+msgid_plural "%d photos/videos cannot be deleted."
+msgstr[0] ""
+
+#: src/PhotoPage.vala:510
+msgid "Previous photo"
+msgstr "Önceki fotoğraf"
+
+#: src/PhotoPage.vala:515
+msgid "Next photo"
+msgstr "Sonraki fotoğraf"
+
+#: src/PhotoPage.vala:1765
+#, c-format
+msgid "Photo source file missing: %s"
+msgstr "Fotoğraf kaynağı bulunamadı: %s"
+
+#: src/PhotoPage.vala:2477 src/MediaPage.vala:309 src/MediaPage.vala:439
+msgid "Ta_gs"
+msgstr "E_tiketler"
+
+#: src/PhotoPage.vala:2987
+#, c-format
+msgid "Unable to export %s: %s"
+msgstr "Dışa aktarılamadı %s: %s"
+
+#: src/photos/PngSupport.vala:31
+msgid "PNG"
+msgstr "PNG"
+
+#: src/photos/RawSupport.vala:135
+msgid "RAW"
+msgstr "RAW"
+
+#: src/photos/TiffSupport.vala:87
+msgid "TIFF"
+msgstr ""
+
+#: src/photos/JfifSupport.vala:85
+msgid "JPEG"
+msgstr "JPEG"
+
+#: src/photos/JfifSupport.vala:180
+#, c-format
+msgid "Low (%d%%)"
+msgstr "Düşük (%d%%)"
+
+#: src/photos/JfifSupport.vala:183
+#, c-format
+msgid "Medium (%d%%)"
+msgstr "Orta (%d%%)"
+
+#: src/photos/JfifSupport.vala:186
+#, c-format
+msgid "High (%d%%)"
+msgstr "Yüksek (%d%%)"
+
+#: src/photos/JfifSupport.vala:189
+#, c-format
+msgid "Maximum (%d%%)"
+msgstr "En Yüksek (%d%%)"
+
+#: src/Commands.vala:647
+msgid "Reverting"
+msgstr "Ters Çevriliyor"
+
+#: src/Commands.vala:647
+msgid "Undoing Revert"
+msgstr "Ters Çevirme İşlemi Geri Alınıyor"
+
+#: src/Commands.vala:691
+msgid "Enhancing"
+msgstr "İyileştiriliyor"
+
+#: src/Commands.vala:691
+msgid "Undoing Enhance"
+msgstr "İyileştirme İşlemi Geri Alınıyor"
+
+#: src/Commands.vala:857
+msgid "Creating New Event"
+msgstr "Yeni Olay Oluşturuluyor"
+
+#: src/Commands.vala:858
+msgid "Removing Event"
+msgstr "Olay Kaldırılıyor"
+
+#: src/Commands.vala:867
+msgid "Moving Photos to New Event"
+msgstr "Fotoğraflar Yeni Olaya Taşınıyor"
+
+#: src/Commands.vala:868
+msgid "Setting Photos to Previous Event"
+msgstr "Fotoğraflar Önceki Olayla İlişkilendiriliyor"
+
+#: src/Commands.vala:898
+msgid "Merging"
+msgstr "Birleştiriliyor"
+
+#: src/Commands.vala:899
+msgid "Unmerging"
+msgstr "Ayrılıyor"
+
+#: src/Commands.vala:908
+msgid "Duplicating photos"
+msgstr "Fotoğraflar çoğaltılıyor"
+
+#: src/Commands.vala:908
+msgid "Removing duplicated photos"
+msgstr "Yinelenen fotoğraflar kaldırılıyor"
+
+#: src/Commands.vala:931
+#, c-format
+msgid "Unable to duplicate one photo due to a file error"
+msgid_plural "Unable to duplicate %d photos due to file errors"
+msgstr[0] "%d fotoğraf, dosya hatası nedeniyle çoğaltılamadı"
+
+#: src/Commands.vala:1018
+msgid "Restoring previous rating"
+msgstr "Önceki puanlamaya geri dön"
+
+#: src/Commands.vala:1028 src/Commands.vala:1029
+msgid "Increasing ratings"
+msgstr "Puanlandırmalar artırılıyor"
+
+#: src/Commands.vala:1028 src/Commands.vala:1029
+msgid "Decreasing ratings"
+msgstr "Puanlandırmalar düşürülüyor"
+
+#: src/Commands.vala:1099
+msgid "Original photo could not be adjusted."
+msgstr "Özgün fotoğraf ayarlanamadı."
+
+#: src/Commands.vala:1119
+msgid "Adjusting Date and Time"
+msgstr "Tarih ve Saat Ayarlanıyor"
+
+#: src/Commands.vala:1119
+msgid "Undoing Date and Time Adjustment"
+msgstr "Tarih ve Saat Ayarlama İşlemi Geri Alınıyor"
+
+#: src/Commands.vala:1146
+msgid "One original photo could not be adjusted."
+msgid_plural "The following original photos could not be adjusted."
+msgstr[0] ""
+
+#: src/Commands.vala:1148 src/Commands.vala:1160
+msgid "Time Adjustment Error"
+msgstr "Saat Ayarlama Hatası"
+
+#: src/Commands.vala:1158
+msgid "Time adjustments could not be undone on the following photo file."
+msgid_plural ""
+"Time adjustments could not be undone on the following photo files."
+msgstr[0] ""
+
+#: src/Commands.vala:1465
+msgid "Move Photos to Trash"
+msgstr "Fotoğrafları Çöpe Taşı"
+
+#: src/Commands.vala:1465
+msgid "Restore Photos from Trash"
+msgstr "Çöpteki Fotoğrafları Geri Getir"
+
+#: src/Commands.vala:1466
+msgid "Move the photos to the Shotbetter trash"
+msgstr "Fotoğrafları Shotbetter çöp kutusuna taşı"
+
+#: src/Commands.vala:1466
+msgid "Restore the photos back to the Shotbetter library"
+msgstr "Shotbetter kitaplığındaki fotoğrafları geri getir"
+
+#: src/Commands.vala:1485
+msgid "Moving Photos to Trash"
+msgstr "Fotoğraflar Çöp Kutusuna Taşınıyor"
+
+#: src/Commands.vala:1485
+msgid "Restoring Photos From Trash"
+msgstr "Fotoğraflar Çöp Kutusundan Geri Getiriliyor"
+
+#: src/Commands.vala:1574
+msgid "Flag"
+msgstr "Bildir"
+
+#: src/Commands.vala:1574
+msgid "Unflag"
+msgstr "Bildirme"
+
+#: src/Commands.vala:1575
+msgid "Flag selected photos"
+msgstr "Şeçili uygunsuz olarak fotoğrafları bildir"
+
+#: src/Commands.vala:1575
+msgid "Unflag selected photos"
+msgstr "Seçili fotoğrafları uygunsuz olarak bildirme"
+
+#: src/Page.vala:1215
+msgid "No photos/videos"
+msgstr ""
+
+#: src/Page.vala:1219
+msgid "No photos/videos found"
+msgstr ""
+
+#: src/Page.vala:2452
+msgid "Photos cannot be exported to this directory."
+msgstr "Fotoğraflar, bu dizinden dışa aktarılamadı."
+
+#: src/camera/ImportPage.vala:404
+msgid ""
+"Unable to unmount camera.  Try unmounting the camera from the file manager."
+msgstr "Kamera ayrılamadı. Kamerayı, dosya yöneticisinden ayırmayı deneyin."
+
+#: src/camera/ImportPage.vala:580 src/camera/ImportPage.vala:596
+#: src/camera/Branch.vala:88
+msgid "Camera"
+msgstr "Kamera"
+
+#: src/camera/ImportPage.vala:635
+msgid "Hide photos already imported"
+msgstr "İçe aktarılmış fotoğrafları gizle"
+
+#: src/camera/ImportPage.vala:636
+msgid "Only display photos that have not been imported"
+msgstr "Yalnızca içe aktarılmamış fotoğrafları görüntüle"
+
+#: src/camera/ImportPage.vala:730 src/MediaPage.vala:427
+msgid "_Titles"
+msgstr "_Başlıklar"
+
+#: src/camera/ImportPage.vala:731 src/MediaPage.vala:428
+msgid "Display the title of each photo"
+msgstr "Tüm fotoğrafların başlığını görüntüle"
+
+#: src/camera/ImportPage.vala:746
+msgid "Import _Selected"
+msgstr "_Seçili Öğeleri İçe Aktar"
+
+#: src/camera/ImportPage.vala:747
+msgid "Import the selected photos into your library"
+msgstr "Şeçili fotoğrafları kütüphaneye aktar"
+
+#: src/camera/ImportPage.vala:752
+msgid "Import _All"
+msgstr "_Tümünü İçe Aktar"
+
+#: src/camera/ImportPage.vala:753
+msgid "Import all the photos into your library"
+msgstr "Tüm fotoğrafları kütüphaneye aktar"
+
+#: src/camera/ImportPage.vala:877
+msgid ""
+"Shotbetter needs to unmount the camera from the filesystem in order to access "
+"it.  Continue?"
+msgstr ""
+"Shotbetter, erişim sağlamak için kameranın dosya sisteminden ayrılmasına "
+"ihtiyaç duyuyor. Devam etmek istiyor musunuz?"
+
+#: src/camera/ImportPage.vala:883
+msgid "_Unmount"
+msgstr "_Ayır"
+
+#: src/camera/ImportPage.vala:888
+msgid "Please unmount the camera."
+msgstr "Lütfen kamerayı ayırın."
+
+#: src/camera/ImportPage.vala:893
+msgid ""
+"The camera is locked by another application.  Shotbetter can only access the "
+"camera when it's unlocked.  Please close any other application using the "
+"camera and try again."
+msgstr ""
+"Kamera, başka bir uygulama tarafından kullanılıyor. Shotbetter, kameraya "
+"yalnızca boştayken erişebilir. Lütfen kamerayı kullanan diğer uygulamayı "
+"kapatın ve yeniden deneyin."
+
+#: src/camera/ImportPage.vala:903
+msgid "Please close any other application using the camera."
+msgstr "Lütfen kamerayı kullanırken diğer programları kapatın."
+
+#: src/camera/ImportPage.vala:908
+#, c-format
+msgid ""
+"Unable to fetch previews from the camera:\n"
+"%s"
+msgstr ""
+"Kameradan önizlemeler alınamadı:\n"
+"%s"
+
+#: src/camera/ImportPage.vala:925
+msgid "Unmounting..."
+msgstr "Ayrılıyor..."
+
+#: src/camera/ImportPage.vala:994
+msgid "Fetching photo information"
+msgstr "Fotoğraf bilgisi alınıyor"
+
+#: src/camera/ImportPage.vala:1229
+#, c-format
+msgid "Fetching preview for %s"
+msgstr "%s için önizleme alınıyor"
+
+#: src/camera/ImportPage.vala:1321
+#, c-format
+msgid "Unable to lock camera: %s"
+msgstr "Kamera kilitlenemedi: %s"
+
+#: src/camera/ImportPage.vala:1395
+#, c-format
+msgid "Delete this photo from camera?"
+msgid_plural "Delete these %d photos from camera?"
+msgstr[0] ""
+
+#: src/camera/ImportPage.vala:1398
+#, c-format
+msgid "Delete this video from camera?"
+msgid_plural "Delete these %d videos from camera?"
+msgstr[0] ""
+
+#: src/camera/ImportPage.vala:1401
+#, c-format
+msgid "Delete this photo/video from camera?"
+msgid_plural "Delete these %d photos/videos from camera?"
+msgstr[0] ""
+
+#: src/camera/ImportPage.vala:1404
+#, c-format
+msgid "Delete these files from camera?"
+msgid_plural "Delete these %d files from camera?"
+msgstr[0] ""
+
+#: src/camera/ImportPage.vala:1431
+msgid "Removing photos/videos from camera"
+msgstr ""
+
+#: src/camera/ImportPage.vala:1435
+#, c-format
+msgid "Unable to delete %d photo/video from the camera due to errors."
+msgid_plural ""
+"Unable to delete %d photos/videos from the camera due to errors."
+msgstr[0] ""
+
+#: src/camera/Branch.vala:74
+msgid "Cameras"
+msgstr "Kameralar"
+
+#: src/alien_db/AlienDatabaseImportDialog.vala:51
+#, c-format
+msgid "Import from default %1$s library (%2$s)"
+msgstr "Varsayılan kütüphaneden içe aktar:  %1$s kütüphane (%2$s)"
+
+#: src/alien_db/AlienDatabaseImportDialog.vala:59
+#, c-format
+msgid "Import from another %s database file:"
+msgstr "Başka bir %s veri tabanı dosyasından içe aktar:"
+
+#: src/alien_db/AlienDatabaseImportDialog.vala:63
+#, c-format
+msgid "Import from a %s database file:"
+msgstr "Bir %s veri tabanı dosyasından içe aktar:"
+
+#: src/alien_db/AlienDatabaseImportDialog.vala:97
+msgid "No database selected"
+msgstr "Seçili veritabanı yok"
+
+#: src/alien_db/AlienDatabaseImportDialog.vala:135
+#, c-format
+msgid "%s Database"
+msgstr "%s Veritabanı"
+
+#: src/alien_db/AlienDatabaseImportDialog.vala:155
+msgid "Shotbetter failed to load the database file"
+msgstr "Shotbetter, veri tabanı dosyasını yükleyemedi"
+
+#: src/alien_db/f_spot/FSpotDatabase.vala:57
+msgid "F-Spot"
+msgstr ""
+
+#: src/alien_db/f_spot/FSpotDatabaseDriver.vala:220
+msgid "Import From _F-Spot..."
+msgstr ""
+
+#: src/alien_db/f_spot/FSpotDatabaseDriver.vala:221
+msgid "Import the content of an external F-Spot database"
+msgstr ""
+
+#: src/alien_db/f_spot/FSpotDatabaseDriver.vala:239
+msgid "Import From F-Spot"
+msgstr ""
+
+#: src/db/DatabaseTable.vala:37
+#, c-format
+msgid "Unable to open/create photo database %s: error code %d"
+msgstr "Fotoğraf veri tabanı açılmadı/oluşturulamadı %s: hata kodu %d"
+
+#: src/db/DatabaseTable.vala:46
+#, c-format
+msgid ""
+"Unable to write to photo database file:\n"
+" %s"
+msgstr ""
+
+#: src/db/DatabaseTable.vala:48
+#, c-format
+msgid ""
+"Error accessing database file:\n"
+" %s\n"
+"\n"
+"Error was: \n"
+"%s"
+msgstr ""
+
+#: src/MediaPage.vala:141
+msgid "Adjust the size of the thumbnails"
+msgstr "Önizleme boyutunu ayarla"
+
+#: src/MediaPage.vala:301
+msgid "_Photos"
+msgstr "_Fotoğraflar"
+
+#: src/MediaPage.vala:330
+msgid "Increase the magnification of the thumbnails"
+msgstr "Önizleme oranını artır"
+
+#: src/MediaPage.vala:336
+msgid "Decrease the magnification of the thumbnails"
+msgstr "Önizleme oranını azalt"
+
+#: src/MediaPage.vala:402
+msgid "Sort _Photos"
+msgstr "_Fotoğrafları Sırala"
+
+#: src/MediaPage.vala:415
+msgid "_Play Video"
+msgstr "Videoyu Oynat"
+
+#: src/MediaPage.vala:416
+msgid "Open the selected videos in the system video player"
+msgstr "Seçili videolrı varsayılan video oynatıcıda aç"
+
+#: src/MediaPage.vala:440
+msgid "Display each photo's tags"
+msgstr "Tüm fotoğrafların etiketlerini görüntüle "
+
+#: src/MediaPage.vala:455
+msgid "By _Title"
+msgstr "_Başlığa Göre"
+
+#: src/MediaPage.vala:456
+msgid "Sort photos by title"
+msgstr "Fotoğrafları başlıklarına göre sırala"
+
+#: src/MediaPage.vala:461
+msgid "By Exposure _Date"
+msgstr "Çekim _Tarihine Göre"
+
+#: src/MediaPage.vala:462
+msgid "Sort photos by exposure date"
+msgstr "Fotoğrafları çekim tarihine göre sırala"
+
+#: src/MediaPage.vala:467
+msgid "By _Rating"
+msgstr "Puanlamaya göre"
+
+#: src/MediaPage.vala:468
+msgid "Sort photos by rating"
+msgstr "Fotoğrafları puanlmaya göre sırala"
+
+#: src/MediaPage.vala:655
+#, c-format
+msgid ""
+"Shotbetter was unable to play the selected video:\n"
+"%s"
+msgstr "Shotbetter seçili videoyu oynatamadı: %s"
+
+#: src/Event.vala:708
+#, c-format
+msgid "Event %s"
+msgstr ""
+
+#: plugins/common/RESTSupport.vala:409
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1342
+msgid "A temporary file needed for publishing is unavailable"
+msgstr ""
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:64
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:59
+msgid "Shotbetter Connect"
+msgstr "Shotbetter Bağlantısı"
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:68
+msgid ""
+"You are not currently logged into Facebook.\n"
+"\n"
+"If you don't yet have a Facebook account, you can create one during the login process. During login, Shotbetter Connect may ask you for permission to upload photos and publish to your feed. These permissions are required for Shotbetter Connect to function."
+msgstr ""
+"Facebook'ta oturum açmadınız.\n"
+"\n"
+"Henüz bir Facebook hesabınız yoksa, oturum açma sürecinde bir tane oluşturabilirsiniz. Oturum açma sırasında, Shotbetter Bağlantısı fotoğraflarınızı karşıya yüklemek ve beslemelerinizde yayımlamak için izin isteyebilir. Shotbetter Bağlantısı'nın işlevini yerine getirmesi için bu izinler gereklidir."
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:70
+msgid ""
+"You have already logged in and out of Facebook during this Shotbetter session.\n"
+"To continue publishing to Facebook, quit and restart Shotbetter, then try publishing again."
+msgstr ""
+"Bu Shotbetter oturumu süresince zaten Facebook'ta otorum açıp kapattınız.\n"
+"Facebook'ta yayımlamaya devam etmek için, Shotbetter'i kapatın ve yeniden başlatın, daha sonra tekrar yayımlamayı deneyin."
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:135
+msgid "Standard (720 pixels)"
+msgstr ""
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:138
+msgid "Large (2048 pixels)"
+msgstr ""
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:272
+msgid "Testing connection to Facebook..."
+msgstr "Facebook bağlantısı sınanıyor..."
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:458
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:512
+msgid "Creating album..."
+msgstr "Albüm oluşturuluyor..."
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1612
+#, c-format
+msgid ""
+"You are logged into Facebook as %s.\n"
+"\n"
+msgstr ""
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1613
+msgid "Where would you like to publish the selected photos?"
+msgstr ""
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1614
+msgid "Upload _size:"
+msgstr ""
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1683
+msgid "Publish to an e_xisting album:"
+msgstr "_Varolan bir albümde yayımla:"
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1686
+msgid "Create a _new album named:"
+msgstr "Şu ada sahip _yeni bir albüm oluştur:"
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1702
+msgid "Videos and new photo albums _visible to:"
+msgstr ""
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1717
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1166
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:1029
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1064
+msgid "_Publish"
+msgstr "_Yayımla"
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1719
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1156
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:1019
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1060
+msgid "_Logout"
+msgstr "_Çıkış"
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1883
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1104
+msgid "Just me"
+msgstr "Yalnızca ben"
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1884
+msgid "All friends"
+msgstr ""
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1885
+msgid "Friends of friends"
+msgstr "Arkadaşlarımın arkadaşları"
+
+#: plugins/shotbetter-publishing/FacebookPublishing.vala:1886
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1102
+msgid "Everyone"
+msgstr "Herkes"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:58
+msgid ""
+"You are not currently logged into Picasa Web Albums.\n"
+"\n"
+"You must have already signed up for a Google account and set it up for use with Picasa to continue. You can set up most accounts by using your browser to log into the Picasa Web Albums site at least once."
+msgstr ""
+"Picasa Web Albümleri'nde oturum açmadınız.\n"
+"\n"
+"Devam etmek için, bir Google hesabına sahip olmanız ve bu hesabı Picasa için yapılandırmış olmanız gereklidir. Tarayıcınızda Picasa Web Albümleri'nde oturum açarak sahip olduğunuz hesapları yapılandırabilirsiniz."
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:819
+msgid ""
+"Enter the email address and password associated with your Picasa Web Albums "
+"account."
+msgstr ""
+"Picasa Web Albümleri hesabınıza ait e-posta adresinizi ve praolanızı girin."
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:820
+msgid ""
+"Picasa Web Albums didn't recognize the email address and password you "
+"entered. To try again, re-enter your email address and password below."
+msgstr ""
+"Picasa Web Albümleri, girmiş olduğunuz kullanıcı adı ve parolayı "
+"tanımlayamadı. Yeniden denemek için, e-posta adresinizi ve parolanızı tekrar"
+" girin."
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:821
+msgid ""
+"The email address and password you entered correspond to a Google account "
+"that isn't set up for use with Picasa Web Albums. You can set up most "
+"accounts by using your browser to log into the Picasa Web Albums site at "
+"least once. To try again, re-enter your email address and password below."
+msgstr ""
+"Google hesabınız için girdiğiniz e-posta adresi ve parola, Picasa Web "
+"Albümleri için yapılandırılmamış. Tarayıcınızda Picasa Web Albümleri'nde "
+"oturum açarak sahip olduğunuz hesapları yapılandırabilirsiniz. Yeniden "
+"denemek için, e-posta adresinizi ve parolanızı tekrar girin."
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:822
+msgid ""
+"The email address and password you entered correspond to a Google account "
+"that has been tagged as requiring additional security. You can clear this "
+"tag by using your browser to log into Picasa Web Albums. To try again, re-"
+"enter your email address and password below."
+msgstr ""
+"Google hesabınız için girdiğiniz e-posta adresi ve parola ek güvenliğe sahip"
+" olarak etiketlenmiş. Tarayıcınızda Picasa Web Albümleri'nde oturum açarak "
+"bu etiketi kaldırabilirsiniz. Yeniden denemek için, e-posta adresinizi ve "
+"parolanızı tekrar girin."
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:862
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:793
+#, c-format
+msgid "Unrecognized User"
+msgstr "Tanımlanamayan Kullanıcı"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:866
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:797
+#, c-format
+msgid "Account Not Ready"
+msgstr "Hesap Hazır Değil"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:875
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:806
+#, c-format
+msgid "Additional Security Required"
+msgstr "Ek Güvenlik Gerekli"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:886
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:817
+msgid "_Email address:"
+msgstr "_E-posta adresi:"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:888
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:819
+msgid "_Password:"
+msgstr "_Parola:"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:908
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:839
+msgid "Go _Back"
+msgstr "_Geri Git"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1043
+#, c-format
+msgid "You are logged into Picasa Web Albums as %s."
+msgstr "Picasa Web Albümleri'nde %s olarak oturum açtınız."
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1065
+msgid "Videos will appear in:"
+msgstr ""
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1067
+msgid "Photos will appear in:"
+msgstr "Fotoğrafların görüneceği yer:"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1081
+msgid "An _existing album:"
+msgstr "_Varolan bir albüm:"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1095
+msgid "A _new album named:"
+msgstr "_Yeni bir albüm adlandırıldı"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1107
+msgid "L_ist album in public gallery"
+msgstr "Albümü herkese açık galeride l_istele"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1125
+msgid "Photo _size preset:"
+msgstr "Fotoğraf _boyutu varsayılanı:"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1239
+msgid "Small (640 x 480 pixels)"
+msgstr "Küçük (640 x 480 benek)"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1240
+msgid "Medium (1024 x 768 pixels)"
+msgstr "Orta (1024 x 768 benek)"
+
+#: plugins/shotbetter-publishing/PicasaPublishing.vala:1241
+msgid "Recommended (1600 x 1200 pixels)"
+msgstr "Önerilen (1600 x 1200 benek)"
+
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:57
+msgid ""
+"You are not currently logged into YouTube.\n"
+"\n"
+"You must have already signed up for a Google account and set it up for use with YouTube to continue. You can set up most accounts by using your browser to log into the YouTube site at least once."
+msgstr ""
+
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:751
+msgid ""
+"Enter the email address and password associated with your YouTube account."
+msgstr ""
+
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:752
+msgid ""
+"YouTube didn't recognize the email address and password you entered. To try "
+"again, re-enter your email address and password below."
+msgstr ""
+
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:753
+msgid ""
+"The email address and password you entered correspond to a Google account "
+"that isn't set up for use with YouTube. You can set up most accounts by "
+"using your browser to log into the YouTube site at least once. To try again,"
+" re-enter your email address and password below."
+msgstr ""
+
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:754
+msgid ""
+"The email address and password you entered correspond to a Google account "
+"that has been tagged as requiring additional security. You can clear this "
+"tag by using your browser to log into YouTube. To try again, re-enter your "
+"email address and password below."
+msgstr ""
+
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:964
+#, c-format
+msgid "You are logged into YouTube as %s."
+msgstr ""
+
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:969
+#, c-format
+msgid "Videos will appear in '%s'"
+msgstr ""
+
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:992
+msgid "Video privacy _setting:"
+msgstr ""
+
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:1069
+msgid "Public listed"
+msgstr ""
+
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:1070
+msgid "Public unlisted"
+msgstr ""
+
+#: plugins/shotbetter-publishing/YouTubePublishing.vala:1071
+msgid "Private"
+msgstr ""
+
+#: plugins/shotbetter-publishing/shotbetter-publishing.vala:25
+msgid "Core Publishing Services"
+msgstr ""
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:59
+msgid ""
+"You are not currently logged into Flickr.\n"
+"\n"
+"You must have already signed up for a Flickr account to complete the login process. During login you will have to specifically authorize Shotbetter Connect to link to your Flickr account."
+msgstr ""
+"Flickr'da oturum açmadınız.\n"
+"\n"
+"Oturum açma sürecini tamamlamak için bir Flickr hesabınızın olması gerekiyor. Oturum açma sırasında, ek olarak Shotbetter Bağlantısı'nı Flickr hesabınız için yetkilendirmeniz gereklidir."
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:61
+msgid ""
+"You have already logged in and out of Flickr during this Shotbetter session.\n"
+"To continue publishing to Flickr, quit and restart Shotbetter, then try publishing again."
+msgstr ""
+"Bu Shotbetter oturumu süresince zaten Flickr'da otorum açıp kapattınız.\n"
+"Flickr'da yayımlamaya devam etmek için, Shotbetter'i kapatın ve yeniden başlatın, daha sonra tekrar yayımlamayı deneyin."
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:350
+msgid "Preparing to login..."
+msgstr "Oturum açmaya hazırlanılıyor..."
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:991
+#, c-format
+msgid ""
+"You are logged into Flickr as %s.\n"
+"\n"
+msgstr ""
+"Flickr'da %s olarak oturum açtınız.\n"
+"\n"
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:993
+#, c-format
+msgid ""
+"Your free Flickr account limits how much data you can upload per month.\n"
+"This month, you have %d megabytes remaining in your upload quota."
+msgstr ""
+"Ücretsiz Flickr hesabınızla aylık olarak karşıya yükleyebileceğiniz veri miktarı sınırlıdır.\n"
+"Bu ay, %d megabyte karşıya yükleme kotanız kaldı."
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:995
+msgid "Your Flickr Pro account entitles you to unlimited uploads."
+msgstr ""
+"Flickr Pro hesabınız, sınırsız karşıya yükleme yapmanıza olanak tanır."
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1020
+msgid "Photos _visible to:"
+msgstr "Fotoğrafları _görebilecekler:"
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1022
+msgid "Videos _visible to:"
+msgstr ""
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1024
+msgid "Photos and videos _visible to:"
+msgstr ""
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1027
+msgid "Photo _size:"
+msgstr "Fotoğraf _boyutu:"
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1103
+msgid "Friends & family only"
+msgstr "Yalnızca aile & arkadaşlar"
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1126
+msgid "500 x 375 pixels"
+msgstr "500 x 375 benek"
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1127
+msgid "1024 x 768 pixels"
+msgstr "1024 x 768 benek"
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1128
+msgid "2048 x 1536 pixels"
+msgstr "2048 x 1536 benek"
+
+#: plugins/shotbetter-publishing/FlickrPublishing.vala:1129
+msgid "4096 x 3072 pixels"
+msgstr "4096 x 3072 benek"
+
+#: plugins/shotbetter-transitions/FadeEffect.vala:20
+msgid "Fade"
+msgstr ""
+
+#: plugins/shotbetter-transitions/CrumbleEffect.vala:20
+msgid "Crumble"
+msgstr ""
+
+#: plugins/shotbetter-transitions/shotbetter-transitions.vala:21
+msgid "Core Slideshow Transitions"
+msgstr ""
+
+#: plugins/shotbetter-transitions/shotbetter-transitions.vala:68
+msgid "Copyright 2010 Maxim Kartashev, Copyright 2011 Yorba Foundation"
+msgstr ""
+
+#: plugins/shotbetter-transitions/SlideEffect.vala:20
+msgid "Slide"
+msgstr ""
+
+#: ui/set_background_dialog.glade:8
+msgid "Set as Desktop Slideshow"
+msgstr ""
+
+#: ui/set_background_dialog.glade:23
+msgid "Show each photo for"
+msgstr ""
+
+#: ui/set_background_dialog.glade:33
+msgid "period of time"
+msgstr ""
+
+#: ui/set_background_dialog.glade:52
+msgid "How long each photo is shown on the desktop background"
+msgstr ""
+
+#: ui/set_background_dialog.glade:88
+msgid "Generate desktop background slideshow"
+msgstr ""
+
+#: ui/shotbetter.glade:8
+msgid "Search"
+msgstr ""
+
+#: ui/shotbetter.glade:27
+msgid "_Name of search:"
+msgstr ""
+
+#: ui/shotbetter.glade:78
+msgid "_Match"
+msgstr ""
+
+#: ui/shotbetter.glade:104
+msgid "of the following:"
+msgstr ""
+
+#: ui/shotbetter.glade:243
+msgid "Preparing pictures for import..."
+msgstr ""
+
+#: ui/shotbetter.glade:274
+msgid "error"
+msgstr ""
+
+#: ui/shotbetter.glade:413
+msgid "Shotbetter Preferences"
+msgstr ""
+
+#: ui/shotbetter.glade:455
+msgid "white"
+msgstr ""
+
+#: ui/shotbetter.glade:478
+msgid "black"
+msgstr ""
+
+#: ui/shotbetter.glade:522
+msgid "_Watch library directory for new files"
+msgstr ""
+
+#: ui/shotbetter.glade:548
+msgid "Metadata"
+msgstr ""
+
+#: ui/shotbetter.glade:567
+msgid "Write tags, titles, and other _metadata to photo files"
+msgstr ""
+
+#: ui/shotbetter.glade:590
+msgid "Display"
+msgstr ""
+
+#: ui/shotbetter.glade:609
+msgid "_Import photos to:"
+msgstr ""
+
+#: ui/shotbetter.glade:630
+msgid "_Background:"
+msgstr ""
+
+#: ui/shotbetter.glade:651
+msgid "Importing"
+msgstr ""
+
+#: ui/shotbetter.glade:672
+msgid "_Directory structure:"
+msgstr ""
+
+#: ui/shotbetter.glade:708
+msgid "_Pattern:"
+msgstr ""
+
+#: ui/shotbetter.glade:779
+msgid "Example:"
+msgstr ""
+
+#: ui/shotbetter.glade:795
+msgid "R_ename imported files to lowercase"
+msgstr ""
+
+#: ui/shotbetter.glade:848
+msgid "E_xternal photo editor:"
+msgstr ""
+
+#: ui/shotbetter.glade:861
+msgid "External _RAW editor:"
+msgstr ""
+
+#: ui/shotbetter.glade:911
+msgid "External Editors"
+msgstr ""
+
+#: ui/shotbetter.glade:936
+msgid "Plugins"
+msgstr ""
+
+

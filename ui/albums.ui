@@ -1,0 +1,23 @@
+<ui>
+
+    <menubar name="MenuBar">
+        <menu name="AlbumsMenu" action="AlbumsMenu">
+            <separator />
+            <menuitem name="RenameAlbum" action="RenameAlbum" />
+            <menuitem name="DeleteAlbum" action="DeleteAlbum" />
+            <menuitem name="RemoveFromAlbum" action="RemoveFromAlbum" />
+        </menu>
+    </menubar>
+
+    <popup name="CollectionContextMenu">
+        <placeholder name="ContextAlbumsPlaceholder">
+            <menuitem name="ContextRemoveFromAlbum" action="RemoveFromAlbum" />
+        </placeholder>
+    </popup>
+
+    <popup name="AlbumContextMenu">
+        <menuitem name="ContextRenameAlbum" action="RenameAlbum" />
+        <menuitem name="ContextDeleteAlbum" action="DeleteAlbum" />
+    </popup>
+
+</ui>

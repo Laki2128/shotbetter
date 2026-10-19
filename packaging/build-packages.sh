@@ -1,0 +1,276 @@
+#!/usr/bin/env bash
+#
+# Build the release artifacts:
+#   - Debian package
+#   - RPM package
+#   - portable binary tarball
+#   - source tarball
+#   - build environment tarball
+#
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENVDIR="${SHOTBETTER_BUILDENV:-$ROOT/../shotbetter-buildenv}"
+SYSROOT="$ENVDIR/sysroot"
+DIST="$ROOT/dist"
+STAGE="$DIST/stage"
+VERSION="$(sed -n 's/^VERSION *= *//p' "$ROOT/Makefile" | head -1)"
+RELEASE=3
+ARCH="$(uname -m)"
+DEB_ARCH="$(dpkg --print-architecture 2>/dev/null || echo "$ARCH")"
+MAINTAINER="laki"
+HOMEPAGE="https://github.com/laki/shotbetter"
+
+say() {
+    printf '\n==> %s\n' "$*"
+}
+
+require_buildenv() {
+    if [ ! -x "$ENVDIR/valac" ] || [ ! -d "$SYSROOT" ]; then
+        echo "error: build environment missing at $ENVDIR" >&2
+        exit 1
+    fi
+}
+
+require_buildenv
+
+say "Building Shotbetter $VERSION"
+PREFIX=/usr "$ROOT/build.sh" clean >/dev/null
+PREFIX=/usr "$ROOT/build.sh"
+
+say "Staging installation"
+rm -rf "$DIST"
+mkdir -p "$STAGE"
+make -C "$ROOT" install \
+    DESTDIR="$STAGE" \
+    PREFIX=/usr \
+    DISABLE_PLUGINS_INSTALL=1 \
+    DISABLE_ICON_UPDATE=1 \
+    DISABLE_DESKTOP_UPDATE=1 \
+    >/dev/null
+
+# The old libgee 0.6 ABI is not available on current distributions.  Ship it
+# privately; both binaries have an $ORIGIN/../lib/shotbetter runpath.
+mkdir -p "$STAGE/usr/lib/shotbetter"
+cp -L "$SYSROOT/lib/libgee.so.2" "$STAGE/usr/lib/shotbetter/libgee.so.2"
+chmod 755 "$STAGE/usr/lib/shotbetter/libgee.so.2"
+
+# Documentation
+mkdir -p "$STAGE/usr/share/doc/shotbetter"
+cp "$ROOT/README.md" "$ROOT/BUILDING.md" "$ROOT/NOTICE" "$ROOT/COPYING" \
+    "$STAGE/usr/share/doc/shotbetter/"
+
+strip_binaries() {
+    for file in "$STAGE/usr/bin/shotbetter" \
+                "$STAGE/usr/bin/shotbetter-video-thumbnailer" \
+                "$STAGE/usr/lib/shotbetter/libgee.so.2"; do
+        strip --strip-unneeded "$file" 2>/dev/null || true
+    done
+}
+strip_binaries
+
+installed_size="$(du -sk "$STAGE/usr" | cut -f1)"
+
+say "Building portable binary tarball"
+PORTABLE="$DIST/portable/shotbetter-$VERSION"
+mkdir -p "$PORTABLE"
+cp -a "$STAGE/usr/bin" "$PORTABLE/bin"
+mkdir -p "$PORTABLE/lib"
+cp -a "$STAGE/usr/lib/shotbetter" "$PORTABLE/lib/shotbetter"
+cp -a "$STAGE/usr/share" "$PORTABLE/share"
+cp "$ROOT/README.md" "$ROOT/BUILDING.md" "$ROOT/NOTICE" "$ROOT/COPYING" "$PORTABLE/"
+cat > "$PORTABLE/install.sh" <<'INSTALL_EOF'
+#!/bin/sh
+# Install this portable copy under a prefix (default: /usr/local).
+set -e
+HERE=$(cd "$(dirname "$0")" && pwd)
+PREFIX=${1:-/usr/local}
+
+install -d "$PREFIX/bin" "$PREFIX/lib/shotbetter" "$PREFIX/share"
+install -m 755 "$HERE/bin/shotbetter" "$PREFIX/bin/shotbetter"
+install -m 755 "$HERE/bin/shotbetter-video-thumbnailer" \
+    "$PREFIX/bin/shotbetter-video-thumbnailer"
+install -m 755 "$HERE/lib/shotbetter/libgee.so.2" \
+    "$PREFIX/lib/shotbetter/libgee.so.2"
+cp -a "$HERE/share/." "$PREFIX/share/"
+
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q "$PREFIX/share/applications" || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f "$PREFIX/share/icons/hicolor" || true
+fi
+
+echo "Installed Shotbetter to $PREFIX"
+echo "Run it with: $PREFIX/bin/shotbetter"
+INSTALL_EOF
+chmod +x "$PORTABLE/install.sh"
+tar -C "$DIST/portable" -czf "$DIST/shotbetter-$VERSION-linux-$ARCH.tar.gz" \
+    "shotbetter-$VERSION"
+
+say "Building Debian package"
+DEBROOT="$DIST/debroot"
+cp -a "$STAGE" "$DEBROOT"
+mkdir -p "$DEBROOT/DEBIAN"
+cat > "$DEBROOT/DEBIAN/control" <<CONTROL_EOF
+Package: shotbetter
+Version: $VERSION-$RELEASE
+Section: graphics
+Priority: optional
+Architecture: $DEB_ARCH
+Maintainer: $MAINTAINER
+Installed-Size: $installed_size
+Depends: libgtk2.0-0t64, libglib2.0-0t64, libgdk-pixbuf-2.0-0, libatk1.0-0t64, libcairo2, libcairo-gobject2, libpango-1.0-0, libpangocairo-1.0-0, libgexiv2-2, libgphoto2-6t64, libgphoto2-port12t64, libgudev-1.0-0, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libraw23t64, libsqlite3-0, libxml2, libexif12
+Recommends: gstreamer1.0-plugins-good, gstreamer1.0-plugins-base, gstreamer1.0-libav, adwaita-icon-theme
+Homepage: $HOMEPAGE
+Description: GTK2 photo manager for the GNOME desktop
+ Shotbetter is a photo manager for the GNOME desktop.  It can import
+ photos from disk or a camera, organize them by event and tag, edit
+ them, view slideshows, print, and export images.
+ .
+ This package is a fork of Shotwell 0.10.1 and keeps the GTK2 user
+ interface of that release.
+CONTROL_EOF
+
+cat > "$DEBROOT/DEBIAN/postinst" <<'POSTINST_EOF'
+#!/bin/sh
+set -e
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+fi
+exit 0
+POSTINST_EOF
+cat > "$DEBROOT/DEBIAN/postrm" <<'POSTRM_EOF'
+#!/bin/sh
+set -e
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+fi
+exit 0
+POSTRM_EOF
+chmod 755 "$DEBROOT/DEBIAN/postinst" "$DEBROOT/DEBIAN/postrm"
+dpkg-deb --build --root-owner-group "$DEBROOT" \
+    "$DIST/shotbetter_${VERSION}-${RELEASE}_${DEB_ARCH}.deb" >/dev/null
+rm -rf "$DEBROOT"
+
+say "Building RPM package"
+if [ -x "$SYSROOT/usr/bin/rpmbuild" ]; then
+    RPMBUILD="$SYSROOT/usr/bin/rpmbuild"
+    export LD_LIBRARY_PATH="$SYSROOT/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+    export RPM_CONFIGDIR="$SYSROOT/usr/lib/rpm"
+else
+    RPMBUILD="$(command -v rpmbuild || true)"
+fi
+
+if [ -n "$RPMBUILD" ]; then
+    RPMTOP="$DIST/rpmbuild"
+    mkdir -p "$RPMTOP"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
+    tar -C "$DIST" -czf "$RPMTOP/SOURCES/stage.tar.gz" stage
+
+    cat > "$RPMTOP/SPECS/shotbetter.spec" <<SPEC_EOF
+%global debug_package %{nil}
+%global __os_install_post %{nil}
+AutoReqProv: no
+
+Name:           shotbetter
+Version:        $VERSION
+Release:        $RELEASE
+Summary:        GTK2 photo manager for the GNOME desktop
+License:        LGPLv2+
+URL:            $HOMEPAGE
+Source0:        stage.tar.gz
+BuildArch:      $ARCH
+
+Requires: gtk2, glib2, gdk-pixbuf2, atk, cairo, cairo-gobject, pango, gexiv2
+Requires: libgphoto2, libgudev, gstreamer1, gstreamer1-plugins-base
+Requires: LibRaw, sqlite-libs, libxml2, libexif
+
+%description
+Shotbetter is a photo manager for the GNOME desktop.  It can import photos
+from disk or a camera, organize them by event and tag, edit them, view
+slideshows, print, and export images.
+
+This package is a fork of Shotwell 0.10.1 and keeps the GTK2 user interface
+of that release.
+
+%prep
+%setup -q -c
+
+%install
+mkdir -p %{buildroot}
+cp -a stage/usr %{buildroot}/
+
+%post
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q %{_datadir}/applications || :
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f %{_datadir}/icons/hicolor || :
+fi
+
+%postun
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q %{_datadir}/applications || :
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f %{_datadir}/icons/hicolor || :
+fi
+
+%files
+%{_bindir}/shotbetter
+%{_bindir}/shotbetter-video-thumbnailer
+%{_datadir}/shotbetter
+%{_datadir}/applications/shotbetter.desktop
+%{_datadir}/applications/shotbetter-viewer.desktop
+%{_datadir}/icons/hicolor/scalable/apps/shotbetter.svg
+%{_datadir}/icons/hicolor/16x16/apps/shotbetter.svg
+%{_datadir}/icons/hicolor/24x24/apps/shotbetter.svg
+%{_datadir}/gnome/help/shotbetter
+%{_datadir}/locale/*/LC_MESSAGES/shotbetter.mo
+%{_datadir}/locale/*/LC_MESSAGES/shotbetter-extras.mo
+%{_datadir}/doc/shotbetter
+%{_prefix}/lib/shotbetter/libgee.so.2
+SPEC_EOF
+
+    "$RPMBUILD" --define "_topdir $RPMTOP" -bb "$RPMTOP/SPECS/shotbetter.spec" \
+        >/dev/null 2>&1
+    find "$RPMTOP/RPMS" -name '*.rpm' -exec cp {} "$DIST/" \;
+else
+    echo "warning: rpmbuild not found; skipping RPM package" >&2
+fi
+
+say "Building source tarball"
+tar -C "$ROOT" \
+    --exclude=./dist \
+    --exclude=./locale-langpack \
+    --exclude=./src/.unitize \
+    --exclude=./src/.stamp \
+    --exclude='*.c' \
+    --exclude='*.o' \
+    --exclude='*.so' \
+    --exclude='*.bak' \
+    --exclude='*.log' \
+    --exclude=./shotbetter \
+    --exclude=./lib \
+    --exclude=./thumbnailer/shotbetter-video-thumbnailer \
+    --exclude='./misc/*.desktop' \
+    --exclude='./misc/gschemas.compiled' \
+    --exclude='./plugins/shotbetter-plugin-dev-1.0.*' \
+    -czf "$DIST/shotbetter-$VERSION-source.tar.gz" \
+    --transform "s,^\\.,shotbetter-$VERSION," \
+    .
+
+if [ -d "$ENVDIR" ]; then
+    say "Packaging build environment (optional, large)"
+    tar -C "$(dirname "$ENVDIR")" -cJf "$DIST/shotbetter-$VERSION-buildenv-$ARCH.tar.xz" \
+        "$(basename "$ENVDIR")"
+fi
+
+say "Done"
+ls -lh "$DIST"/*.deb "$DIST"/*.rpm "$DIST"/*.tar.gz "$DIST"/*.tar.xz 2>/dev/null || true

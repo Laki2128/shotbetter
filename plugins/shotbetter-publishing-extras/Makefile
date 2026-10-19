@@ -1,0 +1,25 @@
+
+PLUGIN := shotbetter-publishing-extras
+
+PKGS := \
+	gtk+-2.0 \
+	libsoup-2.4 \
+	libxml-2.0 \
+	webkit-1.0 \
+	json-glib-1.0 \
+	gee-1.0
+
+SRC_FILES := \
+	shotbetter-publishing-extras.vala \
+	YandexPublishing.vala \
+	PiwigoPublishing.vala \
+	../common/RESTSupport.vala \
+	../../src/util/string.vala
+
+RC_FILES := \
+	yandex_publish_model.glade \
+	piwigo.png \
+	piwigo_authentication_pane.glade
+
+include ../Makefile.plugin.mk
+

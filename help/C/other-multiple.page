@@ -1,0 +1,21 @@
+<page xmlns="http://projectmallard.org/1.0/"
+      type="guide"
+      id="other-multiple">
+
+    <info>
+        <link type="guide" xref="index#other"/>
+        <desc>You can open Shotbetter with a different photo library by using the command line.</desc>
+    </info>
+
+	<title>Multiple libraries</title>
+
+<p>Shotbetter normally stores its database and photo thumbnails in the directory <file>~/.shotbetter</file> . This directory does not hold photos, but the database in this directory contains a list of all the photos in the Shotbetter library.</p>
+
+<p>As an advanced feature, it's possible for you to have multiple Shotbetter libraries, each of which has its own set of photos. Each library needs its own database directory. To launch Shotbetter with an alternate library, specify an alternate database directory on the command line as follows:</p>
+
+<screen>
+shotbetter -d [library-directory]
+</screen>
+
+</page>
+
