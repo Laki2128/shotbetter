@@ -139,6 +139,18 @@ adjustment and auto-enhance. Edits are non-destructive: Shotbetter keeps the
 original file and writes a developed copy when you export or publish. You can
 undo and redo changes from the **Edit** menu while the photo is open.
 
+Crop, straighten, auto-enhance, colour adjustments and red-eye are stored in
+the Shotbetter catalogue (`~/.shotbetter/data/photo.db`); they are not painted
+into the original JPEG, PNG or TIFF. The original file stays untouched, and
+**Revert** removes the catalogue edits without changing it. Exporting,
+printing or publishing applies the edits to the generated copy.
+
+Tags, title, ratings, capture date and orientation are also stored in the
+catalogue by default. If you enable **Write tags, titles, and other metadata
+to photo files** in **Edit > Preferences**, Shotbetter also writes those fields
+into the photo's metadata. That setting does not bake crop or enhancement into
+the pixels; use **File > Export** if you need a file with the edits applied.
+
 To rotate or enhance several photos at once, select them in the thumbnail view
 and use the toolbar.
 
@@ -222,6 +234,42 @@ Release packages:
 ```
 
 The packages are written to `dist/`.
+
+## Version control
+
+The project is a Git repository with `main` as its development branch. The
+initial album-capable snapshot is tagged `v0.10.1-3`.
+
+Build products, generated Vala C files, object files, packages and the local
+build environment are excluded by `.gitignore`, so a normal `./build.sh` does
+not dirty the working tree.
+
+Daily workflow:
+
+```sh
+git status
+git diff
+git add -A
+git commit -m "Describe the change"
+git log --oneline --decorate
+```
+
+When preparing a release, bump `RELEASE` in `packaging/build-packages.sh`,
+then commit and tag the release:
+
+```sh
+git add -A
+git commit -m "Prepare 0.10.1-4"
+git tag -a v0.10.1-4 -m "Shotbetter 0.10.1 release 4"
+./packaging/build-packages.sh
+```
+
+No remote is configured by default. To keep a copy on a Git host:
+
+```sh
+git remote add origin git@github.com:YOURUSER/shotbetter.git
+git push -u origin main --tags
+```
 
 ## License and credits
 
