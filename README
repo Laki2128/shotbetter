@@ -273,6 +273,30 @@ git remote add origin git@github.com:YOURUSER/shotbetter.git
 git push -u origin main --tags
 ```
 
+## Updating an installed build
+
+After changing and building the source, close Shotbetter and run:
+
+```sh
+./update-installed.sh
+```
+
+The script installs the current build under `/usr`, updates the private
+`libgee` copy, and refreshes a `~/.local/bin/shotbetter` installation if one
+exists (otherwise that older copy would shadow the system binary). It asks for
+your password through `sudo`.
+
+Use `./update-installed.sh --build` to force a rebuild first. The script
+refuses to run while Shotbetter is open.
+
+For a proper package upgrade instead, rebuild the packages and install the
+Debian file:
+
+```sh
+./packaging/build-packages.sh
+sudo apt install --reinstall ./dist/shotbetter_0.10.1-3_amd64.deb
+```
+
 ## License and credits
 
 Shotbetter is based on Shotwell 0.10.1 by the Yorba Foundation and Shotwell
