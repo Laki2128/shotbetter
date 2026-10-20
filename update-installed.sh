@@ -27,9 +27,34 @@ for arg in "$@"; do
     esac
 done
 
-if pgrep -x shotbetter >/dev/null 2>&1; then
+# Only instances owned by the invoking user (or by root) block the update.
+# An instance running in another user's session holds the old executable open
+# on Linux and cannot be closed from here, so warn about it instead of failing.
+CURRENT_UID="$(id -u)"
+if [ "$CURRENT_UID" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
+    CURRENT_UID="$(id -u "$SUDO_USER")"
+fi
+
+BLOCKING=0
+OTHER_INSTANCES=""
+for pid in $(pgrep -x shotbetter 2>/dev/null || true); do
+    owner_uid="$(stat -c %u "/proc/$pid" 2>/dev/null || echo "$CURRENT_UID")"
+    if [ "$owner_uid" = "$CURRENT_UID" ] || [ "$CURRENT_UID" -eq 0 ]; then
+        BLOCKING=1
+    else
+        owner="$(stat -c %U "/proc/$pid" 2>/dev/null || echo "uid $owner_uid")"
+        OTHER_INSTANCES="$OTHER_INSTANCES $owner (pid $pid)"
+    fi
+done
+
+if [ "$BLOCKING" -eq 1 ]; then
     echo "error: Shotbetter is running. Close it before updating." >&2
     exit 1
+fi
+
+if [ -n "$OTHER_INSTANCES" ]; then
+    echo "warning: Shotbetter is running for another user:$OTHER_INSTANCES" >&2
+    echo "         Continuing; that instance keeps the old binary until restarted." >&2
 fi
 
 needs_build() {

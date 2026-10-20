@@ -12,6 +12,8 @@ when you import them unless you ask Shotbetter to copy them into its library.
 
 ## Installing
 
+cd /home/laki/Other/Programs/shotbetter && ./update-installed.sh
+
 ### Debian or Ubuntu
 
 ```sh

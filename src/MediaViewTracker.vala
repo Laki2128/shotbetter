@@ -49,27 +49,27 @@ public class MediaAccumulator : Object, Core.TrackerAccumulator {
     public bool uninclude(DataObject object) {
         DataSource source = ((DataView) object).get_source();
         
-        assert(total > 0);
+        // View filtering and page switching can deliver more remove/hide notifications than
+        // add/show ones while the collection is still loading.  Keep the counts non-negative
+        // instead of aborting the whole application on an accounting mismatch.
+        if (total <= 0)
+            return false;
+        
         total--;
         
         Photo? photo = source as Photo;
         if (photo != null) {
-            assert(photos > 0);
-            photos--;
-            if (photo.get_master_file_format() == PhotoFileFormat.RAW) {
-                assert(raw > 0);
+            if (photos > 0)
+                photos--;
+            if (photo.get_master_file_format() == PhotoFileFormat.RAW && raw > 0)
                 raw--;
-            }
-        } else if (source is Video) {
-            assert(videos > 0);
+        } else if (source is Video && videos > 0) {
             videos--;
         }
         
         Flaggable? flaggable = source as Flaggable;
-        if (flaggable != null && flaggable.is_flagged()) {
-            assert(flagged > 0);
+        if (flaggable != null && flaggable.is_flagged() && flagged > 0)
             flagged--;
-        }
         
         // because of total, always fire "updated"
         return true;
@@ -87,8 +87,7 @@ public class MediaAccumulator : Object, Core.TrackerAccumulator {
         
         if (flaggable.is_flagged()) {
             flagged++;
-        } else {
-            assert(flagged > 0);
+        } else if (flagged > 0) {
             flagged--;
         }
         

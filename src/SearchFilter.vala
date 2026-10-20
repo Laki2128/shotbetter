@@ -540,6 +540,11 @@ public class SearchFilterActions {
         set_action_sensitive("CommonDisplayThreeOrHigher", allow_ratings);
         set_action_sensitive("CommonDisplayFourOrHigher", allow_ratings);
         set_action_sensitive("CommonDisplayFiveOrHigher", allow_ratings);
+        set_action_sensitive("CommonDisplayOneOnly", allow_ratings);
+        set_action_sensitive("CommonDisplayTwoOnly", allow_ratings);
+        set_action_sensitive("CommonDisplayThreeOnly", allow_ratings);
+        set_action_sensitive("CommonDisplayFourOnly", allow_ratings);
+        set_action_sensitive("CommonDisplayFiveOnly", allow_ratings);
         
         // Ticket #3343 - Don't disable the text field, even
         // when no searchable items are available.
@@ -602,6 +607,37 @@ public class SearchFilterActions {
         five_or_higher.label = Resources.DISPLAY_FIVE_OR_HIGHER_MENU;
         five_or_higher.tooltip = Resources.DISPLAY_FIVE_OR_HIGHER_TOOLTIP;
         view_filter_actions += five_or_higher;
+        
+        // Star-only rating filters used by the search bar.
+        Gtk.RadioActionEntry one_only = { "CommonDisplayOneOnly", null, TRANSLATABLE,
+            null, TRANSLATABLE, RatingFilter.ONE_ONLY };
+        one_only.label = _("1 Star Only");
+        one_only.tooltip = _("Only show 1-star photos");
+        view_filter_actions += one_only;
+        
+        Gtk.RadioActionEntry two_only = { "CommonDisplayTwoOnly", null, TRANSLATABLE,
+            null, TRANSLATABLE, RatingFilter.TWO_ONLY };
+        two_only.label = _("2 Stars Only");
+        two_only.tooltip = _("Only show 2-star photos");
+        view_filter_actions += two_only;
+        
+        Gtk.RadioActionEntry three_only = { "CommonDisplayThreeOnly", null, TRANSLATABLE,
+            null, TRANSLATABLE, RatingFilter.THREE_ONLY };
+        three_only.label = _("3 Stars Only");
+        three_only.tooltip = _("Only show 3-star photos");
+        view_filter_actions += three_only;
+        
+        Gtk.RadioActionEntry four_only = { "CommonDisplayFourOnly", null, TRANSLATABLE,
+            null, TRANSLATABLE, RatingFilter.FOUR_ONLY };
+        four_only.label = _("4 Stars Only");
+        four_only.tooltip = _("Only show 4-star photos");
+        view_filter_actions += four_only;
+        
+        Gtk.RadioActionEntry five_only = { "CommonDisplayFiveOnly", null, TRANSLATABLE,
+            null, TRANSLATABLE, RatingFilter.FIVE_ONLY };
+        five_only.label = _("5 Stars Only");
+        five_only.tooltip = _("Only show 5-star photos");
+        view_filter_actions += five_only;
         
         action_group.add_radio_actions(view_filter_actions, RatingFilter.UNRATED_OR_HIGHER,
             on_rating_changed);
@@ -746,94 +782,75 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         }
     }
     
-    // Handles ratings filters.
-    protected class RatingFilterButton : Gtk.ToolButton {
-        public Gtk.Menu filter_popup = null;
+    // Star buttons for exact rating filters (1 star only, 2 stars only, etc.).
+    private class RatingStarToolButton : Gtk.ToolItem {
+        public signal void selected();
         
-        public RatingFilterButton() {
-            set_icon_widget(get_filter_icon(RatingFilter.UNRATED_OR_HIGHER));
-            set_homogeneous(false);
+        private Gtk.Action action;
+        private Gtk.ToggleButton button = new Gtk.ToggleButton();
+        private int star_count;
+        private bool updating = false;
+        
+        public RatingStarToolButton(Gtk.Action action, int star_count) {
+            this.action = action;
+            this.star_count = star_count;
+            
+            button.set_label(null);
+            button.set_relief(Gtk.ReliefStyle.NONE);
+            button.set_focus_on_click(false);
+            button.set_tooltip_text(action.tooltip);
+            
+            int icon_size = (int) (FILTER_ICON_BASE_WIDTH * FILTER_ICON_STAR_SCALE);
+            button.set_image(new Gtk.Image.from_pixbuf(
+                Resources.load_icon(Resources.ICON_RATING_ONE, icon_size)));
+            
+            button.clicked.connect(on_clicked);
+            add(button);
         }
         
-        private Gtk.Widget get_filter_icon(RatingFilter filter) {
-            string filename = null;
-
+        private void on_clicked() {
+            // Setting button.active from set_highlighted() can emit "clicked" in
+            // GTK2, so ignore those emissions and only react to real clicks.
+            if (updating)
+                return;
+            
+            ((Gtk.ToggleAction) action).set_active(true);
+            selected();
+        }
+        
+        public void set_highlighted(bool highlighted) {
+            updating = true;
+            button.active = highlighted;
+            updating = false;
+        }
+    }
+    
+    // Text buttons for the all/rejected rating filters, with their original icons.
+    private class RatingFilterToolButton : Gtk.ToggleToolButton {
+        public RatingFilterToolButton(Gtk.Action action, RatingFilter filter) {
+            set_related_action(action);
+            
+            string filename = Resources.ICON_FILTER_UNRATED_OR_BETTER;
+            int icon_size = Resources.ICON_FILTER_UNRATED_OR_BETTER_FIXED_SIZE;
+            
             switch (filter) {
-                case RatingFilter.ONE_OR_HIGHER:
-                    filename = Resources.ICON_FILTER_ONE_OR_BETTER;
-                break;
-                
-                case RatingFilter.TWO_OR_HIGHER:
-                    filename = Resources.ICON_FILTER_TWO_OR_BETTER;
-                break;
-                
-                case RatingFilter.THREE_OR_HIGHER:
-                    filename = Resources.ICON_FILTER_THREE_OR_BETTER;
-                break;
-                
-                case RatingFilter.FOUR_OR_HIGHER:
-                    filename = Resources.ICON_FILTER_FOUR_OR_BETTER;
-                break;
-                
-                case RatingFilter.FIVE_OR_HIGHER:
-                    filename = Resources.ICON_FILTER_FIVE;
-                break;
-                
                 case RatingFilter.REJECTED_OR_HIGHER:
                     filename = Resources.ICON_FILTER_REJECTED_OR_BETTER;
+                    icon_size = Resources.ICON_FILTER_REJECTED_OR_BETTER_FIXED_SIZE;
                 break;
                 
                 case RatingFilter.REJECTED_ONLY:
                     filename = Resources.ICON_RATING_REJECTED;
+                    icon_size = (int) (FILTER_ICON_BASE_WIDTH * FILTER_ICON_STAR_SCALE);
                 break;
                 
                 case RatingFilter.UNRATED_OR_HIGHER:
                 default:
-                    filename = Resources.ICON_FILTER_UNRATED_OR_BETTER;
                 break;
             }
             
-            return new Gtk.Image.from_pixbuf(Resources.load_icon(filename,
-                get_filter_icon_size(filter)));
-        }
-
-        private int get_filter_icon_size(RatingFilter filter) {
-            int icon_base = (int) (FILTER_ICON_BASE_WIDTH * FILTER_ICON_SCALE);
-            int icon_star_base = (int) (FILTER_ICON_BASE_WIDTH * FILTER_ICON_STAR_SCALE);
-            int icon_plus = (int) (FILTER_ICON_PLUS_WIDTH * FILTER_ICON_STAR_SCALE);
-            
-            switch (filter) {
-                case RatingFilter.ONE_OR_HIGHER:
-                    return icon_star_base + icon_plus;
-                case RatingFilter.TWO_OR_HIGHER:
-                    return icon_star_base * 2 + icon_plus;
-                case RatingFilter.THREE_OR_HIGHER:
-                    return icon_star_base * 3 + icon_plus;
-                case RatingFilter.FOUR_OR_HIGHER:
-                    return icon_star_base * 4 + icon_plus;
-                case RatingFilter.FIVE_OR_HIGHER:
-                case RatingFilter.FIVE_ONLY:
-                    return icon_star_base * 5;
-                case RatingFilter.REJECTED_OR_HIGHER:
-                    return Resources.ICON_FILTER_REJECTED_OR_BETTER_FIXED_SIZE;
-                case RatingFilter.UNRATED_OR_HIGHER:
-                    return Resources.ICON_FILTER_UNRATED_OR_BETTER_FIXED_SIZE;
-                case RatingFilter.REJECTED_ONLY:
-                    return icon_plus;
-                default:
-                    return icon_base;
-            }
-        }
-
-        public void set_filter_icon(RatingFilter filter) {
-            set_icon_widget(get_filter_icon(filter));
-            set_size_request(get_filter_button_size(filter), -1);
-            set_tooltip_text(Resources.get_rating_filter_tooltip(filter));
-            show_all();
-        }
-
-        private int get_filter_button_size(RatingFilter filter) {
-            return get_filter_icon_size(filter) + 2 * FILTER_BUTTON_MARGIN;
+            set_icon_widget(new Gtk.Image.from_pixbuf(Resources.load_icon(filename, icon_size)));
+            set_homogeneous(false);
         }
     }
     
@@ -852,15 +869,20 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     
     private SearchFilterActions actions;
     private SearchBox search_box;
-    private RatingFilterButton rating_button = new RatingFilterButton();
     private SearchViewFilter? search_filter = null;
-    private LabelToolItem label_type;
-    private LabelToolItem label_flagged;
     private LabelToolItem label_rating;
     private ToggleActionToolButton toolbtn_photos;
     private ToggleActionToolButton toolbtn_videos;
     private ToggleActionToolButton toolbtn_raw;
     private ToggleActionToolButton toolbtn_flag;
+    private RatingStarToolButton toolbtn_rating_one;
+    private RatingStarToolButton toolbtn_rating_two;
+    private RatingStarToolButton toolbtn_rating_three;
+    private RatingStarToolButton toolbtn_rating_four;
+    private RatingStarToolButton toolbtn_rating_five;
+    private RatingFilterToolButton toolbtn_rating_all;
+    private RatingFilterToolButton toolbtn_rating_all_rejected;
+    private RatingFilterToolButton toolbtn_rating_rejected;
     private Gtk.SeparatorToolItem sepr_mediatype_flagged;
     private Gtk.SeparatorToolItem sepr_flagged_rating;
     
@@ -891,26 +913,21 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         close_item.activate.connect(on_context_menu_close_chosen);
         close_menu.append(close_item);
        
-        // Type label and toggles
-        label_type = new LabelToolItem(_("Type"), 10, 5);
-        insert(label_type, -1);
-        
+        // Media type toggles
         toolbtn_photos = new ToggleActionToolButton(actions.photos); 
         toolbtn_videos = new ToggleActionToolButton(actions.videos);
         toolbtn_raw = new ToggleActionToolButton(actions.raw);
         
         insert(toolbtn_photos, -1);
         insert(toolbtn_videos, -1);
-        insert(toolbtn_raw, -1);
+        // RAW photo filter disabled for now.
+        // insert(toolbtn_raw, -1);
         
         // separator
         sepr_mediatype_flagged = new Gtk.SeparatorToolItem();
         insert(sepr_mediatype_flagged, -1);
         
-        // Flagged label and toggle
-        label_flagged = new LabelToolItem(_("Favorites"));
-        insert(label_flagged, -1);
-        
+        // Favorites toggle
         toolbtn_flag = new ToggleActionToolButton(actions.flagged);
         insert(toolbtn_flag, -1);
         
@@ -918,13 +935,43 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         sepr_flagged_rating = new Gtk.SeparatorToolItem();
         insert(sepr_flagged_rating, -1);
         
-        // Rating label and button
-        label_rating = new LabelToolItem(_("Rating"));
+        // Rating label, star-only filters, and all/rejected filters
+        label_rating = new LabelToolItem(_("Rating:"));
         insert(label_rating, -1);
-        rating_button.filter_popup = (Gtk.Menu) ui.get_widget("/FilterPopupMenu");
-        rating_button.set_expand(false);
-        rating_button.clicked.connect(on_filter_button_clicked);
-        insert(rating_button, -1);
+        
+        toolbtn_rating_one = new RatingStarToolButton(
+            actions.get_action("CommonDisplayOneOnly"), 1);
+        toolbtn_rating_two = new RatingStarToolButton(
+            actions.get_action("CommonDisplayTwoOnly"), 2);
+        toolbtn_rating_three = new RatingStarToolButton(
+            actions.get_action("CommonDisplayThreeOnly"), 3);
+        toolbtn_rating_four = new RatingStarToolButton(
+            actions.get_action("CommonDisplayFourOnly"), 4);
+        toolbtn_rating_five = new RatingStarToolButton(
+            actions.get_action("CommonDisplayFiveOnly"), 5);
+        
+        toolbtn_rating_one.selected.connect(on_star_selected);
+        toolbtn_rating_two.selected.connect(on_star_selected);
+        toolbtn_rating_three.selected.connect(on_star_selected);
+        toolbtn_rating_four.selected.connect(on_star_selected);
+        toolbtn_rating_five.selected.connect(on_star_selected);
+        
+        insert(toolbtn_rating_one, -1);
+        insert(toolbtn_rating_two, -1);
+        insert(toolbtn_rating_three, -1);
+        insert(toolbtn_rating_four, -1);
+        insert(toolbtn_rating_five, -1);
+        
+        toolbtn_rating_all = new RatingFilterToolButton(
+            actions.get_action("CommonDisplayUnratedOrHigher"), RatingFilter.UNRATED_OR_HIGHER);
+        toolbtn_rating_all_rejected = new RatingFilterToolButton(
+            actions.get_action("CommonDisplayRejectedOrHigher"), RatingFilter.REJECTED_OR_HIGHER);
+        toolbtn_rating_rejected = new RatingFilterToolButton(
+            actions.get_action("CommonDisplayRejectedOnly"), RatingFilter.REJECTED_ONLY);
+        
+        insert(toolbtn_rating_all, -1);
+        insert(toolbtn_rating_all_rejected, -1);
+        insert(toolbtn_rating_rejected, -1);
         
         // Separator to right-align the text box
         Gtk.SeparatorToolItem separator_align = new Gtk.SeparatorToolItem();
@@ -973,8 +1020,6 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         modify_bg(Gtk.StateType.NORMAL, Config.get_instance().get_bg_color());
         modify_base(Gtk.StateType.NORMAL, Config.get_instance().get_bg_color());
         search_box.set_bg_color(Gtk.StateType.NORMAL, Config.get_instance().get_bg_color());
-        label_type.set_color(Config.get_instance().get_unselected_color());
-        label_flagged.set_color(Config.get_instance().get_unselected_color());
         label_rating.set_color(Config.get_instance().get_unselected_color());
     }
     
@@ -1052,6 +1097,51 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         update();
     }
     
+    private void on_star_selected() {
+        update_rating_stars((RatingFilter) actions.rating.current_value);
+    }
+    
+    private void update_rating_stars(RatingFilter filter) {
+        int star_count = 0;
+        
+        switch (filter) {
+            case RatingFilter.ONE_ONLY:
+            case RatingFilter.ONE_OR_HIGHER:
+                star_count = 1;
+            break;
+            
+            case RatingFilter.TWO_ONLY:
+            case RatingFilter.TWO_OR_HIGHER:
+                star_count = 2;
+            break;
+            
+            case RatingFilter.THREE_ONLY:
+            case RatingFilter.THREE_OR_HIGHER:
+                star_count = 3;
+            break;
+            
+            case RatingFilter.FOUR_ONLY:
+            case RatingFilter.FOUR_OR_HIGHER:
+                star_count = 4;
+            break;
+            
+            case RatingFilter.FIVE_ONLY:
+            case RatingFilter.FIVE_OR_HIGHER:
+                star_count = 5;
+            break;
+            
+            default:
+                star_count = 0;
+            break;
+        }
+        
+        toolbtn_rating_one.set_highlighted(star_count >= 1);
+        toolbtn_rating_two.set_highlighted(star_count >= 2);
+        toolbtn_rating_three.set_highlighted(star_count >= 3);
+        toolbtn_rating_four.set_highlighted(star_count >= 4);
+        toolbtn_rating_five.set_highlighted(star_count >= 5);
+    }
+    
     // Ticket #3290, part II - listen for criteria change signals,
     // and show or hide widgets based on the criteria we just 
     // changed to.
@@ -1067,7 +1157,6 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         
         // Enable/disable toolbar features depending on what the filter offers
         actions.set_sensitive_for_search_criteria((SearchFilterCriteria) search_filter.get_criteria());
-        rating_button.sensitive = (SearchFilterCriteria.RATING & search_filter.get_criteria()) != 0;
         
         update();
     }
@@ -1093,51 +1182,41 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         
         RatingFilter filter = (RatingFilter) actions.rating.current_value;
         search_filter.set_rating_filter(filter);
-        rating_button.set_filter_icon(filter);
+        update_rating_stars(filter);
         
         // Ticket #3290, part III - check the current criteria
         // and show or hide widgets as needed.
         SearchFilterCriteria criteria = actions.get_criteria();
+        bool allow_ratings = (criteria & SearchFilterCriteria.RATING) != 0;
+        bool allow_flag = (criteria & SearchFilterCriteria.FLAG) != 0;
+        bool allow_media = (criteria & SearchFilterCriteria.MEDIA) != 0;
         
         search_box.visible = ((criteria & SearchFilterCriteria.TEXT) != 0);
 
-        rating_button.visible = ((criteria & SearchFilterCriteria.RATING) != 0);
-        label_rating.visible = ((criteria & SearchFilterCriteria.RATING) != 0);
+        label_rating.visible = allow_ratings;
+        toolbtn_rating_one.visible = allow_ratings;
+        toolbtn_rating_two.visible = allow_ratings;
+        toolbtn_rating_three.visible = allow_ratings;
+        toolbtn_rating_four.visible = allow_ratings;
+        toolbtn_rating_five.visible = allow_ratings;
+        toolbtn_rating_all.visible = allow_ratings;
+        toolbtn_rating_all_rejected.visible = allow_ratings;
+        toolbtn_rating_rejected.visible = allow_ratings;
         
-        label_flagged.visible = ((criteria & SearchFilterCriteria.FLAG) != 0);
-        toolbtn_flag.visible = ((criteria & SearchFilterCriteria.FLAG) != 0);
+        toolbtn_flag.visible = allow_flag;
         
-        label_type.visible = ((criteria & SearchFilterCriteria.MEDIA) != 0);
-        toolbtn_photos.visible = ((criteria & SearchFilterCriteria.MEDIA) != 0); 
-        toolbtn_videos.visible = ((criteria & SearchFilterCriteria.MEDIA) != 0);
-        toolbtn_raw.visible = ((criteria & SearchFilterCriteria.MEDIA) != 0);
+        toolbtn_photos.visible = allow_media;
+        toolbtn_videos.visible = allow_media;
+        // RAW photo filter disabled for now.
+        // toolbtn_raw.visible = allow_media;
 
         // Ticket #3290, part IV - ensure that the separators
         // are shown and/or hidden as needed.
-        sepr_mediatype_flagged.visible = (label_type.visible && label_flagged.visible);
-
-        sepr_flagged_rating.visible = ((label_type.visible && label_rating.visible) || 
-        	(label_flagged.visible && label_rating.visible));
+        sepr_mediatype_flagged.visible = (allow_media && allow_flag);
+        sepr_flagged_rating.visible = ((allow_media || allow_flag) && allow_ratings);
 
         // Send update to view collection.
         search_filter.refresh();
-    }
-    
-    private void position_filter_popup(Gtk.Menu menu, out int x, out int y, out bool push_in) {
-        menu.realize();
-        int rx, ry;
-        AppWindow.get_instance().window.get_root_origin(out rx, out ry);
-        
-        x = rx + rating_button.allocation.x;
-        y = ry + rating_button.allocation.y + rating_button.allocation.height +
-            AppWindow.get_instance().get_current_page().get_menubar().allocation.height;
-
-        push_in = false;
-    }
-    
-    private void on_filter_button_clicked() {
-        rating_button.filter_popup.popup(null, null, position_filter_popup, 0,
-            Gtk.get_current_event_time());
     }
     
     public void take_focus() {

@@ -829,6 +829,7 @@ public class LibraryWindow : AppWindow {
             return;
             
         is_search_toolbar_visible = display;
+        Config.get_instance().set_display_search_bar(display);
         toggle_search_bar(should_show_search_bar(), get_current_page() as CheckerboardPage);
         if (!display)
             search_actions.reset();
@@ -1144,6 +1145,12 @@ public class LibraryWindow : AppWindow {
             as Gtk.ToggleAction;
         assert(extended_display_action != null);
         extended_display_action.set_active(Config.get_instance().get_display_extended_properties());
+
+        Gtk.ToggleAction? searchbar_action = get_common_action("CommonDisplaySearchbar")
+            as Gtk.ToggleAction;
+        assert(searchbar_action != null);
+        is_search_toolbar_visible = Config.get_instance().get_display_search_bar();
+        searchbar_action.set_active(is_search_toolbar_visible);
 
         Gtk.RadioAction? sort_events_action = get_common_action("CommonSortEventsAscending")
             as Gtk.RadioAction;

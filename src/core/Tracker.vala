@@ -55,7 +55,7 @@ public class Tracker {
         
         if (initial != null && initial.size > 0)
             on_items_added(initial);
-        else if (initial == null)
+        else
             on_items_added(collection.get_all());
         
         initial = null;

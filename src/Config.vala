@@ -203,6 +203,7 @@ public class Config {
     public const string STRING_BG_COLOR = PATH_SHOTBETTER_PREFS + "/ui/background_color";
     public const string BOOL_SORT_EVENTS_ASCENDING = PATH_SHOTBETTER_PREFS + "/ui/events_sort_ascending";
     public const string BOOL_ALBUMS_SHOW_MULTIPLE_IMAGES = PATH_SHOTBETTER_PREFS + "/ui/albums_show_multiple_images";
+    public const string BOOL_SEARCH_BAR_VISIBLE = PATH_SHOTBETTER_PREFS + "/ui/search_bar_visible";
     
     public const double SLIDESHOW_DELAY_MAX = 30.0;
     public const double SLIDESHOW_DELAY_MIN = 1.0;
@@ -255,6 +256,7 @@ public class Config {
         // register values
         register_bool(BOOL_COMMIT_METADATA_TO_MASTERS, false);
         register_bool(BOOL_AUTO_IMPORT_FROM_LIBRARY, false);
+        register_bool(BOOL_SEARCH_BAR_VISIBLE, true);
     }
     
     public static Config get_instance() {
@@ -645,6 +647,14 @@ public class Config {
 
     public bool get_display_basic_properties() {
         return get_bool("/apps/shotbetter/preferences/ui/display_basic_properties", true);
+    }
+    
+    public bool set_display_search_bar(bool display) {
+        return set_bool(BOOL_SEARCH_BAR_VISIBLE, display);
+    }
+    
+    public bool get_display_search_bar() {
+        return get_bool(BOOL_SEARCH_BAR_VISIBLE, true);
     }
 
     public bool set_display_extended_properties(bool display) {
