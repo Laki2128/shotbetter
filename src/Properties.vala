@@ -123,6 +123,7 @@ private class BasicProperties : Properties {
     private Dimensions dimensions;
     private int photo_count;
     private int event_count;
+    private int album_count;
     private int video_count;
     private string exposure;
     private string aperture;
@@ -140,6 +141,7 @@ private class BasicProperties : Properties {
         dimensions = Dimensions(0,0);
         photo_count = -1;
         event_count = -1;
+        album_count = -1;
         exposure = "";
         aperture = "";
         iso = "";
@@ -188,6 +190,8 @@ private class BasicProperties : Properties {
             end_time = event_source.get_end_time();
 
             photo_count = event_source.get_media_count();
+        } else if (source is Album) {
+            photo_count = ((Album) source).get_sources_count();
         } else if (source is VideoSource || source is VideoImportSource) {
             if (source is VideoSource) {
                 Video video = (Video) source;
@@ -245,6 +249,29 @@ private class BasicProperties : Properties {
 
                 photo_count += event_source.get_media_count();
                 event_count++;
+            } else if (source is Album) {
+                Album album = (Album) source;
+
+                if (album_count == -1)
+                    album_count = 0;
+
+                foreach (MediaSource media in album.get_sources()) {
+                    if (!(media is Dateable))
+                        continue;
+
+                    time_t exposure_time = ((Dateable) media).get_exposure_time();
+                    if (exposure_time == 0)
+                        continue;
+
+                    if (start_time == 0 || exposure_time < start_time)
+                        start_time = exposure_time;
+
+                    if (end_time == 0 || exposure_time > end_time)
+                        end_time = exposure_time;
+                }
+
+                photo_count += album.get_sources_count();
+                album_count++;
             } else if (source is VideoSource || source is VideoImportSource) {
                 time_t exposure_time = (source is VideoSource) ?
                     ((VideoSource) source).get_exposure_time() :
@@ -285,6 +312,14 @@ private class BasicProperties : Properties {
         if (photo_count >= 0) {
             string label = _("Items:");
   
+            if (album_count >= 0) {
+                string album_num_string = (ngettext("%d Album", "%d Albums", album_count)).printf(
+                    album_count);
+
+                add_line(label, album_num_string);
+                label = "";
+            }
+
             if (event_count >= 0) {
                 string event_num_string = (ngettext("%d Event", "%d Events", event_count)).printf(
                     event_count);

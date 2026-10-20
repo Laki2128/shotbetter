@@ -38,9 +38,10 @@ Mostly plumbing and UI, high visible impact.
 
 - [x] **Real albums** *(M)* — manual collections separate from date-based
       Events and hierarchical Tags. Implemented with `AlbumTable` and
-      `AlbumPhotoTable`, an Albums sidebar branch, drag-and-drop, and
-      add/remove/rename/delete commands with undo. Cover photos and custom
-      sorting are still open.
+      `AlbumPhotoTable`, an Albums sidebar branch and overview page,
+      single-cover or multi-image collage tiles, drag-and-drop, and
+      add/remove/rename/delete commands with undo. Manual cover selection and
+      custom sorting are still open.
 - [ ] **Favorites** *(S)* — promote the existing flag to a first-class
       Favorites view in the sidebar. The database already stores the state.
 - [ ] **Places and map view** *(L)* — extract GPS from EXIF on import (today

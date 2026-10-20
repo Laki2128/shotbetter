@@ -21,10 +21,16 @@ public bool confirm_delete_tag(Tag tag) {
 
 public bool confirm_delete_album(Album album) {
     int count = album.get_sources_count();
-    string msg = ngettext(
-        "This will delete the album \"%s\".  The photo will remain in your library.  Continue?",
-        "This will delete the album \"%s\".  Its %d photos will remain in your library.  Continue?",
-        count).printf(album.get_name(), count);
+    string msg;
+    if (count == 0) {
+        msg = _("This will delete the album \"%s\".  Continue?")
+            .printf(album.get_name());
+    } else {
+        msg = ngettext(
+            "This will delete the album \"%s\".  The photo will remain in your library.  Continue?",
+            "This will delete the album \"%s\".  Its %d photos will remain in your library.  Continue?",
+            count).printf(album.get_name(), count);
+    }
     
     return AppWindow.negate_affirm_question(msg, _("_Cancel"), _("_Delete"),
         Resources.DELETE_ALBUM_TITLE);

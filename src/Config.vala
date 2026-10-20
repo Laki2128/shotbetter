@@ -202,6 +202,7 @@ public class Config {
     public const string STRING_IMPORT_DIRECTORY = PATH_SHOTBETTER_PREFS + "/files/import_dir";
     public const string STRING_BG_COLOR = PATH_SHOTBETTER_PREFS + "/ui/background_color";
     public const string BOOL_SORT_EVENTS_ASCENDING = PATH_SHOTBETTER_PREFS + "/ui/events_sort_ascending";
+    public const string BOOL_ALBUMS_SHOW_MULTIPLE_IMAGES = PATH_SHOTBETTER_PREFS + "/ui/albums_show_multiple_images";
     
     public const double SLIDESHOW_DELAY_MAX = 30.0;
     public const double SLIDESHOW_DELAY_MIN = 1.0;
@@ -744,6 +745,14 @@ public class Config {
     
     public bool set_events_sort_ascending(bool sort) {
         return set_bool(BOOL_SORT_EVENTS_ASCENDING, sort);
+    }
+
+    public bool get_albums_show_multiple_images() {
+        return get_bool(BOOL_ALBUMS_SHOW_MULTIPLE_IMAGES, true);
+    }
+
+    public bool set_albums_show_multiple_images(bool show) {
+        return set_bool(BOOL_ALBUMS_SHOW_MULTIPLE_IMAGES, show);
     }
 
     public void get_library_photos_sort(out bool sort_order, out int sort_by) {

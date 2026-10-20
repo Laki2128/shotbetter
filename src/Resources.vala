@@ -355,6 +355,8 @@ along with Shotbetter; if not, write to the Free Software Foundation, Inc.,
     public const string RENAME_ALBUM_TITLE = _("Rename Album");
     public const string DELETE_ALBUM_TITLE = _("Delete Album");
     public const string ALBUM_NAME_LABEL = _("Album name:");
+    public const string ALBUM_MULTIPLE_IMAGES_MENU = _("Multiple _Images in Album Covers");
+    public const string ALBUM_MULTIPLE_IMAGES_TOOLTIP = _("Show a collage of album photos instead of a single cover");
 
     public string new_album_label(string name) {
         return _("Create Album \"%s\"").printf(name);

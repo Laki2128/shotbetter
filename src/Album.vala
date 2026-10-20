@@ -124,7 +124,7 @@ public class AlbumCollection : Object {
     }
 }
 
-public class Album : Object {
+public class Album : ThumbnailSource {
     public const string TYPENAME = "album";
 
     public static AlbumCollection global = null;
@@ -132,9 +132,10 @@ public class Album : Object {
     private AlbumRow row;
     private ViewCollection media_views;
     private string? name_collation_key = null;
-    private bool destroyed = false;
+    private bool terminating = false;
 
     public signal void renamed();
+    public signal void contents_changed();
 
     internal Album(AlbumRow row, Gee.Collection<string>? source_ids) {
         this.row = row;
@@ -174,6 +175,8 @@ public class Album : Object {
         media_views.contents_altered.connect(on_media_views_contents_altered);
         LibraryPhoto.global.items_destroyed.connect(on_sources_destroyed);
         Video.global.items_destroyed.connect(on_sources_destroyed);
+        LibraryPhoto.global.items_altered.connect(on_media_altered);
+        Video.global.items_altered.connect(on_media_altered);
     }
 
     public static void init(ProgressMonitor? monitor) {
@@ -242,7 +245,7 @@ public class Album : Object {
         return row.album_id;
     }
 
-    public string get_name() {
+    public override string get_name() {
         return row.name;
     }
 
@@ -257,7 +260,66 @@ public class Album : Object {
         return row.time_created;
     }
 
-    public string to_string() {
+    public override string get_typename() {
+        return TYPENAME;
+    }
+
+    public override int64 get_instance_id() {
+        return row.album_id.id;
+    }
+
+    public override Gdk.Pixbuf? get_thumbnail(int scale) throws Error {
+        MediaSource? cover = get_cover_source();
+
+        return (cover != null) ? cover.get_thumbnail(scale) : null;
+    }
+
+    public override Gdk.Pixbuf? create_thumbnail(int scale) throws Error {
+        MediaSource? cover = get_cover_source();
+
+        return (cover != null) ? cover.create_thumbnail(scale) : null;
+    }
+
+    public override PhotoFileFormat get_preferred_thumbnail_format() {
+        MediaSource? cover = get_cover_source();
+
+        return (cover != null) ? cover.get_preferred_thumbnail_format()
+            : PhotoFileFormat.get_system_default_format();
+    }
+
+    public MediaSource? get_cover_source() {
+        Gee.ArrayList<MediaSource> covers = get_cover_sources(1);
+
+        return (covers.size > 0) ? covers[0] : null;
+    }
+
+    // Returns up to limit media sources ordered by exposure time, most recent first.  Used for
+    // single-image and collage album covers.
+    public Gee.ArrayList<MediaSource> get_cover_sources(int limit) {
+        Gee.ArrayList<MediaSource> covers = new Gee.ArrayList<MediaSource>();
+        if (limit <= 0)
+            return covers;
+
+        foreach (MediaSource source in get_sources()) {
+            time_t source_time = (source is Dateable) ? ((Dateable) source).get_exposure_time() : 0;
+
+            int index = 0;
+            for (; index < covers.size; index++) {
+                MediaSource other = covers.get(index);
+                time_t other_time = (other is Dateable) ? ((Dateable) other).get_exposure_time() : 0;
+                if (source_time > other_time)
+                    break;
+            }
+
+            covers.insert(index, source);
+            if (covers.size > limit)
+                covers.remove_at(limit);
+        }
+
+        return covers;
+    }
+
+    public override string to_string() {
         return "Album %s (%d sources)".printf(row.name, media_views.get_count());
     }
 
@@ -358,15 +420,17 @@ public class Album : Object {
         view.mirror(media_views, mirroring_ctor, null);
     }
 
-    public void destroy() {
-        if (destroyed)
+    public override void destroy() {
+        if (terminating)
             return;
 
-        destroyed = true;
+        terminating = true;
 
         media_views.contents_altered.disconnect(on_media_views_contents_altered);
         LibraryPhoto.global.items_destroyed.disconnect(on_sources_destroyed);
         Video.global.items_destroyed.disconnect(on_sources_destroyed);
+        LibraryPhoto.global.items_altered.disconnect(on_media_altered);
+        Video.global.items_altered.disconnect(on_media_altered);
 
         media_views.clear();
 
@@ -375,6 +439,9 @@ public class Album : Object {
         } catch (DatabaseError err) {
             AppWindow.database_error(err);
         }
+
+        internal_mark_for_destroy();
+        base.destroy();
     }
 
     private void on_media_views_contents_altered(Gee.Iterable<DataView>? added,
@@ -407,6 +474,24 @@ public class Album : Object {
                     AppWindow.database_error(err);
                 }
             }
+        }
+
+        if (added != null || removed != null)
+            contents_changed();
+    }
+
+    private void on_media_altered(Gee.Map<DataObject, Alteration> altered) {
+        foreach (DataObject object in altered.keys) {
+            if (!media_views.has_view_for_source((DataSource) object))
+                continue;
+
+            if (!altered.get(object).has_subject("image")
+                && !altered.get(object).has_detail("metadata", "orientation"))
+                continue;
+
+            contents_changed();
+
+            break;
         }
     }
 

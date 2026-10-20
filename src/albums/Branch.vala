@@ -9,7 +9,7 @@ public class Albums.Branch : Sidebar.Branch {
         new Gee.HashMap<Album, Albums.SidebarEntry>();
 
     public Branch() {
-        base (new Albums.Grouping(),
+        base (new Albums.MasterDirectoryEntry(),
             Sidebar.Branch.Options.AUTO_OPEN_ON_NEW_CHILD
                 | Sidebar.Branch.Options.STARTUP_EXPAND_TO_FIRST_CHILD,
             comparator);
@@ -70,27 +70,33 @@ public class Albums.Branch : Sidebar.Branch {
     }
 }
 
-public class Albums.Grouping : Sidebar.Grouping, Sidebar.InternalDropTargetEntry,
-    Sidebar.ContextableEntry {
-    private Gtk.Menu context_menu = new Gtk.Menu();
+public class Albums.MasterDirectoryEntry : Sidebar.SimplePageEntry, Sidebar.ExpandableEntry,
+    Sidebar.InternalDropTargetEntry {
+    public MasterDirectoryEntry() {
+    }
 
-    public Grouping() {
-        base (_("Albums"), Albums.albums_icon);
+    public override string get_sidebar_name() {
+        return Albums.DirectoryPage.NAME;
+    }
 
-        Gtk.MenuItem item = new Gtk.MenuItem.with_mnemonic(Resources.NEW_ALBUM_MENU);
-        item.activate.connect((menu_item) => {
-            LibraryWindow.get_app().create_album();
-        });
-        context_menu.append(item);
-        context_menu.show_all();
+    public override Icon? get_sidebar_icon() {
+        return Albums.albums_icon;
+    }
+
+    public Icon? get_sidebar_open_icon() {
+        return Albums.albums_open_icon;
+    }
+
+    public Icon? get_sidebar_closed_icon() {
+        return Albums.albums_closed_icon;
+    }
+
+    protected override Page create_page() {
+        return new Albums.DirectoryPage();
     }
 
     public bool internal_drop_received(Gee.List<MediaSource> media) {
         return LibraryWindow.get_app().create_album(media);
-    }
-
-    public Gtk.Menu? get_sidebar_context_menu(Gdk.EventButton event) {
-        return context_menu;
     }
 }
 

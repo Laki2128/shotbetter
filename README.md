@@ -116,12 +116,14 @@ or delete tags from the right-click menu.
 change its cover photo, or merge two events by selecting photos from both and
 using **Events > Merge Events**.
 
-**Albums** are manual collections, separate from events and tags. Create one
-from **Albums > New Album...** or by dragging photos onto the **Albums**
-section in the sidebar. To add a selection to an existing album, use
-**Albums > Add to Album...** or drag the photos onto the album in the sidebar.
-Deleting an album removes the collection only; its photos stay in your
-library.
+**Albums** are manual collections, separate from events and tags. Click
+**Albums** in the sidebar to see all albums as tiles. Each tile shows a single
+cover or a collage of up to four photos; toggle that with **View > Multiple
+Images in Album Covers**. Create an album from **Albums > New Album...** or by
+dragging photos onto the **Albums** section in the sidebar. To add a selection
+to an existing album, use **Albums > Add to Album...** or drag the photos onto
+the album in the sidebar. Double-click a tile to open the album. Deleting an
+album removes the collection only; its photos stay in your library.
 
 Ratings run from one to five stars. The filter bar above the thumbnails lets
 you show only flagged photos, photos at a certain rating, or photos and videos

@@ -1,0 +1,57 @@
+<ui>
+
+    <menubar name="MenuBar">
+        <menu name="FileMenu" action="FileMenu">
+            <menuitem name="Import" action="CommonFileImport" />
+            <placeholder name="CommonImportFromAlienDbPlaceholder" />
+            <separator />
+            <menuitem name="EmptyTrash" action="CommonEmptyTrash" />
+            <separator />
+            <menuitem name="Quit" action="CommonQuit" />
+        </menu>
+
+        <menu name="EditMenu" action="EditMenu">
+            <menuitem name="Undo" action="CommonUndo" />
+            <menuitem name="Redo" action="CommonRedo" />
+            <separator />
+            <menuitem name="Find" action="CommonFind" />
+            <menuitem name="NewSearch" action="CommonNewSearch" />
+            <separator />
+            <menuitem name="SelectAll" action="CommonSelectAll" />
+            <separator />
+            <menuitem name="Preferences" action="CommonPreferences" />
+        </menu>
+
+        <menu name="ViewMenu" action="ViewMenu">
+            <menuitem name="DisplayBasicProperties" action="CommonDisplayBasicProperties" />
+            <menuitem name="DisplayExtendedProperties" action="CommonDisplayExtendedProperties" />
+            <menuitem name="DisplaySearchbar" action="CommonDisplaySearchbar" />
+            <separator />
+            <menuitem name="ShowMultipleAlbumImages" action="ShowMultipleAlbumImages" />
+            <separator />
+            <menuitem name="Fullscreen" action="CommonFullscreen" />
+        </menu>
+
+        <menu name="AlbumsMenu" action="AlbumsMenu">
+            <menuitem name="NewAlbum" action="NewAlbum" />
+            <separator />
+            <menuitem name="RenameAlbum" action="RenameAlbum" />
+            <menuitem name="DeleteAlbum" action="DeleteAlbum" />
+        </menu>
+
+        <menu name="HelpMenu" action="HelpMenu">
+            <menuitem name="Contents" action="CommonHelpContents" />
+            <menuitem name="Frequently Asked Questions" action="CommonHelpFAQ" />
+            <separator />
+            <menuitem name="About" action="CommonAbout" />
+        </menu>
+    </menubar>
+
+    <popup name="AlbumsDirectoryContextMenu">
+        <menuitem name="ContextNewAlbum" action="NewAlbum" />
+        <separator />
+        <menuitem name="ContextRenameAlbum" action="RenameAlbum" />
+        <menuitem name="ContextDeleteAlbum" action="DeleteAlbum" />
+    </popup>
+
+</ui>

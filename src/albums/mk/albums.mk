@@ -12,7 +12,9 @@ UNIT_DIR := albums
 # NOTE: Do *not* include the unit's master file, i.e. UNIT_NAME.vala.
 UNIT_FILES := \
 	Branch.vala \
-	AlbumPage.vala
+	AlbumPage.vala \
+	DirectoryItem.vala \
+	DirectoryPage.vala
 
 # Any unit this unit relies upon (and should be initialized before it's initialized) should
 # be listed here using its Vala namespace.

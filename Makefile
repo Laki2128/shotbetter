@@ -113,6 +113,7 @@ RESOURCE_FILES = \
 	events_directory.ui \
 	event.ui \
 	albums.ui \
+	albums_directory.ui \
 	fullscreen.ui \
 	import_queue.ui \
 	import.ui \
