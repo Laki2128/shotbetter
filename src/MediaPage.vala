@@ -351,8 +351,10 @@ public abstract class MediaPage : CheckerboardPage {
         decrease_size.tooltip = _("Decrease the magnification of the thumbnails");
         actions += decrease_size;
         
-        Gtk.ActionEntry flag = { "Flag", null, TRANSLATABLE, "<Ctrl>G", TRANSLATABLE, on_flag_unflag };
-        flag.label = Resources.FLAG_MENU;
+        Gtk.ActionEntry flag = { "Flag", Resources.ICON_FAVORITE, TRANSLATABLE, "<Ctrl>G",
+            TRANSLATABLE, on_flag_unflag };
+        flag.label = Resources.FAVORITE_MENU;
+        flag.tooltip = Resources.FAVORITE_MENU;
         actions += flag;
         
         Gtk.ActionEntry set_rating = { "Rate", null, TRANSLATABLE, null, null, null };
@@ -555,7 +557,7 @@ public abstract class MediaPage : CheckerboardPage {
     private void update_flag_action(int selected_count) {
         set_action_sensitive("Flag", selected_count > 0);
         
-        string flag_label = Resources.FLAG_MENU;
+        string flag_label = Resources.FAVORITE_MENU;
 
         if (selected_count > 0) {
             bool all_flagged = true;
@@ -569,13 +571,14 @@ public abstract class MediaPage : CheckerboardPage {
             }
             
             if (all_flagged) {
-                flag_label = Resources.UNFLAG_MENU;
+                flag_label = Resources.UNFAVORITE_MENU;
             }
         }
         
         Gtk.Action? flag_action = get_action("Flag");
         if (flag_action != null) {
             flag_action.label = flag_label;
+            flag_action.tooltip = flag_label;
         }
     }
     

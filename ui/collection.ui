@@ -35,6 +35,7 @@
     <toolbar name="CollectionToolbar">
         <toolitem name="ToolRotate" action="RotateClockwise" />
         <toolitem name="ToolEnhance" action="Enhance" />
+        <toolitem name="ToolFavorite" action="Flag" />
         <separator />
         <toolitem name="ToolPublish" action="Publish" />
         <separator />

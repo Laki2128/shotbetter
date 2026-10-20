@@ -25,11 +25,11 @@
             </p>
             
             <p>
-                To begin searching, simply enter a search keyword in the text box, or click on <gui>Flagged</gui>,
+                To begin searching, simply enter a search keyword in the text box, or click on <gui>Favorites</gui>,
                 <gui>Rating</gui> or <gui>Type</gui>. The text search matches your keywords across tag names, 
-                photo or video titles and photos' original filenames. The <gui>Flagged</gui>,
+                photo or video titles and photos' original filenames. The <gui>Favorites</gui>,
                 <gui>Rating</gui> and <gui>Type</gui> buttons allow you to filter your collection by 
-                whether photos are flagged, their current number of stars, and whether the items shown are
+                whether photos are favorites, their current number of stars, and whether the items shown are
                 images, videos, or raw camera files, respectively. 
             </p>
             

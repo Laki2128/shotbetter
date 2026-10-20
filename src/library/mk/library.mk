@@ -15,10 +15,10 @@ UNIT_FILES := \
 	Branch.vala \
 	TrashBranch.vala \
 	OfflineBranch.vala \
-	FlaggedBranch.vala \
+	FavoritesBranch.vala \
 	LastImportBranch.vala \
 	ImportQueueBranch.vala \
-	FlaggedPage.vala \
+	FavoritesPage.vala \
 	ImportQueuePage.vala \
 	LastImportPage.vala \
 	OfflinePage.vala \

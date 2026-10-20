@@ -4,11 +4,11 @@
  * See the COPYING file in this distribution. 
  */
 
-public class FlaggedPage : CollectionPage {
-    public const string NAME = _("Flagged");
+public class FavoritesPage : CollectionPage {
+    public const string NAME = _("Favorites");
     
-    private class FlaggedViewManager : CollectionViewManager {
-        public FlaggedViewManager(FlaggedPage owner) {
+    private class FavoritesViewManager : CollectionViewManager {
+        public FavoritesViewManager(FavoritesPage owner) {
             base (owner);
         }
         
@@ -19,7 +19,7 @@ public class FlaggedPage : CollectionPage {
         }
     }
     
-    private class FlaggedSearchViewFilter : CollectionPage.CollectionSearchViewFilter {
+    private class FavoritesSearchViewFilter : CollectionPage.CollectionSearchViewFilter {
         public override uint get_criteria() {
             return SearchFilterCriteria.TEXT | SearchFilterCriteria.MEDIA | 
                 SearchFilterCriteria.RATING;
@@ -28,12 +28,12 @@ public class FlaggedPage : CollectionPage {
     
     private ViewManager view_manager;
     private Alteration prereq = new Alteration("metadata", "flagged");
-    private FlaggedSearchViewFilter search_filter = new FlaggedSearchViewFilter();
+    private FavoritesSearchViewFilter search_filter = new FavoritesSearchViewFilter();
     
-    public FlaggedPage() {
+    public FavoritesPage() {
         base (NAME);
         
-        view_manager = new FlaggedViewManager(this);
+        view_manager = new FavoritesViewManager(this);
         
         foreach (MediaSourceCollection sources in MediaCollectionRegistry.get_instance().get_all())
             get_view().monitor_source_collection(sources, view_manager, prereq);
@@ -42,7 +42,7 @@ public class FlaggedPage : CollectionPage {
     protected override void get_config_photos_sort(out bool sort_order, out int sort_by) {
         Config.get_instance().get_library_photos_sort(out sort_order, out sort_by);
     }
-    
+
     protected override void set_config_photos_sort(bool sort_order, int sort_by) {
         Config.get_instance().set_library_photos_sort(sort_order, sort_by);
     }
@@ -51,4 +51,3 @@ public class FlaggedPage : CollectionPage {
         return search_filter;
     }
 }
-

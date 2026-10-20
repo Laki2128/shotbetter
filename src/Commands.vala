@@ -1571,8 +1571,9 @@ public class FlagUnflagCommand : MultipleDataSourceAtOnceCommand {
     
     public FlagUnflagCommand(Gee.Collection<MediaSource> sources, bool flag) {
         base (sources,
-            flag ? _("Flag") : _("Unflag"),
-            flag ? _("Flag selected photos") : _("Unflag selected photos"));
+            flag ? _("Add to Favorites") : _("Remove from Favorites"),
+            flag ? _("Add the selected photos to Favorites") :
+                _("Remove the selected photos from Favorites"));
         
         this.flag = flag;
     }

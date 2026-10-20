@@ -108,7 +108,7 @@ It only works with an F-Spot database that is still present on the machine.
 ## Organising
 
 Select one or more photos and use the toolbar or the **Photos** menu to rate,
-flag or tag them. Tags live in the sidebar; you can drag photos onto a tag,
+mark as favorite, or tag them. Tags live in the sidebar; you can drag photos onto a tag,
 create nested tags with a slash (for example `Holiday/2026/Summer`), and rename
 or delete tags from the right-click menu.
 
@@ -125,8 +125,12 @@ to an existing album, use **Albums > Add to Album...** or drag the photos onto
 the album in the sidebar. Double-click a tile to open the album. Deleting an
 album removes the collection only; its photos stay in your library.
 
+Use **Photos > Favorite** (or the heart button in the toolbar) to mark photos
+and videos as favorites. The **Favorites** item in the sidebar collects them.
+Clicking it, or dropping photos onto it, adds the selection to Favorites.
+
 Ratings run from one to five stars. The filter bar above the thumbnails lets
-you show only flagged photos, photos at a certain rating, or photos and videos
+you show only favorite photos, photos at a certain rating, or photos and videos
 of a particular type. Saved searches in the sidebar keep a filter around for
 later.
 

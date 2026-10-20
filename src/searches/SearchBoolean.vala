@@ -150,7 +150,7 @@ public abstract class SearchCondition {
                     return _("Media type");
                 
                 case SearchType.FLAG_STATE:
-                    return _("Flag state");
+                    return _("Favorite state");
                 
                 case SearchType.RATING:
                     return _("Rating");

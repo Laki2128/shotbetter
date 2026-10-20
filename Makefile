@@ -193,7 +193,8 @@ ICON_FILES = \
 	filter-raw.png \
 	filter-photos.png \
 	filter-videos.png \
-	filter-flagged.png
+	filter-flagged.png \
+	favorite.svg
 
 HELP_FILES = \
 	edit-adjustments.page \

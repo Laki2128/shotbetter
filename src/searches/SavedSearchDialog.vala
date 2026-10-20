@@ -296,8 +296,8 @@ public class SavedSearchDialog {
             
             // Ordering must correspond with SearchConditionFlagged.State
             flagged_state = new Gtk.ComboBox.text();
-            flagged_state.append_text(_("flagged"));
-            flagged_state.append_text(_("not flagged"));
+            flagged_state.append_text(_("favorite"));
+            flagged_state.append_text(_("not favorite"));
             flagged_state.set_active(0);
             flagged_state.changed.connect(on_changed);
             

@@ -116,13 +116,13 @@ along with Shotbetter; if not, write to the Free Software Foundation, Inc.,
     public const string ICON_FILTER_VIDEOS_DISABLED = "filter-videos-disabled";
     public const string ICON_FILTER_RAW = "filter-raw";
     public const string ICON_FILTER_RAW_DISABLED = "filter-raw-disabled";
-    public const string ICON_FILTER_FLAGGED = "filter-flagged";
-    public const string ICON_FILTER_FLAGGED_DISABLED = "filter-flagged-disabled";
+    public const string ICON_FILTER_FAVORITE = "favorite";
+    public const string ICON_FILTER_FAVORITE_DISABLED = "favorite-disabled";
     public const string ICON_TRASH_EMPTY = "user-trash";
     public const string ICON_TRASH_FULL = "user-trash-full";
     public const string ICON_VIDEOS_PAGE = "videos-page";
-    public const string ICON_FLAGGED_PAGE = "flag-page";
-    public const string ICON_FLAGGED_TRINKET = "flag-trinket.png";
+    public const string ICON_FAVORITE = "favorite";
+    public const string ICON_FAVORITE_TRINKET = "favorite.svg";
 
     public const string ROTATE_CW_MENU = _("Rotate _Right");
     public const string ROTATE_CW_LABEL = _("Rotate");
@@ -261,9 +261,9 @@ along with Shotbetter; if not, write to the Free Software Foundation, Inc.,
     public const string FIND_LABEL = _("Find");
     public const string FIND_TOOLTIP = _("Find an image by typing text that appears in its name or tags");
     
-    public const string FLAG_MENU = _("_Flag");
+    public const string FAVORITE_MENU = _("_Favorite");
     
-    public const string UNFLAG_MENU = _("Un_flag");
+    public const string UNFAVORITE_MENU = _("Remove from _Favorites");
     
     public string launch_editor_failed(Error err) {
         return _("Unable to launch editor: %s").printf(err.message);
@@ -748,13 +748,13 @@ along with Shotbetter; if not, write to the Free Software Foundation, Inc.,
         add_stock_icon(icons_dir.get_child("merge.svg"), MERGE);
         add_stock_icon(icons_dir.get_child("searchbox-find.svg"), SEARCHBOX_FIND);
         add_stock_icon(icons_dir.get_child("searchbox-clear.svg"), SEARCHBOX_CLEAR);
-        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FLAGGED_PAGE), ICON_FLAGGED_PAGE);
+        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FAVORITE), ICON_FAVORITE);
         add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_VIDEOS_PAGE), ICON_VIDEOS_PAGE);
         add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_SINGLE_PHOTO), ICON_SINGLE_PHOTO);
         add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_CAMERAS), ICON_CAMERAS);
         
-        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FILTER_FLAGGED), 
-            ICON_FILTER_FLAGGED_DISABLED, dim_pixbuf);
+        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FILTER_FAVORITE), 
+            ICON_FILTER_FAVORITE_DISABLED, dim_pixbuf);
         add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FILTER_PHOTOS), 
             ICON_FILTER_PHOTOS_DISABLED, dim_pixbuf);
         add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FILTER_VIDEOS), 

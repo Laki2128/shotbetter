@@ -521,7 +521,7 @@ public class SearchFilterActions {
     
     private void update_sensitivities() {
         flagged.set_stock_id(((SearchFilterCriteria.FLAG & criteria) != 0 && has_flagged) ?
-            Resources.ICON_FILTER_FLAGGED : Resources.ICON_FILTER_FLAGGED_DISABLED);
+            Resources.ICON_FILTER_FAVORITE : Resources.ICON_FILTER_FAVORITE_DISABLED);
         
         bool allow_media = (SearchFilterCriteria.MEDIA & criteria) != 0;
         videos.set_stock_id((allow_media && has_videos) ?
@@ -608,10 +608,10 @@ public class SearchFilterActions {
         
         Gtk.ToggleActionEntry[] toggle_actions = new Gtk.ToggleActionEntry[0];
         
-        Gtk.ToggleActionEntry flagged_action = { "CommonDisplayFlagged", Resources.ICON_FILTER_FLAGGED,
+        Gtk.ToggleActionEntry flagged_action = { "CommonDisplayFlagged", Resources.ICON_FILTER_FAVORITE,
             TRANSLATABLE, null, TRANSLATABLE, on_flagged_toggled, false };
-        flagged_action.label = _("Flagged");
-        flagged_action.tooltip = _("Flagged");
+        flagged_action.label = _("Favorites");
+        flagged_action.tooltip = _("Favorites");
         toggle_actions += flagged_action;
         
         Gtk.ToggleActionEntry photos_action = { "CommonDisplayPhotos", Resources.ICON_FILTER_PHOTOS,
@@ -908,7 +908,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         insert(sepr_mediatype_flagged, -1);
         
         // Flagged label and toggle
-        label_flagged = new LabelToolItem(_("Flagged"));
+        label_flagged = new LabelToolItem(_("Favorites"));
         insert(label_flagged, -1);
         
         toolbtn_flag = new ToggleActionToolButton(actions.flagged);

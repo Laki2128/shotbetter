@@ -16,8 +16,8 @@ it is a backlog for discussion.
 Shotbetter is a fork of Shotwell 0.10.1 (GTK2, Vala 0.56). It already has:
 
 - Import from folders, cameras, and F-Spot, with optional library copying
-- Date-based Events, hierarchical Tags, ratings, flags, and Last Import
-- Saved Searches with text, title, tag, event, filename, media type, flag,
+- Date-based Events, hierarchical Tags, ratings, favorites, and Last Import
+- Saved Searches with text, title, tag, event, filename, media type, favorite,
   and rating conditions
 - Non-destructive rotate, crop, straighten, red-eye, colour adjustment, and
   auto-enhance
@@ -42,8 +42,9 @@ Mostly plumbing and UI, high visible impact.
       single-cover or multi-image collage tiles, drag-and-drop, and
       add/remove/rename/delete commands with undo. Manual cover selection and
       custom sorting are still open.
-- [ ] **Favorites** *(S)* — promote the existing flag to a first-class
-      Favorites view in the sidebar. The database already stores the state.
+- [x] **Favorites** *(S)* — promoted the existing flag to a first-class
+      Favorites view with a heart icon, sidebar section, toolbar action, and
+      filter labels. The database flag is retained for compatibility.
 - [ ] **Places and map view** *(L)* — extract GPS from EXIF on import (today
       it is only shown in Properties), store lat/lon on `PhotoTable`,
       reverse-geocode city/country once, and add a `Places` branch plus a

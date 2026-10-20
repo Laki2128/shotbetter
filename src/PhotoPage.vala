@@ -2408,8 +2408,10 @@ public class LibraryPhotoPage : EditingHostPage {
         set_background.tooltip = Resources.SET_BACKGROUND_TOOLTIP;
         actions += set_background;
         
-        Gtk.ActionEntry flag = { "Flag", null, TRANSLATABLE, "<Ctrl>G", TRANSLATABLE, on_flag_unflag };
-        flag.label = Resources.FLAG_MENU;
+        Gtk.ActionEntry flag = { "Flag", Resources.ICON_FAVORITE, TRANSLATABLE, "<Ctrl>G",
+            TRANSLATABLE, on_flag_unflag };
+        flag.label = Resources.FAVORITE_MENU;
+        flag.tooltip = Resources.FAVORITE_MENU;
         actions += flag;
         
         Gtk.ActionEntry set_rating = { "Rate", null, TRANSLATABLE, null, null, null };
@@ -2610,7 +2612,8 @@ public class LibraryPhotoPage : EditingHostPage {
             
             bool is_flagged = ((LibraryPhoto) get_photo()).is_flagged();
             
-            action.label = is_flagged ? Resources.UNFLAG_MENU : Resources.FLAG_MENU;
+            action.label = is_flagged ? Resources.UNFAVORITE_MENU : Resources.FAVORITE_MENU;
+            action.tooltip = action.label;
             action.sensitive = true;
         } else {
             set_action_sensitive("Flag", false);
@@ -2665,7 +2668,7 @@ public class LibraryPhotoPage : EditingHostPage {
         if (!has_photo() || !((LibraryPhoto) get_photo()).is_flagged())
             return null;
         
-        return Resources.get_icon(Resources.ICON_FLAGGED_TRINKET);
+        return Resources.get_icon(Resources.ICON_FAVORITE_TRINKET);
     }
     
     private void on_slideshow() {
