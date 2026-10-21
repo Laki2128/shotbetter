@@ -204,6 +204,7 @@ public class Config {
     public const string BOOL_SORT_EVENTS_ASCENDING = PATH_SHOTBETTER_PREFS + "/ui/events_sort_ascending";
     public const string BOOL_ALBUMS_SHOW_MULTIPLE_IMAGES = PATH_SHOTBETTER_PREFS + "/ui/albums_show_multiple_images";
     public const string BOOL_SEARCH_BAR_VISIBLE = PATH_SHOTBETTER_PREFS + "/ui/search_bar_visible";
+    public const string STRING_BLOCKED_FOLDERS = PATH_SHOTBETTER_PREFS + "/files/blocked_folders";
     
     public const double SLIDESHOW_DELAY_MAX = 30.0;
     public const double SLIDESHOW_DELAY_MIN = 1.0;
@@ -239,6 +240,7 @@ public class Config {
     private SettingsStore client;
     private GSettingsAdapter gsettings;
     private Gee.Map<string, bool> bool_defaults = new Gee.HashMap<string, bool>();
+    private Gee.ArrayList<string>? blocked_folder_cache = null;
     
     public signal void colors_changed();
     
@@ -655,6 +657,75 @@ public class Config {
     
     public bool get_display_search_bar() {
         return get_bool(BOOL_SEARCH_BAR_VISIBLE, true);
+    }
+    
+    public unowned Gee.List<string> get_blocked_folders() {
+        if (blocked_folder_cache == null) {
+            blocked_folder_cache = new Gee.ArrayList<string>();
+            
+            string? stored = get_string(STRING_BLOCKED_FOLDERS);
+            if (stored != null) {
+                foreach (string line in stored.split("\n")) {
+                    string path = line.strip();
+                    if (!is_string_empty(path))
+                        blocked_folder_cache.add(path);
+                }
+            }
+        }
+        
+        return blocked_folder_cache;
+    }
+    
+    public bool set_blocked_folders(Gee.Collection<string> folders) {
+        Gee.ArrayList<string> paths = new Gee.ArrayList<string>();
+        StringBuilder text = new StringBuilder();
+        
+        foreach (string folder in folders) {
+            string path = folder.strip();
+            if (is_string_empty(path) || paths.contains(path))
+                continue;
+            
+            if (text.len > 0)
+                text.append("\n");
+            text.append(path);
+            paths.add(path);
+        }
+        
+        if (!set_string(STRING_BLOCKED_FOLDERS, text.str))
+            return false;
+        
+        blocked_folder_cache = paths;
+        BlockedFoldersFilter.get_instance().refresh();
+        
+        return true;
+    }
+    
+    public bool add_blocked_folder(string path) {
+        Gee.ArrayList<string> folders = new Gee.ArrayList<string>();
+        folders.add_all(get_blocked_folders());
+        folders.add(path);
+        
+        return set_blocked_folders(folders);
+    }
+    
+    public bool remove_blocked_folder(string path) {
+        Gee.ArrayList<string> folders = new Gee.ArrayList<string>();
+        foreach (string folder in get_blocked_folders()) {
+            if (folder != path)
+                folders.add(folder);
+        }
+        
+        return set_blocked_folders(folders);
+    }
+    
+    public bool is_file_blocked(File file) {
+        foreach (string path in get_blocked_folders()) {
+            File folder = File.new_for_path(path);
+            if (file.equal(folder) || file.has_prefix(folder))
+                return true;
+        }
+        
+        return false;
     }
 
     public bool set_display_extended_properties(bool display) {

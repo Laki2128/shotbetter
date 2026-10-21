@@ -125,6 +125,9 @@ public class ViewCollection : DataCollection {
     
     public ViewCollection(string name) {
         base (name);
+        
+        // Folder blocking applies to every view, not just the library page.
+        install_view_filter(BlockedFoldersFilter.get_instance());
     }
     
     protected virtual void notify_items_selected_unselected(Gee.Collection<DataView>? selected,
@@ -1241,5 +1244,26 @@ public abstract class ViewFilter {
     
     // Return true if view should be visible, false if it should be hidden.
     public abstract bool predicate(DataView view);
+}
+
+// Hides media files located inside user-configured blocked folders.  One shared instance is
+// installed in every ViewCollection; calling refresh() re-filters all of them.
+public class BlockedFoldersFilter : ViewFilter {
+    private static BlockedFoldersFilter? instance = null;
+    
+    public static BlockedFoldersFilter get_instance() {
+        if (instance == null)
+            instance = new BlockedFoldersFilter();
+        
+        return instance;
+    }
+    
+    public override bool predicate(DataView view) {
+        MediaSource? media = view.get_source() as MediaSource;
+        if (media == null)
+            return true;
+        
+        return !Config.get_instance().is_file_blocked(media.get_file());
+    }
 }
 

@@ -1781,6 +1781,9 @@ public class PreferencesDialog {
     private GLib.DateTime example_date = new GLib.DateTime.local(2009, 3, 10, 18, 16, 11);
     private Gtk.CheckButton lowercase;
     private Gtk.Button close_button;
+    private Gtk.ListStore blocked_folders_store;
+    private Gtk.TreeView blocked_folders_view;
+    private Gtk.Button blocked_folders_remove;
     private Plugins.ManifestWidgetMediator plugins_mediator = new Plugins.ManifestWidgetMediator();
 
     private PreferencesDialog() {
@@ -1848,6 +1851,7 @@ public class PreferencesDialog {
         Gtk.Bin plugin_manifest_container = builder.get_object("plugin-manifest-bin") as Gtk.Bin;
         plugin_manifest_container.add(plugins_mediator.widget);
         
+        setup_blocked_folders();
         populate_preference_options();
 
         photo_editor_combo.changed.connect(on_photo_editor_changed);
@@ -1872,6 +1876,107 @@ public class PreferencesDialog {
         setup_dir_pattern(dir_pattern_combo, dir_pattern_entry);
         
         lowercase.set_active(Config.get_instance().get_use_lowercase_filenames());
+        
+        populate_blocked_folders();
+    }
+    
+    private void setup_blocked_folders() {
+        Gtk.Notebook notebook = builder.get_object("notebook1") as Gtk.Notebook;
+        
+        blocked_folders_store = new Gtk.ListStore(1, typeof(string));
+        
+        blocked_folders_view = new Gtk.TreeView();
+        blocked_folders_view.set_model(blocked_folders_store);
+        blocked_folders_view.set_headers_visible(false);
+        
+        Gtk.CellRendererText renderer = new Gtk.CellRendererText();
+        Gtk.TreeViewColumn column = new Gtk.TreeViewColumn();
+        column.set_title(_("Folder"));
+        column.pack_start(renderer, true);
+        column.add_attribute(renderer, "text", 0);
+        blocked_folders_view.append_column(column);
+        
+        Gtk.ScrolledWindow scroll = new Gtk.ScrolledWindow(null, null);
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
+        scroll.set_shadow_type(Gtk.ShadowType.IN);
+        scroll.set_size_request(-1, 160);
+        scroll.add(blocked_folders_view);
+        
+        Gtk.Label description = new Gtk.Label(
+            _("Photos and videos in these folders are hidden from Shotbetter. " +
+            "Their files are not changed or deleted."));
+        description.set_line_wrap(true);
+        description.xalign = 0;
+        
+        Gtk.Button add_button = new Gtk.Button.with_mnemonic(_("_Add Folder..."));
+        add_button.clicked.connect(on_add_blocked_folder);
+        
+        blocked_folders_remove = new Gtk.Button.with_mnemonic(_("_Remove"));
+        blocked_folders_remove.set_sensitive(false);
+        blocked_folders_remove.clicked.connect(on_remove_blocked_folder);
+        
+        Gtk.HBox buttons = new Gtk.HBox(false, 6);
+        buttons.pack_start(add_button, false, false, 0);
+        buttons.pack_start(blocked_folders_remove, false, false, 0);
+        
+        Gtk.VBox page = new Gtk.VBox(false, 6);
+        page.set_border_width(6);
+        page.pack_start(description, false, false, 0);
+        page.pack_start(scroll, true, true, 0);
+        page.pack_start(buttons, false, false, 0);
+        
+        notebook.append_page(page, new Gtk.Label(_("Blocked Folders")));
+        
+        blocked_folders_view.get_selection().changed.connect(on_blocked_folder_selection_changed);
+    }
+    
+    private void populate_blocked_folders() {
+        if (blocked_folders_store == null)
+            return;
+        
+        blocked_folders_store.clear();
+        
+        Gtk.TreeIter iter;
+        foreach (string path in Config.get_instance().get_blocked_folders()) {
+            blocked_folders_store.append(out iter);
+            blocked_folders_store.set_value(iter, 0, path);
+        }
+        
+        blocked_folders_remove.set_sensitive(false);
+    }
+    
+    private void on_blocked_folder_selection_changed() {
+        Gtk.TreeModel model;
+        Gtk.TreeIter iter;
+        blocked_folders_remove.set_sensitive(
+            blocked_folders_view.get_selection().get_selected(out model, out iter));
+    }
+    
+    private void on_add_blocked_folder() {
+        Gtk.FileChooserDialog chooser = new Gtk.FileChooserDialog(
+            _("Choose a folder to block"), dialog, Gtk.FileChooserAction.SELECT_FOLDER,
+            Gtk.Stock.CANCEL, Gtk.ResponseType.CANCEL, Gtk.Stock.OPEN, Gtk.ResponseType.OK, null);
+        chooser.set_local_only(false);
+        
+        if (chooser.run() == Gtk.ResponseType.OK) {
+            Config.get_instance().add_blocked_folder(
+                File.new_for_path(chooser.get_filename()).get_path());
+            populate_blocked_folders();
+        }
+        
+        chooser.destroy();
+    }
+    
+    private void on_remove_blocked_folder() {
+        Gtk.TreeModel model;
+        Gtk.TreeIter iter;
+        if (!blocked_folders_view.get_selection().get_selected(out model, out iter))
+            return;
+        
+        string path;
+        model.get(iter, 0, out path);
+        Config.get_instance().remove_blocked_folder(path);
+        populate_blocked_folders();
     }
     
     // Ticket #3162, part II - if we're not yet installed, then we have to manually launch
