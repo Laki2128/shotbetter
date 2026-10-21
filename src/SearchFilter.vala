@@ -746,10 +746,16 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             entry.primary_icon_activatable = false;
             entry.secondary_icon_stock = Resources.SEARCHBOX_CLEAR;
             entry.secondary_icon_activatable = true;
-            entry.width_chars = 23;
+            entry.width_chars = 25;
             entry.icon_release.connect(on_icon_release);
-            entry.key_press_event.connect(on_escape_key); 
-            add(entry);
+            entry.key_press_event.connect(on_escape_key);
+            
+            // Give the text entry some breathing room inside the toolbar.
+            Gtk.Alignment alignment = new Gtk.Alignment(0, 0.5f, 1, 0);
+            alignment.left_padding = 10;
+            alignment.right_padding = 10;
+            alignment.add(entry);
+            add(alignment);
         }
         
         ~SearchBox() {
@@ -913,6 +919,11 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         close_item.activate.connect(on_context_menu_close_chosen);
         close_menu.append(close_item);
        
+        // Keep the text box first so the toolbar's overflow menu never hides it when the
+        // window is narrow; filter buttons can move into the overflow menu instead.
+        insert(search_box, -1);
+        insert(new Gtk.SeparatorToolItem(), -1);
+        
         // Media type toggles
         toolbtn_photos = new ToggleActionToolButton(actions.photos); 
         toolbtn_videos = new ToggleActionToolButton(actions.videos);
@@ -973,14 +984,11 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         insert(toolbtn_rating_all_rejected, -1);
         insert(toolbtn_rating_rejected, -1);
         
-        // Separator to right-align the text box
+        // Trailing spacer keeps the filters left-aligned.
         Gtk.SeparatorToolItem separator_align = new Gtk.SeparatorToolItem();
         separator_align.set_expand(true);
         separator_align.set_draw(false);
         insert(separator_align, -1);
-        
-        // Search box.
-        insert(search_box, -1);
         
         // Set background color of toolbar and update them when the configuration is updated
         recompute_style_cascade();       

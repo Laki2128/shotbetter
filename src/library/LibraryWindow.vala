@@ -164,7 +164,7 @@ public class LibraryWindow : AppWindow {
     // this is to keep track of cameras which initiate the app
     private static Gee.HashSet<string> initial_camera_uris = new Gee.HashSet<string>();
     
-    private bool is_search_toolbar_visible = false;
+    private bool is_search_toolbar_visible = true;
     
     // Want to instantiate this in the constructor rather than here because the search bar has its
     // own UIManager which will suck up the accelerators, and we want them to be associated with
@@ -825,11 +825,14 @@ public class LibraryWindow : AppWindow {
     }
     
     public void show_search_bar(bool display) {
+        // Remember the choice even if we're currently on a page that can't display the toolbar.
+        // Otherwise the toggle can get out of sync with what is shown when returning to the library.
+        is_search_toolbar_visible = display;
+        Config.get_instance().set_display_search_bar(display);
+        
         if (!(get_current_page() is CheckerboardPage))
             return;
             
-        is_search_toolbar_visible = display;
-        Config.get_instance().set_display_search_bar(display);
         toggle_search_bar(should_show_search_bar(), get_current_page() as CheckerboardPage);
         if (!display)
             search_actions.reset();
