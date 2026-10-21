@@ -306,7 +306,7 @@ public class DirectPhotoPage : EditingHostPage {
         set_action_sensitive("Save", sensitivity);
         set_action_sensitive("SaveAs", sensitivity);
         set_action_sensitive("SendTo", sensitivity);
-        set_action_sensitive("Publish", sensitivity);
+        set_action_sensitive("Share", sensitivity);
         set_action_sensitive("Print", sensitivity);
         set_action_sensitive("CommonJumpToFile", sensitivity);
         

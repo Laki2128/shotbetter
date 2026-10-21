@@ -95,7 +95,8 @@ UNUNITIZED_SRC_FILES = \
 	PhotoMonitor.vala \
 	VideoMonitor.vala \
 	SearchFilter.vala \
-	MediaViewTracker.vala
+	MediaViewTracker.vala \
+	Share.vala
 
 THUMBNAILER_SRC_FILES = \
 	shotbetter-video-thumbnailer.vala
@@ -170,7 +171,6 @@ ICON_FILES = \
 	one-star.svg \
 	one-tag.png \
 	pin-toolbar.svg \
-	publish.png \
 	redeye.png \
 	rejected.svg \
 	searchbox-clear.svg \
@@ -228,7 +228,6 @@ HELP_FILES = \
 	share-print.page \
 	share-send.page \
 	share-slideshow.page \
-	share-upload.page \
 	view-displaying.page \
 	view-information.page \
 	view-sidebar.page

@@ -144,14 +144,14 @@ between photos, `F11` for fullscreen, and `F5` to start a slideshow. Press
 
 The photo view gives you rotate, crop, straighten, red-eye removal, colour
 adjustment and auto-enhance. Edits are non-destructive: Shotbetter keeps the
-original file and writes a developed copy when you export or publish. You can
+original file and writes a developed copy when you export or share. You can
 undo and redo changes from the **Edit** menu while the photo is open.
 
 Crop, straighten, auto-enhance, colour adjustments and red-eye are stored in
 the Shotbetter catalogue (`~/.shotbetter/data/photo.db`); they are not painted
 into the original JPEG, PNG or TIFF. The original file stays untouched, and
 **Revert** removes the catalogue edits without changing it. Exporting,
-printing or publishing applies the edits to the generated copy.
+printing or sharing applies the edits to the generated copy.
 
 Tags, title, ratings, capture date and orientation are also stored in the
 catalogue by default. If you enable **Write tags, titles, and other metadata
@@ -168,9 +168,11 @@ and use the toolbar.
 folder you choose. You can set the image format, quality and size in the export
 dialog. **File > Print** (`Ctrl+P`) sends the selection to a printer.
 
-The publishing plugins that shipped with Shotwell depended on WebKitGTK 1.0 and
-libsoup 2.4, which are no longer available. They are not included in this
-build. Exporting to a folder and uploading from there works normally.
+**File > Share** opens a share dialog for the selected photos and videos. You
+can send them through the system email composer, share them to a KDE Connect
+device, or open them with an installed application. Images are shared from
+their library files; use **File > Export** first if you need your non-destructive
+edits baked into the shared copy.
 
 You can set a photo as the desktop background from the photo view. This uses
 the desktop settings exposed by GSettings on the current desktop.

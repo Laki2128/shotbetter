@@ -35,7 +35,6 @@ UNIT_USES := \
 	Plugins \
 	Slideshow \
 	Photos \
-	Publishing \
 	AlienDb \
 	AlienDb.FSpot \
 	Core \

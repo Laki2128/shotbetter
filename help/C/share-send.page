@@ -4,20 +4,18 @@
 
     <info>
         <link type="guide" xref="index#share"/>
-        <desc>Send photos via email, instant messaging or in other ways.</desc>
+        <desc>Share photos via email, KDE Connect or another application.</desc>
     </info>
 
-	<title>Sending photos</title>
+	<title>Sharing photos</title>
 
-    <p>Shotbetter can send photos using the GNOME desktop's Send To mechanism, which
-    lets you send photos via email, instant messaging or in other ways.</p>
-    <p>To send photos, select them in Shotbetter and choose
-    <guiseq><gui>File</gui><gui>Send To...</gui></guiseq>,
-    or right click the photos and choose <gui>Send To...</gui> from the context menu.
-    A <gui>Send To</gui> dialog box will appear which lets you choose a mechanism for
-    sending the files (such as email or instant messaging) and a destination.  You can
-    optionally choose to send the files in a compressed format.
-    </p>
-    
+    <p>Shotbetter can share selected photos and videos using your desktop's regular
+    applications and services.</p>
+    <p>To share photos, select them in Shotbetter and choose
+    <guiseq><gui>File</gui><gui>Share...</gui></guiseq>, or click the
+    <gui>Share</gui> button in the toolbar.</p>
+    <p>The Share dialog can send the selection through your system email composer,
+    send it to a reachable KDE Connect device, or open it with an installed
+    application. The original files in your library are not modified.</p>
+
 </page>
-

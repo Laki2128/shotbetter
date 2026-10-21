@@ -65,7 +65,7 @@ public abstract class CollectionPage : MediaPage {
         
         group.add_menu_item("Print");
         group.add_separator();
-        group.add_menu_item("Publish");
+        group.add_menu_item("Share");
         group.add_menu_item("SendTo");
         group.add_menu_item("SetBackground");
         
@@ -136,11 +136,11 @@ public abstract class CollectionPage : MediaPage {
         print.label = Resources.PRINT_MENU;
         actions += print;
         
-        Gtk.ActionEntry publish = { "Publish", Resources.PUBLISH, TRANSLATABLE, "<Ctrl><Shift>P",
-            TRANSLATABLE, on_publish };
-        publish.label = Resources.PUBLISH_MENU;
-        publish.tooltip = Resources.PUBLISH_TOOLTIP;
-        actions += publish;
+        Gtk.ActionEntry share = { "Share", Resources.SHARE, TRANSLATABLE, "<Ctrl><Shift>P",
+            TRANSLATABLE, on_share };
+        share.label = Resources.SHARE_MENU;
+        share.tooltip = Resources.SHARE_TOOLTIP;
+        actions += share;
   
         Gtk.ActionEntry rotate_right = { "RotateClockwise", Resources.CLOCKWISE,
             TRANSLATABLE, "<Ctrl>R", TRANSLATABLE, on_rotate_clockwise };
@@ -241,12 +241,12 @@ public abstract class CollectionPage : MediaPage {
         
         set_action_short_label("RotateClockwise", Resources.ROTATE_CW_LABEL);
         set_action_short_label("RotateCounterclockwise", Resources.ROTATE_CCW_LABEL);
-        set_action_short_label("Publish", Resources.PUBLISH_LABEL);
+        set_action_short_label("Share", Resources.SHARE_LABEL);
         
         set_action_important("RotateClockwise", true);
         set_action_important("RotateCounterclockwise", true);
         set_action_important("Enhance", true);
-        set_action_important("Publish", true);
+        set_action_important("Share", true);
     }
     
     protected override void update_actions(int selected_count, int count) {
@@ -290,7 +290,7 @@ public abstract class CollectionPage : MediaPage {
         set_action_sensitive("ModifyTags", one_selected);
         set_action_sensitive("Slideshow", page_has_photos && (!primary_is_video));
         set_action_sensitive("Print", (!selection_has_videos) && has_selected);
-        set_action_sensitive("Publish", has_selected);
+        set_action_sensitive("Share", has_selected);
         
         set_action_sensitive("SetBackground", (!selection_has_videos) && has_selected );
         if (has_selected) {
@@ -519,10 +519,9 @@ public abstract class CollectionPage : MediaPage {
         get_command_manager().execute(command);
     }
 
-    private void on_publish() {
+    private void on_share() {
         if (get_view().get_selected_count() > 0)
-            PublishingUI.PublishingDialog.go(
-                (Gee.Collection<MediaSource>) get_view().get_selected_sources());
+            ShareUI.share((Gee.Collection<MediaSource>) get_view().get_selected_sources());
     }
 
     private void on_rotate_counterclockwise() {

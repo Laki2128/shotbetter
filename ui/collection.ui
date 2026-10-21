@@ -37,7 +37,7 @@
         <toolitem name="ToolEnhance" action="Enhance" />
         <toolitem name="ToolFavorite" action="Flag" />
         <separator />
-        <toolitem name="ToolPublish" action="Publish" />
+        <toolitem name="ToolShare" action="Share" />
         <separator />
         <toolitem name="ToolFind" action="CommonDisplaySearchbar" />
     </toolbar>

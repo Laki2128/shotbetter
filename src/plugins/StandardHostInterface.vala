@@ -20,24 +20,7 @@ public class StandardHostInterface : Object, Spit.HostInterface {
     }
     
     private static string parse_key(string id) {
-        // special case: legacy plugins (Web publishers moved into SPIT) have special names
-        // new plugins will use their full ID
-        switch (id) {
-            case "org.laki.shotbetter.publishing.facebook":
-                return "facebook";
-            
-            case "org.laki.shotbetter.publishing.picasa":
-                return "picasa";
-            
-            case "org.laki.shotbetter.publishing.flickr":
-                return "flickr";
-                
-            case "org.laki.shotbetter.publishing.youtube":
-                return "youtube";
-
-            default:
-                return id;
-        }
+        return id;
     }
     
     public File get_module_file() {

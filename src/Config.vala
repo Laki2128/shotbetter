@@ -526,43 +526,6 @@ public class Config {
         set_bool("/apps/shotbetter/plugins/%s/enabled".printf(clean_plugin_id(id)), enabled);
     }
     
-    public string? get_publishing_string(string domain, string key, string? default_value = null) {
-        return get_string("/apps/shotbetter/sharing/%s/%s".printf(domain, key), default_value);
-    }
-
-    public void set_publishing_string(string domain, string key, string value) {
-        set_string("/apps/shotbetter/sharing/%s/%s".printf(domain, key), value);
-    }
-
-    public int get_publishing_int(string domain, string key, int default_value = -1) {
-        return get_int("/apps/shotbetter/sharing/%s/%s".printf(domain, key), default_value);
-    }
-
-    public void set_publishing_int(string domain, string key, int value) {
-        set_int("/apps/shotbetter/sharing/%s/%s".printf(domain, key), value);
-    }
-
-    public bool get_publishing_bool(string domain, string key, bool default_value = false) {
-        return get_bool("/apps/shotbetter/sharing/%s/%s".printf(domain, key), default_value);
-    }
-
-    public void set_publishing_bool(string domain, string key, bool value) {
-        set_bool("/apps/shotbetter/sharing/%s/%s".printf(domain, key), value);
-    }
-
-    public double get_publishing_double(string domain, string key, double default_value = 0.0) {
-        return get_double("/apps/shotbetter/sharing/%s/%s".printf(domain, key), default_value);
-    }
-
-    public void set_publishing_double(string domain, string key, double value) {
-        set_double("/apps/shotbetter/sharing/%s/%s".printf(domain, key), value);
-    }
-
-    public void unset_publishing_string(string domain, string key) {
-        string path = "/apps/shotbetter/sharing/%s/%s".printf(domain, key);
-        client.recursive_unset(path);
-    }
-
     public bool set_printing_content_layout(int layout_code) {
         return set_int("/apps/shotbetter/printing/content_layout", layout_code + 1);
     }

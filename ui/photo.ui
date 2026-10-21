@@ -8,7 +8,7 @@
             <separator />
             <placeholder name="PrintPlaceholder" />
             <separator />
-            <placeholder name="PublishPlaceholder" />
+            <placeholder name="SharePlaceholder" />
             <menuitem name="SendTo" action="SendTo" />
             <placeholder name="SetBackgroundPlaceholder" />
             <separator />

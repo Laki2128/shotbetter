@@ -11,7 +11,6 @@ UNIT_DIR := plugins
 #
 # NOTE: Do *not* include the unit's master file, i.e. UNIT_NAME.vala.
 UNIT_FILES := \
-	PublishingInterfaces.vala \
 	SpitInterfaces.vala \
 	TransitionsInterfaces.vala \
 	StandardHostInterface.vala \

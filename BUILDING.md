@@ -113,9 +113,9 @@ loader configuration.
   `NOTICE`, `AUTHORS` and `MAINTAINERS`.
 - Configuration is stored in `~/.config/shotbetter/settings.ini`. The old
   GConf backend has been replaced with a small GLib keyfile store.
-- The publishing plugins are not built because they depended on WebKitGTK
-  1.0 and libsoup 2.4, both obsolete. The core application builds and runs
-  without them.
+- The legacy web-publishing plugins have been removed. Sharing uses the
+  system email composer, KDE Connect (when installed), or installed
+  applications instead.
 - RAW support is disabled. RAW files are skipped during import and RAW rows
   from older libraries are left out of the collection. The old LibRaw
   bindings do not work reliably with current LibRaw releases.

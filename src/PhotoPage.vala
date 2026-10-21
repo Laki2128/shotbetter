@@ -2282,11 +2282,11 @@ public class LibraryPhotoPage : EditingHostPage {
         print.label = Resources.PRINT_MENU;
         actions += print;
         
-        Gtk.ActionEntry publish = { "Publish", Resources.PUBLISH, TRANSLATABLE, "<Ctrl><Shift>P",
-            TRANSLATABLE, on_publish };
-        publish.label = Resources.PUBLISH_MENU;
-        publish.tooltip = Resources.PUBLISH_TOOLTIP;
-        actions += publish;
+        Gtk.ActionEntry share = { "Share", Resources.SHARE, TRANSLATABLE, "<Ctrl><Shift>P",
+            TRANSLATABLE, on_share };
+        share.label = Resources.SHARE_MENU;
+        share.tooltip = Resources.SHARE_TOOLTIP;
+        actions += share;
         
         Gtk.ActionEntry edit = { "EditMenu", null, TRANSLATABLE, null, null, null };
         edit.label = _("_Edit");
@@ -2540,10 +2540,10 @@ public class LibraryPhotoPage : EditingHostPage {
         
         groups += print_group;
         
-        InjectionGroup publish_group = new InjectionGroup("/MenuBar/FileMenu/PublishPlaceholder");
-        publish_group.add_menu_item("Publish");
+        InjectionGroup share_group = new InjectionGroup("/MenuBar/FileMenu/SharePlaceholder");
+        share_group.add_menu_item("Share");
         
-        groups += publish_group;
+        groups += share_group;
         
         InjectionGroup bg_group = new InjectionGroup("/MenuBar/FileMenu/SetBackgroundPlaceholder");
         bg_group.add_menu_item("SetBackground");
@@ -2713,7 +2713,7 @@ public class LibraryPhotoPage : EditingHostPage {
         bool sensitivity = !missing;
         
         set_action_sensitive("SendTo", sensitivity);
-        set_action_sensitive("Publish", sensitivity);
+        set_action_sensitive("Share", sensitivity);
         set_action_sensitive("Print", sensitivity);
         set_action_sensitive("CommonJumpToFile", sensitivity);
         
@@ -3013,10 +3013,9 @@ public class LibraryPhotoPage : EditingHostPage {
         }
     }
     
-    private void on_publish() {
+    private void on_share() {
         if (get_view().get_count() > 0)
-            PublishingUI.PublishingDialog.go(
-                (Gee.Collection<MediaSource>) get_view().get_selected_sources());
+            ShareUI.share((Gee.Collection<MediaSource>) get_view().get_selected_sources());
     }
     
     private void on_view_menu() {

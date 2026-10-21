@@ -65,7 +65,7 @@ along with Shotbetter; if not, write to the Free Software Foundation, Inc.,
     public const string IMPORT_ALL = "shotbetter-import-all";
     public const string ENHANCE = "shotbetter-auto-enhance";
     public const string CROP_PIVOT_RETICLE = "shotbetter-crop-pivot-reticle";
-    public const string PUBLISH = "applications-internet";
+    public const string SHARE = "document-send";
     public const string MERGE = "shotbetter-merge-events";
     public const string SEARCHBOX_FIND = "shotbetter-searchbox-find";
     public const string SEARCHBOX_CLEAR = "shotbetter-searchbox-clear";
@@ -236,9 +236,9 @@ along with Shotbetter; if not, write to the Free Software Foundation, Inc.,
     
     public const string PRINT_MENU = _("_Print...");
     
-    public const string PUBLISH_MENU = _("Pu_blish...");
-    public const string PUBLISH_LABEL = _("Publish");
-    public const string PUBLISH_TOOLTIP = _("Publish to various websites");
+    public const string SHARE_MENU = _("_Share...");
+    public const string SHARE_LABEL = _("Share");
+    public const string SHARE_TOOLTIP = _("Share the selected photos or videos");
 
     public const string EDIT_TITLE_MENU = _("E_dit Title...");
     public const string EDIT_TITLE_LABEL = _("Edit Title");
@@ -752,6 +752,7 @@ along with Shotbetter; if not, write to the Free Software Foundation, Inc.,
         add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_VIDEOS_PAGE), ICON_VIDEOS_PAGE);
         add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_SINGLE_PHOTO), ICON_SINGLE_PHOTO);
         add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_CAMERAS), ICON_CAMERAS);
+        add_stock_icon_from_themed_icon(new GLib.ThemedIcon(SHARE), SHARE);
         
         add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FILTER_FAVORITE), 
             ICON_FILTER_FAVORITE_DISABLED, dim_pixbuf);

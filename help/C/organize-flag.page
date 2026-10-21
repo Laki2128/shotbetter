@@ -19,7 +19,7 @@
     
     <p>Favorites
     are also useful because you can operate on all favorite photos as a set.  For example, you can
-    select the <gui>Favorites</gui> view and then upload all favorite photos to a publishing service.</p>
+    select the <gui>Favorites</gui> view and then use <guiseq><gui>File</gui><gui>Share...</gui></guiseq> to send them.</p>
     
     <section>
     <title>To add or remove a favorite</title>
