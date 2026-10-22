@@ -311,6 +311,13 @@ public class PhotoTable : DatabaseTable {
         
         row.time_reimported = time_reimported;
         row.orientation = row.master.original_orientation;
+        
+        // The image may have changed, so rich OCR boxes are no longer valid.
+        try {
+            OcrLineTable.get_instance().remove(row.photo_id);
+        } catch (DatabaseError err) {
+            GLib.warning("Unable to remove OCR lines for reimported photo: %s", err.message);
+        }
     }
 
     public bool master_exif_updated(PhotoID photoID, int64 filesize, long timestamp, 
@@ -508,7 +515,15 @@ public class PhotoTable : DatabaseTable {
             return PhotoID();
         }
         
-        return PhotoID(db.last_insert_rowid());
+        PhotoID duplicate_id = PhotoID(db.last_insert_rowid());
+        
+        try {
+            OcrLineTable.get_instance().copy_for_photo(photo_id, duplicate_id);
+        } catch (DatabaseError err) {
+            GLib.warning("Unable to copy OCR lines for duplicated photo: %s", err.message);
+        }
+        
+        return duplicate_id;
     }
     
     public bool set_title(PhotoID photo_id, string? new_title) {
@@ -536,8 +551,25 @@ public class PhotoTable : DatabaseTable {
     }
     
     public bool remove_by_file(File file) {
+        // Clear rich OCR data before deleting the photo row.
+        Sqlite.Statement select;
+        int res = db.prepare_v2("SELECT id FROM PhotoTable WHERE filename=?", -1, out select);
+        assert(res == Sqlite.OK);
+        
+        res = select.bind_text(1, file.get_path());
+        assert(res == Sqlite.OK);
+        
+        while ((res = select.step()) == Sqlite.ROW) {
+            try {
+                OcrLineTable.get_instance().remove(PhotoID(select.column_int64(0)));
+            } catch (DatabaseError err) {
+                GLib.warning("Unable to remove OCR lines for %s: %s", file.get_path(),
+                    err.message);
+            }
+        }
+        
         Sqlite.Statement stmt;
-        int res = db.prepare_v2("DELETE FROM PhotoTable WHERE filename=?", -1, out stmt);
+        res = db.prepare_v2("DELETE FROM PhotoTable WHERE filename=?", -1, out stmt);
         assert(res == Sqlite.OK);
 
         res = stmt.bind_text(1, file.get_path());
@@ -554,6 +586,7 @@ public class PhotoTable : DatabaseTable {
     }
     
     public void remove(PhotoID photo_id) throws DatabaseError {
+        OcrLineTable.get_instance().remove(photo_id);
         delete_by_id(photo_id.id);
     }
     

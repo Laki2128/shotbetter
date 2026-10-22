@@ -13,6 +13,7 @@ UNIT_DIR := db
 UNIT_FILES := \
     DatabaseTable.vala \
     PhotoTable.vala \
+    OcrLineTable.vala \
     EventTable.vala \
     TagTable.vala \
     AlbumTable.vala \

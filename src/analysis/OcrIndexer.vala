@@ -95,6 +95,14 @@ public class OcrIndexer : Object {
         if (!background_job.is_cancelled()) {
             // The completion callback runs in the GTK loop, which is also where the rest of
             // the application writes to the database.
+            try {
+                OcrLineTable.get_instance().replace_for_photo(job.photo.get_photo_id(),
+                    job.lines);
+            } catch (DatabaseError err) {
+                warning("Unable to store OCR lines for %s: %s",
+                    job.photo.get_file().get_path(), err.message);
+            }
+            
             job.photo.set_ocr_text(job.text);
         }
         
@@ -115,6 +123,7 @@ public class OcrIndexer : Object {
 private class OcrJob : BackgroundJob {
     public LibraryPhoto photo;
     public string? text = null;
+    public Gee.ArrayList<OcrLineRow> lines = new Gee.ArrayList<OcrLineRow>();
     
     public OcrJob(OcrIndexer owner, LibraryPhoto photo) {
         base (owner, owner.on_job_completed, null, null);
@@ -145,12 +154,26 @@ private class OcrJob : BackgroundJob {
                 if (builder.len > 0)
                     builder.append_c('\n');
                 builder.append(result.value);
+                
+                if (result.has_box()) {
+                    OcrLineRow line = new OcrLineRow();
+                    line.line_number = lines.size;
+                    line.text = result.value;
+                    line.x = result.box_x;
+                    line.y = result.box_y;
+                    line.width = result.box_width;
+                    line.height = result.box_height;
+                    line.confidence = result.confidence;
+                    line.language = result.language;
+                    lines.add(line);
+                }
             }
             
             text = builder.len > 0 ? builder.str : null;
         } catch (Error err) {
             warning("OCR failed for %s: %s", photo.get_file().get_path(), err.message);
             text = null;
+            lines.clear();
         }
     }
 }

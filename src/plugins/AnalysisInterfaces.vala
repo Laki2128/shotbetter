@@ -110,20 +110,41 @@ public class Result : Object {
     public string? language { get; private set; }
     // Optional embedding/vector.  The meaning is provider-defined.
     public double[]? embedding { get; private set; }
+    // Optional normalized bounding box (0..1) in display orientation.  Text providers
+    // should populate this so the host can draw an overlay and support text selection.
+    public double box_x { get; private set; }
+    public double box_y { get; private set; }
+    public double box_width { get; private set; }
+    public double box_height { get; private set; }
     // Filled in by the host with the ID of the provider that produced it.
     public string? provider_id { get; set; default = null; }
 
     public Result(ResultKind kind, string? value = null, double confidence = 0.0,
-        string? language = null, double[]? embedding = null) {
+        string? language = null, double[]? embedding = null,
+        double box_x = -1.0, double box_y = -1.0, double box_width = -1.0,
+        double box_height = -1.0) {
         this.kind = kind;
         this.value = value;
         this.confidence = confidence;
         this.language = language;
         this.embedding = embedding;
+        this.box_x = box_x;
+        this.box_y = box_y;
+        this.box_width = box_width;
+        this.box_height = box_height;
+    }
+
+    public bool has_box() {
+        return box_x >= 0.0 && box_y >= 0.0 && box_width > 0.0 && box_height > 0.0;
     }
 
     public static Result text(string text, double confidence = 0.0, string? language = null) {
         return new Result(ResultKind.TEXT, text, confidence, language);
+    }
+
+    public static Result text_block(string text, double confidence, double x, double y,
+        double width, double height, string? language = null) {
+        return new Result(ResultKind.TEXT, text, confidence, language, null, x, y, width, height);
     }
 
     public static Result object_label(string label, double confidence = 0.0) {

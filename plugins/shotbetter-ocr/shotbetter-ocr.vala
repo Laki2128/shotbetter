@@ -51,6 +51,31 @@ private class OcrModule : Object, Spit.Module {
     }
 }
 
+private class OcrLine : Object {
+    public string text;
+    public double confidence;
+    public double x;
+    public double y;
+    public double width;
+    public double height;
+}
+
+private class OcrLineCollector : Object {
+    private OcrLine[] values = new OcrLine[0];
+    
+    public void add(OcrLine line) {
+        values += line;
+    }
+    
+    public int size() {
+        return values.length;
+    }
+    
+    public OcrLine[] to_array() {
+        return values;
+    }
+}
+
 private class TesseractOcrDescriptor : Object, Spit.Pluggable,
     Spit.MediaAnalysis.Descriptor, Spit.Configurable {
     public const string ID = "org.laki.shotbetter.ocr.tesseract";
@@ -174,6 +199,7 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
             // Fall back to PSM 6 (single block) and PSM 11 (sparse text) only when
             // the result is weak, which keeps the common case fast.
             string[] modes = { "3", "6", "11" };
+            OcrLine[]? best_lines = null;
             string best_text = "";
             double best_confidence = 0.0;
             
@@ -183,15 +209,15 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
                 
                 host.report_progress(0.2 + (0.2 * ctr), "Recognizing text");
                 
-                string candidate_text;
-                double candidate_confidence;
-                if (!run_tesseract(temp_path, language, modes[ctr],
-                    out candidate_text, out candidate_confidence)) {
+                OcrLine[]? candidate_lines = run_tesseract(temp_path, language, modes[ctr]);
+                if (candidate_lines == null || candidate_lines.length == 0)
                     continue;
-                }
                 
+                double candidate_confidence;
+                string candidate_text = join_lines(candidate_lines, out candidate_confidence);
                 if (is_better_result(candidate_text, candidate_confidence,
                     best_text, best_confidence)) {
+                    best_lines = candidate_lines;
                     best_text = candidate_text;
                     best_confidence = candidate_confidence;
                 }
@@ -203,14 +229,27 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
             if (host.is_cancelled())
                 return results;
             
-            if (best_text == "") {
+            if (best_lines == null || best_text == "") {
                 host.report_progress(1.0, "No text found");
                 return results;
             }
             
+            int image_width = prepared.get_width();
+            int image_height = prepared.get_height();
+            foreach (OcrLine line in best_lines) {
+                if (line.text == "")
+                    continue;
+                
+                double x = (image_width > 0) ? line.x / image_width : 0.0;
+                double y = (image_height > 0) ? line.y / image_height : 0.0;
+                double width = (image_width > 0) ? line.width / image_width : 0.0;
+                double height = (image_height > 0) ? line.height / image_height : 0.0;
+                
+                results += Spit.MediaAnalysis.Result.text_block(line.text,
+                    line.confidence / 100.0, x, y, width, height, language);
+            }
+            
             host.report_progress(1.0, "Text recognized");
-            results += Spit.MediaAnalysis.Result.text(best_text,
-                best_confidence / 100.0, language);
             
             return results;
         } finally {
@@ -412,11 +451,7 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
         return result;
     }
     
-    private bool run_tesseract(string image_path, string language, string psm,
-        out string text, out double confidence) {
-        text = "";
-        confidence = 0.0;
-        
+    private OcrLine[]? run_tesseract(string image_path, string language, string psm) {
         string[] argv = {
             "tesseract",
             image_path,
@@ -442,25 +477,27 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
         } catch (SpawnError err) {
             debug("Unable to run tesseract: %s", err.message);
             
-            return false;
+            return null;
         }
         
         if (!launched || wait_status != 0) {
             debug("Tesseract exited with status %d for %s", wait_status, image_path);
             
-            return false;
+            return null;
         }
         
-        return parse_tsv(standard_output, out text, out confidence);
+        return parse_tsv(standard_output);
     }
     
-    private bool parse_tsv(string raw, out string text, out double confidence) {
-        StringBuilder builder = new StringBuilder();
+    private OcrLine[]? parse_tsv(string raw) {
+        OcrLineCollector collector = new OcrLineCollector();
+        
+        OcrLine? current = null;
         string last_line_key = "";
-        bool first_line = true;
         bool first_word_on_line = true;
         double confidence_sum = 0.0;
         int confidence_count = 0;
+        int word_count = 0;
         
         foreach (string raw_line in raw.split("\n")) {
             string line = raw_line.strip();
@@ -481,17 +518,49 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
             
             string line_key = "%s/%s/%s/%s".printf(fields[1], fields[2], fields[3], fields[4]);
             if (line_key != last_line_key) {
-                if (!first_line)
-                    builder.append_c('\n');
-                first_line = false;
+                if (current != null)
+                    finish_line(current, collector, confidence_sum, confidence_count, word_count);
+                
+                current = new OcrLine();
+                current.text = "";
+                current.confidence = 0.0;
+                current.x = double.MAX;
+                current.y = double.MAX;
+                current.width = 0.0;
+                current.height = 0.0;
+                
                 last_line_key = line_key;
                 first_word_on_line = true;
+                confidence_sum = 0.0;
+                confidence_count = 0;
+                word_count = 0;
             } else if (!first_word_on_line) {
-                builder.append_c(' ');
+                current.text += " ";
             }
             
-            builder.append(word);
+            current.text += word;
             first_word_on_line = false;
+            word_count++;
+            
+            double left = 0.0;
+            double top = 0.0;
+            double width = 0.0;
+            double height = 0.0;
+            if (double.try_parse(fields[6].strip(), out left)
+                && double.try_parse(fields[7].strip(), out top)
+                && double.try_parse(fields[8].strip(), out width)
+                && double.try_parse(fields[9].strip(), out height)) {
+                double right = left + width;
+                double bottom = top + height;
+                if (left < current.x)
+                    current.x = left;
+                if (top < current.y)
+                    current.y = top;
+                if (right > current.x + current.width)
+                    current.width = right - current.x;
+                if (bottom > current.y + current.height)
+                    current.height = bottom - current.y;
+            }
             
             double word_confidence;
             if (double.try_parse(fields[10].strip(), out word_confidence) && word_confidence > 0.0) {
@@ -500,10 +569,49 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
             }
         }
         
-        text = builder.str.strip();
-        confidence = (confidence_count > 0) ? confidence_sum / confidence_count : 0.0;
+        if (current != null)
+            finish_line(current, collector, confidence_sum, confidence_count, word_count);
         
-        return text != "";
+        return (collector.size() > 0) ? collector.to_array() : null;
+    }
+    
+    private void finish_line(OcrLine line, OcrLineCollector collector, double confidence_sum,
+        int confidence_count, int word_count) {
+        line.text = line.text.strip();
+        if (line.text == "" || word_count == 0)
+            return;
+        
+        line.confidence = (confidence_count > 0) ? confidence_sum / confidence_count : 0.0;
+        if (line.x == double.MAX)
+            line.x = 0.0;
+        if (line.y == double.MAX)
+            line.y = 0.0;
+        
+        collector.add(line);
+    }
+    
+    private string join_lines(OcrLine[] lines, out double confidence) {
+        StringBuilder builder = new StringBuilder();
+        double confidence_sum = 0.0;
+        int count = 0;
+        
+        foreach (OcrLine line in lines) {
+            if (line.text == "")
+                continue;
+            
+            if (builder.len > 0)
+                builder.append_c('\n');
+            builder.append(line.text);
+            
+            if (line.confidence > 0.0) {
+                confidence_sum += line.confidence;
+                count++;
+            }
+        }
+        
+        confidence = (count > 0) ? confidence_sum / count : 0.0;
+        
+        return builder.str.strip();
     }
     
     private bool is_better_result(string candidate_text, double candidate_confidence,

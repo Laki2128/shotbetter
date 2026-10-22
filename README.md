@@ -150,9 +150,11 @@ screenshots by their contents. OCR runs entirely on your computer and does
 nothing if Tesseract is not installed. A progress bar appears while text is
 being recognized. To read the full text found in one photo, select it and use
 **Photos > Show Recognized Text...** (also available in the single-photo view);
-the text can be copied from that window. The extended information panel shows a
-short preview as well. To change the OCR language, select **Tesseract OCR**
-under **Edit > Preferences > Plugins** and click **Settings**.
+the text can be copied from that window. In the photo view, **View > Show Text
+Boxes** outlines the regions where text was recognized. OCR text is stored with
+line-level boxes and indexed for fast search. The extended information panel
+shows a short preview as well. To change the OCR language, select **Tesseract
+OCR** under **Edit > Preferences > Plugins** and click **Settings**.
 
 ## Viewing and editing
 

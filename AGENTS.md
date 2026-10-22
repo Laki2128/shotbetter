@@ -121,8 +121,11 @@ Free-text search is an in-memory `DataView` predicate in
 `src/SearchFilter.vala`. A `MediaSource` builds cached lowercase keywords in
 `MediaDataRepresentation.update_indexable_keywords()` from its title,
 basename, and any extra text supplied by subclasses. After changing such text,
-refresh the cache and emit an `indexable:keywords` alteration. There is no
-SQLite FTS index yet; do not assume one exists.
+refresh the cache and emit an `indexable:keywords` alteration.
+
+OCR text is the exception: it lives in `OcrLineTable` and is queried through
+`OcrFtsTable` (FTS5 trigram, with a LIKE fallback) once per search word. Do not
+add large OCR blobs back into every MediaSource's in-memory keyword string.
 
 ## Plugin rules
 
@@ -188,8 +191,15 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   Imported photos are indexed automatically; **Photos → Recognize Text**
   re-indexes the current selection.
 - OCR text is stored in `PhotoTable.ocr_text` (schema version 13) and exposed
-  through `Photo.get_ocr_text()` / `Photo.set_ocr_text()`. It is included in
-  the search keywords and shown in the extended information dialog.
+  through `Photo.get_ocr_text()` / `Photo.set_ocr_text()`. The full text is also
+  mirrored to `OcrLineTable`, which keeps per-line normalized boxes,
+  confidence and language. `OcrFtsTable` (FTS5 trigram, with a LIKE fallback)
+  provides OCR search; `SearchFilter` queries it once per search word.
+- `OcrLineTable` is created on demand, so it needs no schema-version bump.
+  Photo deletion, duplication, reimport, and clearing OCR text all maintain the
+  line/FTS rows.
+- The photo view's **View → Show Text Boxes** toggle draws the stored line
+  boxes over the image. Boxes are currently hidden while zoomed.
 - `OcrIndexer` emits `started`, `progress` and `finished`; `LibraryWindow`
   shows them in the shared background progress bar while OCR runs.
 - **Photos → Show Recognized Text...** opens `OcrTextDialog`, a read-only,

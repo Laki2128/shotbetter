@@ -1731,13 +1731,17 @@ public abstract class Photo : PhotoSource, Dateable {
         }
         
         if (committed) {
-            refresh_indexable_keywords();
+            if (new_text == null) {
+                try {
+                    OcrLineTable.get_instance().remove(get_photo_id());
+                } catch (DatabaseError err) {
+                    warning("Unable to remove OCR lines for %s: %s", get_file().get_path(),
+                        err.message);
+                }
+            }
+            
             notify_altered(new Alteration("indexable", "keywords"));
         }
-    }
-    
-    protected override string? get_additional_indexable_text() {
-        return get_ocr_text();
     }
     
     public void set_import_id(ImportID import_id) {

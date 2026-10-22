@@ -413,6 +413,10 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private bool is_pan_in_progress = false;
     private double saved_slider_val = 0.0;
     private ZoomBuffer? zoom_buffer = null;
+    private bool show_ocr_overlay = false;
+    private int64 cached_ocr_photo_id = -1;
+    private string? cached_ocr_text = null;
+    private Gee.ArrayList<OcrLineRow> cached_ocr_lines = new Gee.ArrayList<OcrLineRow>();
     
     protected EditingHostPage(SourceCollection sources, string name) {
         base(name, false);
@@ -1552,6 +1556,9 @@ public abstract class EditingHostPage : SinglePhotoPage {
         if (get_photo().has_transformations())
             Idle.add(on_fetch_original);
         
+        if (show_ocr_overlay)
+            repaint();
+        
         update_actions(get_view().get_selected_count(), get_view().get_count());
     }
     
@@ -1793,8 +1800,12 @@ public abstract class EditingHostPage : SinglePhotoPage {
         if (!get_zoom_state().is_default())
             return;
         
-        // paint trinkets last
         Gdk.Rectangle scaled_rect = get_scaled_pixbuf_position();
+        
+        if (show_ocr_overlay)
+            paint_ocr_overlay(ctx, scaled_rect);
+        
+        // paint trinkets last
         
         Gdk.Pixbuf? trinket = get_bottom_left_trinket(TRINKET_SCALE);
         if (trinket != null) {
@@ -1831,6 +1842,55 @@ public abstract class EditingHostPage : SinglePhotoPage {
             ctx.rectangle(x, y, trinket.width, trinket.height);
             ctx.fill();
         }
+    }
+    
+    private void paint_ocr_overlay(Cairo.Context ctx, Gdk.Rectangle scaled_rect) {
+        if (!has_photo())
+            return;
+        
+        load_ocr_lines(get_photo());
+        if (cached_ocr_lines.size == 0)
+            return;
+        
+        ctx.save();
+        ctx.set_source_rgba(0.0, 0.85, 1.0, 0.9);
+        ctx.set_line_width(2.0);
+        
+        foreach (OcrLineRow line in cached_ocr_lines) {
+            int x = scaled_rect.x + (int) (line.x * scaled_rect.width);
+            int y = scaled_rect.y + (int) (line.y * scaled_rect.height);
+            int width = (int) (line.width * scaled_rect.width);
+            int height = (int) (line.height * scaled_rect.height);
+            
+            if (width <= 0 || height <= 0)
+                continue;
+            
+            ctx.rectangle(x, y, width, height);
+            ctx.stroke();
+        }
+        
+        ctx.restore();
+    }
+    
+    private void load_ocr_lines(Photo photo) {
+        int64 photo_id = photo.get_photo_id().id;
+        string? text = photo.get_ocr_text();
+        if (photo_id == cached_ocr_photo_id && text == cached_ocr_text)
+            return;
+        
+        cached_ocr_photo_id = photo_id;
+        cached_ocr_text = text;
+        cached_ocr_lines = new Gee.ArrayList<OcrLineRow>();
+        
+        if (text == null)
+            return;
+        
+        cached_ocr_lines.add_all(OcrLineTable.get_instance().get_for_photo(photo.get_photo_id()));
+    }
+    
+    protected void on_show_ocr_overlay(Gtk.Action action) {
+        show_ocr_overlay = ((Gtk.ToggleAction) action).active;
+        repaint();
     }
     
     public bool is_rotate_available(Photo photo) {
@@ -2539,6 +2599,12 @@ public class LibraryPhotoPage : EditingHostPage {
         ratings.tooltip = Resources.VIEW_RATINGS_TOOLTIP;
         toggle_actions += ratings;
         
+        Gtk.ToggleActionEntry ocr_overlay = { "ShowOcrOverlay", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_show_ocr_overlay, false };
+        ocr_overlay.label = _("Show _Text Boxes");
+        ocr_overlay.tooltip = _("Overlay the regions where text was recognized");
+        toggle_actions += ocr_overlay;
+        
         return toggle_actions;
     }
     
@@ -2598,6 +2664,8 @@ public class LibraryPhotoPage : EditingHostPage {
             && !is_string_empty(get_photo().get_ocr_text());
         set_action_visible("ShowRecognizedText", has_recognized_text);
         set_action_sensitive("ShowRecognizedText", has_recognized_text);
+        set_action_visible("ShowOcrOverlay", has_recognized_text);
+        set_action_sensitive("ShowOcrOverlay", has_recognized_text);
         
         set_action_sensitive("PrevPhoto", multiple);
         set_action_sensitive("NextPhoto", multiple);
