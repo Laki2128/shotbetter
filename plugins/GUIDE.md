@@ -104,6 +104,7 @@ PLUGINS := \
 	shotbetter-face-detection \
 	shotbetter-labels \
 	shotbetter-ocr \
+	shotbetter-people \
 	shotbetter-transitions
 ```
 
@@ -319,6 +320,7 @@ private class MyAnalyzer : Object, Spit.Pluggable,
 | --- | --- | --- |
 | `Spit.Transitions.Descriptor` | Slideshow unit | slideshow transition effects |
 | `Spit.MediaAnalysis.Descriptor` | Analysis unit | OCR, labels, faces, embeddings, captions, quality |
+| `Spit.Views.Descriptor` | Library unit | optional sidebar views such as People |
 
 Core IDs in `Plugins.register_extension_point()` mark bundled plugins as
 enabled by default. The example plugin has no core ID, so it starts disabled.
@@ -450,7 +452,34 @@ For an ONNX/OpenCV/Python helper:
 Keep heavy inference out of process when practical. That keeps the GTK2 host
 alive if a model or native dependency crashes.
 
-### 7.2 Slideshow transitions
+### 7.2 Library views
+
+The interface is in `src/plugins/ViewInterfaces.vala`:
+
+```vala
+namespace Spit.Views {
+    public const int CURRENT_INTERFACE = 0;
+
+    public interface Descriptor : Object, Spit.Pluggable {
+        public abstract unowned string get_view_name();
+        public abstract string? get_view_icon_name();
+        public abstract Spit.MediaAnalysis.Capabilities get_required_capabilities();
+        public abstract Gtk.Widget create_view_widget();
+    }
+}
+```
+
+The host wraps `create_view_widget()` in a Page and adds one sidebar entry per
+view plugin. A view is only shown while all capabilities returned by
+`get_required_capabilities()` are supplied by an enabled media analyzer. For
+example, `plugins/shotbetter-people/` requires `FACES`, so enabling face
+detection adds the People view and disabling it removes the view again.
+
+Use `Capabilities.NONE` for a view that should always be available. The
+returned widget must be self-contained and may use GTK; do not import
+application-only namespaces such as `Page`, `Library`, or `Analysis`.
+
+### 7.3 Slideshow transitions
 
 `Spit.Transitions.Descriptor` creates an `Effect`. See
 `plugins/shotbetter-transitions/` for three complete implementations. Effects

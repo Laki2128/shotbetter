@@ -116,8 +116,9 @@ or delete tags from the right-click menu.
 change its cover photo, or merge two events by selecting photos from both and
 using **Events > Merge Events**.
 
-**People** is currently an empty placeholder for future face detection and
-clustering; no photos are grouped by person yet.
+**People** is supplied by the People view plugin. It is only shown while a
+face-detection plugin is enabled, and is currently an empty placeholder for
+future clustering; no photos are grouped by person yet.
 
 **Albums** are manual collections, separate from events and tags. Click
 **Albums** in the sidebar to see all albums as tiles. Each tile shows a single

@@ -13,6 +13,7 @@ UNIT_DIR := plugins
 UNIT_FILES := \
 	SpitInterfaces.vala \
 	AnalysisInterfaces.vala \
+	ViewInterfaces.vala \
 	TransitionsInterfaces.vala \
 	StandardHostInterface.vala \
 	ManifestWidget.vala

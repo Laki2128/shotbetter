@@ -6,7 +6,17 @@
 
 namespace Library {
 
+// The bundled People view is enabled by default, but the host only adds it to the
+// sidebar while an analyzer with FACES capability is enabled.
+private const string PEOPLE_VIEW_PLUGIN_ID = "org.laki.shotbetter.people.view";
+
 public void init() throws Error {
+    string[] view_core_ids = { PEOPLE_VIEW_PLUGIN_ID };
+    Plugins.register_extension_point(typeof(Spit.Views.Descriptor), _("Library Views"),
+        "view-list", view_core_ids,
+        _("Optional sidebar views supplied by plugins, such as People or Labels"),
+        "views");
+    
     Library.TrashSidebarEntry.init();
 }
 

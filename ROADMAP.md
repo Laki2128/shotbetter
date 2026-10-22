@@ -82,7 +82,8 @@ Local-first intelligence, opt-in and private by default.
       process), cluster into people, allow naming and merging, then expose a
       `People` sidebar branch and a search facet. The most recognisable
       Apple/Google Photos feature. *Scaffolding exists: a disabled
-      `shotbetter-face-detection` template plugin and an empty People view.*
+      `shotbetter-face-detection` template plugin and a `shotbetter-people`
+      view plugin that only appears while face detection is enabled.*
 - [ ] **Object and scene labels** *(L)* — local image classifier for places,
       food, pets, documents, and landscapes, stored as searchable tags that
       feed search suggestions and smart albums. *Scaffolding exists: a

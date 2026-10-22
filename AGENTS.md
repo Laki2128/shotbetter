@@ -86,7 +86,7 @@ src/                      Valve/Vala sources, one directory per unit
   events/ tags/ albums/   sidebar branches and pages
   searches/               saved-search and search filter UI
   edit/ (PhotoPage etc.)  non-destructive editing pipeline
-plugins/                  bundled SPIT plugins (example, transitions, OCR)
+plugins/                  bundled SPIT plugins (OCR, views, templates, transitions)
 ui/                       GTK UI definitions
 thumbnailer/              video thumbnailer
 packaging/                .deb/.rpm/tarball scripts
@@ -163,11 +163,13 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   results. It is disabled by default; a real detector must be added there.
 - `plugins/shotbetter-labels/` advertises `OBJECT_LABELS | SCENE_LABELS` and
   returns no results. It is also disabled by default.
-- `src/people/` wires an empty **People** sidebar view into the collection UI.
-  `PeoplePage` is the intended place to render face clusters and person tiles.
-- These templates exercise the existing media-analysis interface. Do not
-  treat their presence as proof that detection, clustering, or persistence
-  exists; those remain unimplemented.
+- `plugins/shotbetter-people/` supplies the **People** sidebar view through
+  the `Spit.Views` extension point. It is enabled by default but declares
+  `FACES` as a required capability, so the host only adds it to the sidebar
+  while face detection is enabled.
+- These templates exercise the existing media-analysis and view extension
+  points. Do not treat their presence as proof that detection, clustering, or
+  persistence exists; those remain unimplemented.
 
 ## Current OCR integration
 

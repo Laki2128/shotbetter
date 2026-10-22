@@ -4,6 +4,7 @@ PLUGINS := \
 	shotbetter-face-detection \
 	shotbetter-labels \
 	shotbetter-ocr \
+	shotbetter-people \
 	shotbetter-transitions
 
 PLUGINS_RC := \

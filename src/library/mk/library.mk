@@ -13,6 +13,7 @@ UNIT_DIR := library
 UNIT_FILES := \
 	LibraryWindow.vala \
 	Branch.vala \
+	PluginViewPage.vala \
 	TrashBranch.vala \
 	OfflineBranch.vala \
 	FavoritesBranch.vala \
@@ -43,7 +44,6 @@ UNIT_USES := \
 	Events \
 	Tags \
 	Albums \
-	People \
 	Camera \
 	Searches
 

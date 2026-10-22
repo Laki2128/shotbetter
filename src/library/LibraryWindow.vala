@@ -40,7 +40,7 @@ public class LibraryWindow : AppWindow {
     private enum SidebarRootPosition {
         LIBRARY,
         FAVORITES,
-        PEOPLE,
+        PLUGIN_VIEWS,
         LAST_IMPORTED,
         CAMERAS,
         IMPORT_QUEUE,
@@ -151,7 +151,8 @@ public class LibraryWindow : AppWindow {
     private Albums.Branch albums_branch = new Albums.Branch();
     private Library.OfflineBranch offline_branch = new Library.OfflineBranch();
     private Library.FavoritesBranch favorites_branch = new Library.FavoritesBranch();
-    private People.Branch people_branch = new People.Branch();
+    private Gee.HashMap<string, PluginViewBranch> plugin_view_branches =
+        new Gee.HashMap<string, PluginViewBranch>();
     private Library.LastImportBranch last_import_branch = new Library.LastImportBranch();
     private Library.ImportQueueBranch import_queue_branch = new Library.ImportQueueBranch();
     private Camera.Branch camera_branch = new Camera.Branch();
@@ -205,11 +206,13 @@ public class LibraryWindow : AppWindow {
         sidebar_tree.graft(albums_branch, SidebarRootPosition.ALBUMS);
         sidebar_tree.graft(offline_branch, SidebarRootPosition.OFFLINE);
         sidebar_tree.graft(favorites_branch, SidebarRootPosition.FAVORITES);
-        sidebar_tree.graft(people_branch, SidebarRootPosition.PEOPLE);
         sidebar_tree.graft(last_import_branch, SidebarRootPosition.LAST_IMPORTED);
         sidebar_tree.graft(import_queue_branch, SidebarRootPosition.IMPORT_QUEUE);
         sidebar_tree.graft(camera_branch, SidebarRootPosition.CAMERAS);
         sidebar_tree.graft(saved_search_branch, SidebarRootPosition.SAVED_SEARCH);
+        
+        Plugins.Notifier.get_instance().pluggable_activation.connect(on_pluggable_activation);
+        update_plugin_views();
         
         // create and connect extended properties window
         extended_properties = new ExtendedPropertiesWindow(this);
@@ -278,6 +281,62 @@ public class LibraryWindow : AppWindow {
         LibraryMonitorPool.get_instance().monitor_destroyed.disconnect(on_library_monitor_destroyed);
         
         CameraTable.get_instance().camera_added.disconnect(on_camera_added);
+        
+        Plugins.Notifier.get_instance().pluggable_activation.disconnect(on_pluggable_activation);
+        
+        plugin_view_branches.clear();
+    }
+    
+    private void on_pluggable_activation(Spit.Pluggable pluggable, bool enabled) {
+        update_plugin_views();
+    }
+    
+    // Add/remove plugin-provided sidebar views.  A view that declares required
+    // media-analysis capabilities is only present while an enabled analyzer
+    // supplies all of them; this is what keeps the People view hidden unless
+    // face detection is on.
+    private void update_plugin_views() {
+        Gee.HashSet<string> active_ids = new Gee.HashSet<string>();
+        Spit.MediaAnalysis.Capabilities capabilities = Analysis.get_capabilities();
+        
+        Gee.Collection<Spit.Pluggable> pluggables = Plugins.get_pluggables_for_type(
+            typeof(Spit.Views.Descriptor));
+        foreach (Spit.Pluggable pluggable in pluggables) {
+            Spit.Views.Descriptor? descriptor = pluggable as Spit.Views.Descriptor;
+            if (descriptor == null)
+                continue;
+            
+            Spit.MediaAnalysis.Capabilities required = descriptor.get_required_capabilities();
+            if (required != Spit.MediaAnalysis.Capabilities.NONE
+                && (capabilities & required) != required) {
+                continue;
+            }
+            
+            string id = descriptor.get_id();
+            active_ids.add(id);
+            
+            if (!plugin_view_branches.has_key(id)) {
+                PluginViewBranch branch = new PluginViewBranch(descriptor);
+                plugin_view_branches.set(id, branch);
+                sidebar_tree.graft(branch, SidebarRootPosition.PLUGIN_VIEWS);
+            }
+        }
+        
+        Gee.ArrayList<string> stale_ids = new Gee.ArrayList<string>();
+        foreach (string id in plugin_view_branches.keys) {
+            if (!active_ids.contains(id))
+                stale_ids.add(id);
+        }
+        
+        foreach (string id in stale_ids) {
+            PluginViewBranch branch = plugin_view_branches.get(id);
+            
+            if (sidebar_tree.is_selected(branch.get_root()))
+                switch_to_page(library_branch.get_main_page());
+            
+            sidebar_tree.prune(branch);
+            plugin_view_branches.unset(id);
+        }
     }
     
     private void on_library_monitor_installed(LibraryMonitor monitor) {
