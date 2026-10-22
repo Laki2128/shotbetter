@@ -317,11 +317,13 @@ private class PeopleView : Gtk.VBox {
     }
     
     private void on_person_activated(Gtk.TreePath path) {
-        int[] indices = path.get_indices();
-        if (indices.length == 0 || indices[0] >= people.length)
+        // Gtk.TreePath.get_indices() is exposed without an array length in the
+        // GTK2 vapi.  A flat list model's path string is simply its row number.
+        int index = int.parse(path.to_string());
+        if (index < 0 || index >= people.length)
             return;
         
-        build_detail(people[indices[0]]);
+        build_detail(people[index]);
     }
     
     private void build_detail(Spit.Views.PersonSummary person) {
@@ -369,14 +371,11 @@ private class PeopleView : Gtk.VBox {
         if (selected_person == null)
             return;
         
-        int[] indices = path.get_indices();
-        if (indices.length == 0)
+        int index = int.parse(path.to_string());
+        if (index < 0 || index >= current_photo_ids.length)
             return;
         
-        if (indices[0] >= current_photo_ids.length)
-            return;
-        
-        host.open_photo(current_photo_ids[indices[0]]);
+        host.open_photo(current_photo_ids[index]);
     }
     
     private void start_thumbnails(Gtk.ListStore model, int64[] ids, bool faces,
