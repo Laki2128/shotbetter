@@ -117,16 +117,19 @@ private class ThumbnailLoader : Object {
         generation++;
     }
     
-    public void start(Gtk.ListStore model, int64[] ids, bool faces, int size) {
+    public void start(Gtk.ListStore model, int64[] new_ids, bool faces, int size) {
         generation++;
         uint current_generation = generation;
         this.model = model;
-        this.ids = ids;
+        // Duplicate into the field.  A Vala closure that refers directly to the
+        // parameter would capture the caller's array pointer without owning it,
+        // so a local array could be freed before the idle callback runs.
+        this.ids = new_ids;
         this.faces = faces;
         this.size = size;
         index = 0;
         
-        if (ids.length == 0)
+        if (new_ids.length == 0)
             return;
         
         GLib.Idle.add(() => {
@@ -137,9 +140,14 @@ private class ThumbnailLoader : Object {
             if (target == null)
                 return false;
             
-            int end = int.min(index + 4, ids.length);
-            while (index < end) {
-                int current = index++;
+            // Reserve this batch before doing any work.  Loading a thumbnail
+            // can run nested GTK work, and the old loop's mutable index let a
+            // nested idle call skip the rest of the current batch.
+            int start = index;
+            int end = int.min(start + 4, ids.length);
+            index = end;
+            
+            for (int current = start; current < end; current++) {
                 Gdk.Pixbuf? pixbuf = faces
                     ? host.get_face_thumbnail(ids[current], size)
                     : host.get_photo_thumbnail(ids[current], size);
