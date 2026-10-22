@@ -222,7 +222,19 @@ private VerifyResult upgrade_database(int version) {
     }
     
     version = 12;
-    
+
+    //
+    // Version 13:
+    // * Added ocr_text column to PhotoTable for locally recognized text.
+    //
+
+    if (!DatabaseTable.ensure_column("PhotoTable", "ocr_text", "TEXT",
+        "upgrade_database: adding ocr_text column to PhotoTable")) {
+        return VerifyResult.UPGRADE_ERROR;
+    }
+
+    version = 13;
+
     assert(version == DatabaseTable.SCHEMA_VERSION);
     VersionTable.get_instance().update_version(version, Resources.APP_VERSION);
     

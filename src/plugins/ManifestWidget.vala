@@ -24,6 +24,12 @@ public class ManifestWidgetMediator {
         }
     }
 
+    private Gtk.Button settings_button {
+        get {
+            return builder.get_object("settings-plugin-button") as Gtk.Button;
+        }
+    }
+
     private Gtk.ScrolledWindow list_bin {
         get {
             return builder.get_object("plugin-list-scrolled-window") as Gtk.ScrolledWindow;
@@ -37,13 +43,15 @@ public class ManifestWidgetMediator {
         list_bin.add_with_viewport(list);
 
         about_button.clicked.connect(on_about);
+        settings_button.clicked.connect(on_settings);
         list.get_selection().changed.connect(on_selection_changed);
 
-        set_about_button_sensitivity();
+        update_button_sensitivity();
     }
 
     ~ManifestWidgetMediator() {
         about_button.clicked.disconnect(on_about);
+        settings_button.clicked.disconnect(on_settings);
         list.get_selection().changed.disconnect(on_selection_changed);
     }
 
@@ -96,17 +104,48 @@ public class ManifestWidgetMediator {
         about_dialog.destroy();
     }
 
-    private void on_selection_changed() {
-        set_about_button_sensitivity();
+    private void on_settings() {
+        string[] ids = list.get_selected_ids();
+        if (ids.length != 1)
+            return;
+
+        Spit.Pluggable? pluggable = get_pluggable(ids[0]);
+        if (pluggable == null)
+            return;
+
+        Spit.Configurable? configurable = pluggable as Spit.Configurable;
+        if (configurable == null)
+            return;
+
+        ExtensionPoint? extension_point = get_extension_point_for_pluggable(pluggable);
+        string config_domain = (extension_point != null) ? extension_point.config_domain : "plugins";
+        Spit.HostInterface host = new StandardHostInterface(pluggable, config_domain);
+
+        Gtk.Dialog dialog = new Gtk.Dialog();
+        dialog.set_title(_("%s Settings").printf(pluggable.get_pluggable_name()));
+        dialog.set_transient_for(AppWindow.get_instance());
+        dialog.set_modal(true);
+        dialog.add_button(Gtk.Stock.CLOSE, Gtk.ResponseType.CLOSE);
+        dialog.vbox.pack_start(configurable.create_settings_widget(host), true, true, 0);
+        dialog.show_all();
+        dialog.run();
+        dialog.destroy();
     }
 
-    private void set_about_button_sensitivity() {
+    private void on_selection_changed() {
+        update_button_sensitivity();
+    }
+
+    private void update_button_sensitivity() {
         // have to get the array and then get its length rather than do so in one call due to a
         // bug in Vala 0.10:
         //     list.get_selected_ids().length -> uninitialized value
         // this appears to be fixed in Vala 0.11
         string[] ids = list.get_selected_ids();
         about_button.sensitive = (ids.length == 1);
+
+        Spit.Pluggable? pluggable = (ids.length == 1) ? get_pluggable(ids[0]) : null;
+        settings_button.sensitive = pluggable is Spit.Configurable;
     }
 }
 

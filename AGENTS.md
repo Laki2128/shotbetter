@@ -1,0 +1,203 @@
+# Shotbetter: notes for AI coding agents
+
+This file is the quick orientation guide for automated agents working in this
+repository. Read it before changing code, then read the closer guide for the
+area you are touching (`plugins/GUIDE.md` for plugins). Keep it current when
+you change build steps, architecture, or invariants.
+
+## What this project is
+
+Shotbetter is a photo manager for GNOME. It is a fork of Shotwell 0.10.1 and
+therefore uses **Vala 0.56, GTK2, libgee 0.6, GConf-era APIs, and the legacy
+Shotwell architecture**. Do not modernise the stack as part of a feature
+change; modern GTK, libgee 0.8, and newer Vala syntax will not build here.
+
+The application keeps its library in `~/.shotbetter` (or the directory passed
+with `--datadir`) and settings in `~/.config/shotbetter/settings.ini`.
+
+Key feature areas already present:
+
+- import from folders, cameras, and F-Spot, with optional library copying
+- date-based events, hierarchical tags, albums, favorites, ratings
+- non-destructive editing (rotate, crop, straighten, red-eye, colour,
+  enhance)
+- saved searches and free-text search over titles, filenames, tags, events,
+  and (when indexed) OCR text
+- SPIT plugins with slideshow-transition and media-analysis extension points
+- basic video, export, printing, sharing, and desktop-background integration
+
+Deliberately absent or limited: RAW import is disabled, modern formats
+(HEIC/AVIF/WebP) are not supported, the GTK2 UI is intentional, and there is
+no cloud or online service.
+
+## Build, run, and verify
+
+The build uses the self-contained legacy toolchain in the sibling directory
+`../shotbetter-buildenv` (Vala 0.56, libgee 0.6.8, old headers):
+
+```sh
+./build.sh              # build the application
+./build.sh all          # application + bundled plugins
+./build.sh clean        # clean
+```
+
+To run a development build without touching a real library:
+
+```sh
+HOME=/home/laki DISPLAY=:0 \
+LD_LIBRARY_PATH=../shotbetter-buildenv/sysroot/lib \
+./shotbetter --datadir="$HOME/.shotbetter-dev"
+```
+
+Verbose plugin/runtime logging:
+
+```sh
+SHOTBETTER_DEBUG=1 SHOTBETTER_LOG_FILE=:console: ./shotbetter --datadir=/tmp/shotbetter-test
+```
+
+Install the current build for normal use (asks for sudo):
+
+```sh
+./update-installed.sh          # add --build to rebuild first
+```
+
+Packaging instructions are in `BUILDING.md`; packages are written to `dist/`.
+
+The practical verification loop is:
+
+1. `./build.sh all` exits 0.
+2. Run the binary from the source tree and check the debug log for module
+   loading and warnings.
+3. For UI or import changes, exercise the feature with `--datadir` pointed at
+   a throwaway directory.
+4. Do not commit generated `.c`, `.o`, `.so`, `.vapi`, `.h`, packaging output,
+   or the local build environment; `.gitignore` already covers them.
+
+## Repository layout
+
+```
+src/                      Valve/Vala sources, one directory per unit
+  core/                   DataSource/DataView/collection primitives
+  db/                     SQLite tables and schema migrations
+  photos/                 file-format readers, metadata, sniffing
+  analysis/               host side of the media-analysis extension point
+  plugins/                SPIT interfaces and plugin host
+  library/                main window and library pages
+  events/ tags/ albums/   sidebar branches and pages
+  searches/               saved-search and search filter UI
+  edit/ (PhotoPage etc.)  non-destructive editing pipeline
+plugins/                  bundled SPIT plugins (example, transitions, OCR)
+ui/                       GTK UI definitions
+thumbnailer/              video thumbnailer
+packaging/                .deb/.rpm/tarball scripts
+help/ po/ locale-langpack  documentation and translations
+```
+
+The `units.mk` file lists compilation units. A new unit source file must be
+added to the unit's `src/<unit>/mk/<unit>.mk` `UNIT_FILES` list. Units are
+initialised in dependency order; `Library` and `Direct` are the application
+entry units.
+
+## Database rules
+
+- SQLite code lives in `src/db/`. `DatabaseTable.SCHEMA_VERSION` must be
+  incremented whenever a column is added or changed, and `Db.upgrade_database`
+  must gain a matching version block using `DatabaseTable.has_column` /
+  `add_column`.
+- New tables can be created on demand in their table constructor; still note
+  the change in `upgrade_database`.
+- `PhotoTable` rows are loaded into the immutable-ish `PhotoRow` struct. If
+  you add a column, update all of `get_row`, `get_all`, `add`, `duplicate`,
+  and `reimport` as appropriate, plus the `Photo` accessors that lock `row`.
+- Database writes normally happen on the GTK main thread. Background jobs
+  should return data and persist it from their completion callback, not from
+  the worker thread.
+- Never destroy a user's library to work around a schema mistake. Add a
+  migration or an `ensure_column` call.
+
+## Search rules
+
+Free-text search is an in-memory `DataView` predicate in
+`src/SearchFilter.vala`. A `MediaSource` builds cached lowercase keywords in
+`MediaDataRepresentation.update_indexable_keywords()` from its title,
+basename, and any extra text supplied by subclasses. After changing such text,
+refresh the cache and emit an `indexable:keywords` alteration. There is no
+SQLite FTS index yet; do not assume one exists.
+
+## Plugin rules
+
+Read `plugins/GUIDE.md` before touching plugins. In short:
+
+- Every module exports exactly one `spit_entry_point`.
+- Plugin code may use only `Spit` interfaces plus GLib/GIO/GDK/GTK packages
+  listed in the plugin `Makefile` `PKGS`.
+- Never import application-only namespaces (`Plugins`, `Analysis`, `Photo`,
+  `Library`) from plugin source.
+- Add bundled plugins to `plugins/plugins.mk`. Plugin build products are
+  generated and ignored.
+- Core pluggables are enabled by default by registering their IDs as the
+  extension point's `core_ids`. Third-party plugins start disabled.
+- `Spit.MediaAnalysis.analyze()` runs on a worker thread and must respect
+  cancellation. Persistence belongs to the host.
+- A pluggable can optionally implement `Spit.Configurable` to provide a
+  settings widget. The host opens it from **Preferences → Plugins → Settings**
+  and supplies a host config interface for the extension point's
+  `config_domain`, which must match the domain used at runtime.
+
+## Editing conventions
+
+- Match surrounding code style: Vala 0.56 syntax, 4-space indentation,
+  existing naming and comment style, LGPL headers retained on modified files.
+- The compiler runs with `--fatal-warnings`; unused variables or nullable
+  misuse fail the build.
+- Avoid modern Vala features such as `owned`, newer `async` patterns, or
+  libgee 0.8 APIs that are not in the bundled vapi files.
+- Prefer focused changes over refactors. Do not delete or rewrite unrelated
+  uncommitted user work.
+- For non-destructive edits, add `Alteration` entries and commands rather than
+  modifying original files.
+
+## Current OCR integration
+
+- `plugins/shotbetter-ocr/` implements `Spit.MediaAnalysis.Descriptor` for
+  Tesseract and advertises `OCR`. It is a core plugin, enabled by default when
+  the module is installed, but does nothing if `tesseract` is absent.
+- The host-side indexer is `src/analysis/OcrIndexer.vala`. It runs analysis on
+  a single background thread and writes results back on the GTK loop. Imported
+  photos are indexed automatically; **Photos → Recognize Text** re-indexes the
+  current selection.
+- OCR text is stored in `PhotoTable.ocr_text` (schema version 13) and exposed
+  through `Photo.get_ocr_text()` / `Photo.set_ocr_text()`. It is included in
+  the search keywords and shown in the extended information dialog.
+- Tesseract language can be set in **Edit → Preferences → Plugins** (select
+  *Tesseract OCR*, then **Settings**), through the plugin config key
+  `language` (default `eng`), or with the `SHOTBETTER_OCR_LANG` environment
+  variable. OCR is local-only; no image data leaves the machine.
+- **Photos → Recognize Text** is hidden unless an enabled OCR provider is
+  available. Plugin activation changes refresh the menu immediately.
+
+## Commit policy
+
+Always create a Git commit after completing a new feature or change. Do not
+leave finished work uncommitted.
+
+- Keep the commit focused on the feature/change just completed.
+- Stage only the files belonging to that work. Never sweep unrelated or
+  pre-existing user modifications into the commit.
+- Write a short, descriptive commit message in the imperative mood, for
+  example `Add OCR text search` or `Hide OCR menu when plugin is disabled`.
+- Verify the build before committing.
+- Do not commit generated build products (`*.c`, `*.o`, `*.so`, generated
+  `.vapi`/`.h`, packaging output, or the local build environment).
+
+## Agent checklist
+
+Before finishing a change:
+
+1. State the user-visible behaviour and the files touched.
+2. Build with `./build.sh all` (not just the app if plugins changed).
+3. Check migrations and generated files are correct and not committed.
+4. Run the debug binary for the affected feature where practical.
+5. Update this file, `README.md`, `ROADMAP.md`, or `plugins/GUIDE.md` when
+   behaviour or architecture changes.
+6. Create a Git commit containing the completed work.

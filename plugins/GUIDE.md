@@ -101,6 +101,7 @@ Register it in `plugins/plugins.mk`:
 ```make
 PLUGINS := \
 	shotbetter-example \
+	shotbetter-ocr \
 	shotbetter-transitions
 ```
 
@@ -165,6 +166,34 @@ object labels and returns a caption, which demonstrates the complete API:
 Once enabled, other host code can call `Analysis.analyze()` and receive its
 results. The example is intentionally disabled by default because it has no
 core ID.
+
+`plugins/shotbetter-ocr/` is the working OCR provider. It advertises
+`Capabilities.OCR`, runs the system `tesseract` executable on the image path,
+and returns one `Result.text`. Its pluggable ID is registered as a core ID in
+`Analysis.init()`, so it is enabled by default; the host still skips indexing
+when no OCR provider is available. It also implements `Spit.Configurable` to
+expose a language setting.
+
+### Optional settings UI
+
+A pluggable can optionally implement `Spit.Configurable` in addition to its
+extension-point interface:
+
+```vala
+public Gtk.Widget create_settings_widget(Spit.HostInterface host) {
+    Gtk.Entry entry = new Gtk.Entry();
+    entry.set_text(host.get_config_string("language", "eng"));
+    entry.changed.connect(() => host.set_config_string("language", entry.get_text()));
+
+    return entry;
+}
+```
+
+When such a pluggable is selected in **Edit → Preferences → Plugins**, the
+**Settings** button opens a small host-owned dialog around the returned widget.
+The host passes a config interface for the extension point's domain, so values
+written here are the same ones the plugin reads during normal operation. The
+plugin must not show the widget itself.
 
 Run this to confirm it builds:
 

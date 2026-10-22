@@ -79,10 +79,27 @@ public abstract class MediaSource : ThumbnailSource, Indexable {
         base.notify_membership_changed(collection);
     }
     
+    // Subclasses can contribute searchable text beyond title and filename (for example
+    // text recognized by an OCR analyzer).  The text is not modified by this method.
+    protected virtual string? get_additional_indexable_text() {
+        return null;
+    }
+    
+    protected void refresh_indexable_keywords() {
+        update_indexable_keywords();
+    }
+    
     private void update_indexable_keywords() {
-        string[] indexables = new string[2];
-        indexables[0] = get_title();
-        indexables[1] = get_basename();
+        string[] indexables = new string[0];
+        string? title = get_title();
+        if (title != null)
+            indexables += title;
+        
+        indexables += get_basename();
+        
+        string? additional = get_additional_indexable_text();
+        if (!is_string_empty(additional))
+            indexables += additional;
         
         indexable_keywords = prepare_indexable_strings(indexables);
     }

@@ -115,6 +115,8 @@ public abstract class CollectionPage : MediaPage {
     private static InjectionGroup create_photos_menu_externals_injectables() {
         InjectionGroup group = new InjectionGroup("/MenuBar/PhotosMenu/PhotosExtrasExternalsPlaceholder");
         
+        group.add_menu_item("RecognizeText");
+        group.add_separator();
         group.add_menu_item("ExternalEdit");
         group.add_menu_item("ExternalEditRAW");
         group.add_menu_item("PlayVideo");
@@ -191,6 +193,12 @@ public abstract class CollectionPage : MediaPage {
             TRANSLATABLE, on_adjust_date_time };
         adjust_date_time.label = Resources.ADJUST_DATE_TIME_MENU;
         actions += adjust_date_time;
+        
+        Gtk.ActionEntry recognize_text = { "RecognizeText", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_recognize_text };
+        recognize_text.label = _("_Recognize Text");
+        recognize_text.tooltip = _("Extract searchable text from the selected photos using OCR");
+        actions += recognize_text;
         
         Gtk.ActionEntry external_edit = { "ExternalEdit", Gtk.Stock.EDIT, TRANSLATABLE, "<Ctrl>Return",
             TRANSLATABLE, on_external_edit };
@@ -276,6 +284,11 @@ public abstract class CollectionPage : MediaPage {
             && !is_string_empty(Config.get_instance().get_external_raw_app()));
         set_action_sensitive("Revert", (!selection_has_videos) && can_revert_selected());
         set_action_sensitive("Enhance", (!selection_has_videos) && has_selected);
+        
+        bool has_ocr = (Analysis.get_capabilities() & Spit.MediaAnalysis.Capabilities.OCR) != 0;
+        set_action_visible("RecognizeText", has_ocr);
+        set_action_sensitive("RecognizeText", has_ocr && (!selection_has_videos) && has_selected);
+        
         set_action_sensitive("RotateClockwise", (!selection_has_videos) && has_selected);
         set_action_sensitive("RotateCounterclockwise", (!selection_has_videos) && has_selected);
         set_action_sensitive("FlipHorizontally", (!selection_has_videos) && has_selected);
@@ -605,6 +618,17 @@ public abstract class CollectionPage : MediaPage {
                 get_view().get_selected(), time_shift, keep_relativity, modify_originals);
             get_command_manager().execute(command);
         }
+    }
+    
+    private void on_recognize_text() {
+        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
+        foreach (DataSource source in get_view().get_selected_sources()) {
+            if (source is LibraryPhoto)
+                photos.add((LibraryPhoto) source);
+        }
+        
+        if (photos.size > 0)
+            Analysis.OcrIndexer.get_instance().index_photos(photos, true);
     }
     
     private void on_external_edit() {

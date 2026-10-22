@@ -157,6 +157,19 @@ public interface Module : Object {
 }
 
 /**
+ * Optional interface for pluggables that expose a small settings UI.
+ *
+ * The host owns the dialog and passes a HostInterface configured with the same
+ * persistent settings domain that the pluggable uses during normal operation.
+ * The pluggable returns a widget which the host packs into its dialog; the
+ * pluggable must not show the widget itself.  Settings should be written
+ * immediately through the host config API.
+ */
+public interface Configurable : Object {
+    public abstract Gtk.Widget create_settings_widget(HostInterface host);
+}
+
+/**
  * A structure holding an assortment of information about a {@link Pluggable}.
  */
 public struct PluggableInfo {

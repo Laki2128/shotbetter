@@ -23,14 +23,17 @@ public class ExtensionPoint {
     public string[]? core_ids { get; private set; }
     // Optional user-visible explanation of what belongs in this extension point.
     public string? description { get; private set; }
+    // Domain used for pluggable settings, matching the host interface used at runtime.
+    public string config_domain { get; private set; }
 
     public ExtensionPoint(Type pluggable_type, string name, string? icon_name, string[]? core_ids,
-        string? description = null) {
+        string? description = null, string? config_domain = null) {
         this.pluggable_type = pluggable_type;
         this.name = name;
         this.icon_name = icon_name;
         this.core_ids = core_ids;
         this.description = description;
+        this.config_domain = (config_domain != null) ? config_domain : "plugins";
     }
 }
 
@@ -188,11 +191,12 @@ public class Notifier {
 }
 
 public void register_extension_point(Type type, string name, string? icon_name, string[]? core_ids,
-    string? description = null) {
+    string? description = null, string? config_domain = null) {
     // if this assertion triggers, it means this extension point has already registered
     assert(!extension_points.has_key(type));
 
-    extension_points.set(type, new ExtensionPoint(type, name, icon_name, core_ids, description));
+    extension_points.set(type, new ExtensionPoint(type, name, icon_name, core_ids, description,
+        config_domain));
 
     // add core IDs to master list
     if (core_ids != null) {
@@ -253,6 +257,21 @@ public Gee.Collection<ExtensionPoint> get_extension_points(CompareFunc? compare_
 
 public ExtensionPoint? get_extension_point(Type type) {
     return extension_points.get(type);
+}
+
+public ExtensionPoint? get_extension_point_for_pluggable(Spit.Pluggable pluggable) {
+    foreach (ExtensionPoint extension_point in extension_points.values) {
+        if (pluggable.get_type().is_a(extension_point.pluggable_type))
+            return extension_point;
+    }
+
+    return null;
+}
+
+public Spit.Pluggable? get_pluggable(string id) {
+    PluggableRep? pluggable_rep = pluggable_table.get(id);
+
+    return (pluggable_rep != null && pluggable_rep.activated) ? pluggable_rep.pluggable : null;
 }
 
 public Gee.Collection<LoadError> get_load_errors() {

@@ -109,8 +109,10 @@ loader configuration.
 ## Notes for future work
 
 - Plugins are built and installed with the application.  See
-  `plugins/GUIDE.md` for the complete plugin-development guide, and
-  `plugins/shotbetter-example/` for a working media-analysis plugin.
+  `plugins/GUIDE.md` for the complete plugin-development guide,
+  `plugins/shotbetter-example/` for a minimal media-analysis plugin, and
+  `plugins/shotbetter-ocr/` for the bundled Tesseract OCR provider.  OCR needs
+  the `tesseract` executable at runtime; it is not a build dependency.
 - The original source is licensed under the LGPL 2.1 or later. Keep the
   original copyright notices in source files. Fork attribution lives in
   `NOTICE`, `AUTHORS` and `MAINTAINERS`.

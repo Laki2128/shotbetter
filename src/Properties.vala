@@ -445,6 +445,7 @@ private class ExtendedPropertiesWindow : Gtk.Dialog {
         private string copyright;
         private string software;
         private string exposure_bias;
+        private string ocr_text;
             
         protected override void clear_properties() {
             base.clear_properties();
@@ -464,6 +465,7 @@ private class ExtendedPropertiesWindow : Gtk.Dialog {
             copyright = "";
             software = "";
             exposure_bias = "";
+            ocr_text = "";
         }
 
         protected override void get_single_properties(DataView view) {
@@ -482,6 +484,10 @@ private class ExtendedPropertiesWindow : Gtk.Dialog {
             Photo photo = media as Photo;
             if (photo == null)
                 return;
+            
+            string? recognized = photo.get_ocr_text();
+            if (recognized != null)
+                ocr_text = recognized.replace("\n", " ").strip();
             
             PhotoMetadata? metadata = photo.get_metadata();
             if (metadata == null)
@@ -534,6 +540,9 @@ private class ExtendedPropertiesWindow : Gtk.Dialog {
             add_line(_("Copyright:"), (copyright != "" && copyright != null) ? copyright : NO_VALUE);
     
             add_line(_("Software:"), (software != "" && software != null) ? software : NO_VALUE);
+            
+            add_line(_("Recognized text:"), (ocr_text != "" && ocr_text != null) ?
+                guarded_markup_escape_text(ocr_text) : NO_VALUE);
         }
     }
 

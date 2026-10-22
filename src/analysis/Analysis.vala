@@ -14,10 +14,16 @@
  */
 namespace Analysis {
 
+// The bundled Tesseract provider ships with the application and is enabled by default.
+// Third-party media analyzers remain opt-in.
+private const string TESSERACT_OCR_PLUGIN_ID = "org.laki.shotbetter.ocr.tesseract";
+
 public void init() throws Error {
+    string[] core_ids = { TESSERACT_OCR_PLUGIN_ID };
     Plugins.register_extension_point(typeof(Spit.MediaAnalysis.Descriptor), _("Media Analysis"),
-        "system-search", null,
-        _("Optional OCR, labels, faces, captions and other local or remote image analysis"));
+        "system-search", core_ids,
+        _("Optional OCR, labels, faces, captions and other local or remote image analysis"),
+        "analysis");
 }
 
 public void terminate() {

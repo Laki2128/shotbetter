@@ -136,6 +136,15 @@ you show only favorite photos, photos at a certain rating, or photos and videos
 of a particular type. Saved searches in the sidebar keep a filter around for
 later.
 
+Shotbetter can recognize text in photos with the local Tesseract program.
+Newly imported photos are indexed automatically, and **Photos > Recognize
+Text** runs OCR again on the current selection. The recognized text is included
+in the normal search box, so you can find receipts, signs, documents and
+screenshots by their contents. OCR runs entirely on your computer and does
+nothing if Tesseract is not installed. The extended information panel shows the
+text found for a photo. To change the OCR language, select **Tesseract OCR**
+under **Edit > Preferences > Plugins** and click **Settings**.
+
 ## Viewing and editing
 
 Double-click a photo to open it. Use the left and right arrow keys to move

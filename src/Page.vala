@@ -491,6 +491,7 @@ public abstract class Page : Gtk.ScrolledWindow {
         get_view().selection_group_altered.connect(on_update_actions);
         get_view().items_visibility_changed.connect(on_update_actions);
         get_view().contents_altered.connect(on_update_actions);
+        Plugins.Notifier.get_instance().pluggable_activation.connect(on_update_actions);
         
         are_actions_attached = true;
     }
@@ -504,6 +505,7 @@ public abstract class Page : Gtk.ScrolledWindow {
         get_view().selection_group_altered.disconnect(on_update_actions);
         get_view().items_visibility_changed.disconnect(on_update_actions);
         get_view().contents_altered.disconnect(on_update_actions);
+        Plugins.Notifier.get_instance().pluggable_activation.disconnect(on_update_actions);
         
         are_actions_attached = false;
     }

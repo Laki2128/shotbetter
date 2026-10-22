@@ -122,6 +122,9 @@ public struct PhotoRow {
     public time_t time_reimported;
     public BackingPhotoID editable_id;
     public bool metadata_dirty;
+    // Text recognized by an OCR analyzer.  The original text is kept here; search
+    // lowercases it when building indexable keywords.
+    public string? ocr_text;
     
     public PhotoRow() {
         editable_id = BackingPhotoID();
@@ -157,7 +160,8 @@ public class PhotoTable : DatabaseTable {
             + "backlinks TEXT, "
             + "time_reimported INTEGER, "
             + "editable_id INTEGER DEFAULT -1, "
-            + "metadata_dirty INTEGER DEFAULT 0"
+            + "metadata_dirty INTEGER DEFAULT 0, "
+            + "ocr_text TEXT"
             + ")", -1, out stmt);
         assert(res == Sqlite.OK);
 
@@ -264,8 +268,8 @@ public class PhotoTable : DatabaseTable {
         int res = db.prepare_v2(
             "UPDATE PhotoTable SET width = ?, height = ?, filesize = ?, timestamp = ?, "
             + "exposure_time = ?, orientation = ?, original_orientation = ?, md5 = ?, " 
-            + "exif_md5 = ?, thumbnail_md5 = ?, file_format = ?, title = ?, time_reimported = ? "
-            + "WHERE id = ?", -1, out stmt);
+            + "exif_md5 = ?, thumbnail_md5 = ?, file_format = ?, title = ?, time_reimported = ?, "
+            + "ocr_text = ? WHERE id = ?", -1, out stmt);
         assert(res == Sqlite.OK);
         
         time_t time_reimported = (time_t) now_sec();
@@ -296,7 +300,9 @@ public class PhotoTable : DatabaseTable {
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(13, time_reimported);
         assert(res == Sqlite.OK);
-        res = stmt.bind_int64(14, row.photo_id.id);
+        res = stmt.bind_text(14, row.ocr_text);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(15, row.photo_id.id);
         assert(res == Sqlite.OK);
         
         res = stmt.step();
@@ -351,7 +357,7 @@ public class PhotoTable : DatabaseTable {
             "SELECT filename, width, height, filesize, timestamp, exposure_time, orientation, "
             + "original_orientation, import_id, event_id, transformations, md5, thumbnail_md5, "
             + "exif_md5, time_created, flags, rating, file_format, title, backlinks, "
-            + "time_reimported, editable_id, metadata_dirty "
+            + "time_reimported, editable_id, metadata_dirty, ocr_text "
             + "FROM PhotoTable WHERE id=?", 
             -1, out stmt);
         assert(res == Sqlite.OK);
@@ -386,6 +392,7 @@ public class PhotoTable : DatabaseTable {
         row.time_reimported = (time_t) stmt.column_int64(20);
         row.editable_id = BackingPhotoID(stmt.column_int64(21));
         row.metadata_dirty = stmt.column_int(22) != 0;
+        row.ocr_text = stmt.column_text(23);
         
         return row;
     }
@@ -396,7 +403,7 @@ public class PhotoTable : DatabaseTable {
             "SELECT id, filename, width, height, filesize, timestamp, exposure_time, orientation, "
             + "original_orientation, import_id, event_id, transformations, md5, thumbnail_md5, "
             + "exif_md5, time_created, flags, rating, file_format, title, backlinks, time_reimported, "
-            + "editable_id, metadata_dirty FROM PhotoTable", 
+            + "editable_id, metadata_dirty, ocr_text FROM PhotoTable", 
             -1, out stmt);
         assert(res == Sqlite.OK);
         
@@ -427,6 +434,7 @@ public class PhotoTable : DatabaseTable {
             row.time_reimported = (time_t) stmt.column_int64(21);
             row.editable_id = BackingPhotoID(stmt.column_int64(22));
             row.metadata_dirty = stmt.column_int(23) != 0;
+            row.ocr_text = stmt.column_text(24);
             
             all.add(row);
         }
@@ -444,8 +452,8 @@ public class PhotoTable : DatabaseTable {
         int res = db.prepare_v2("INSERT INTO PhotoTable (filename, width, height, filesize, "
             + "timestamp, exposure_time, orientation, original_orientation, import_id, event_id, "
             + "transformations, md5, thumbnail_md5, exif_md5, time_created, flags, rating, "
-            + "file_format, title, editable_id) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            + "file_format, title, editable_id, ocr_text) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             -1, out stmt);
         assert(res == Sqlite.OK);
         
@@ -489,6 +497,8 @@ public class PhotoTable : DatabaseTable {
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(20, editable_id.id);
         assert(res == Sqlite.OK);
+        res = stmt.bind_text(21, original.ocr_text);
+        assert(res == Sqlite.OK);
         
         res = stmt.step();
         if (res != Sqlite.DONE) {
@@ -503,6 +513,10 @@ public class PhotoTable : DatabaseTable {
     
     public bool set_title(PhotoID photo_id, string? new_title) {
        return update_text_by_id(photo_id.id, "title", new_title != null ? new_title : "");
+    }
+    
+    public bool set_ocr_text(PhotoID photo_id, string? text) {
+        return update_text_by_id(photo_id.id, "ocr_text", text != null ? text : "");
     }
     
     public void set_filepath(PhotoID photo_id, string filepath) throws DatabaseError {

@@ -63,7 +63,7 @@ Mostly plumbing and UI, high visible impact.
 - [ ] **Burst and stack grouping** *(M)* — group shots taken within seconds
       of each other into collapsible stacks with a best-shot pick. Uses
       existing exposure timestamps.
-- [ ] **Timeline polish** *(M)* — month/year section headers, a draggable
+- [ ] **Timeline polish** *(M)* — month/year section headers (its a preference that can be set to be on/off and is remembered after program restart), a draggable
       year scrubber, density control, and a proper chronological "All photos"
       view. Builds on `CollectionPage` and `CheckerboardLayout`.
 - [ ] **Modern formats** *(M)* — HEIC, AVIF, and WebP import, and re-enable
@@ -85,8 +85,10 @@ Local-first intelligence, opt-in and private by default.
 - [ ] **Object and scene labels** *(L)* — local image classifier for places,
       food, pets, documents, and landscapes, stored as searchable tags that
       feed search suggestions and smart albums.
-- [ ] **OCR text search** *(M)* — run Tesseract over imported photos and
-      store text in FTS. Enables searching receipts, signs, and screenshots.
+- [x] **OCR text search** *(M)* — the bundled Tesseract plugin recognizes text
+      on import, **Photos → Recognize Text** re-indexes a selection, and the
+      text is searchable alongside titles, filenames, events, and tags. The
+      index is still in-memory rather than SQLite FTS.
 - [ ] **Natural-language-ish search UI** *(M)* — one search box that suggests
       people, places, labels, and dates as you type, with chips for active
       filters.
@@ -167,27 +169,6 @@ Local-first intelligence, opt-in and private by default.
 - [ ] **Shared links / web albums** *(L)* — optional self-hosted static
       gallery export, for "send a link" behaviour without running a service.
 
-## 6. Platform and UX
-
-- [ ] **GTK3 (or GTK4) port** *(L)* — the strategic prerequisite for HiDPI,
-      dark mode, touchpad gestures, and modern file choosers. GTK2 is the
-      biggest ceiling on a modern-gallery feel.
-- [ ] **Dark mode and accent-aware theming** *(M)*, proper HiDPI thumbnails,
-      and smooth inertial scrolling/zoom.
-- [ ] **Gestures** *(M)* — pinch-to-zoom, two-finger swipe, and trackpad
-      scrubbing in the timeline.
-- [ ] **Command palette and powerful shortcuts** *(M)* — quick jump to a
-      person, place, album, or date; keyboard-first triage (`P` pick, `X`
-      reject, `1`–`5` rating) like Lightroom and Apple Photos.
-- [ ] **Onboarding and empty states** *(S)* — explain events vs albums vs
-      tags, suggest enabling face/place indexing, and show indexing progress
-      with privacy messaging.
-- [ ] **Accessibility** *(M)* — screen-reader labels on thumbnails, keyboard
-      navigation for the checkerboard, and high-contrast support.
-- [ ] **Privacy-first AI messaging** *(S)* — all indexing local and opt-in;
-      this is the credible advantage over Apple and Google Photos and should
-      be visible in Preferences.
-
 ---
 
 ## Suggested phasing
@@ -197,7 +178,7 @@ Local-first intelligence, opt-in and private by default.
 | **1. Foundation** | Albums, favorites, GPS/map, FTS and qualified search, smart albums, duplicate review, timeline polish, modern formats |
 | **2. Intelligence** | Faces/People, OCR, scene labels, memories, stacks, best-shot ranking, semantic search |
 | **3. Editing and media** | Advanced adjustments, healing, presets/batch edit, video trim, live photos, slideshow upgrades |
-| **4. Reach** | WebDAV/cloud backup, sharing presets, optional web albums/mobile sync, GTK3 port |
+| **4. Reach** | WebDAV/cloud backup, sharing presets, optional web albums/mobile sync |
 
 ## Engineering notes
 
@@ -209,3 +190,73 @@ Local-first intelligence, opt-in and private by default.
   keep large libraries responsive.
 - The most valuable first three items are **albums**, **GPS/map**, and
   **duplicate review**.
+
+
+What's missing compared with Apple/Google Photos:
+1. Intelligent organization (biggest gap)
+- Automatic face detection — find faces without the user drawing boxes (the FaceTable/FaceLocationTable schema already exists).
+- Face recognition and clustering — group the same person across photos, suggest names, merge/split people, hide false positives.
+- Scene/object auto-labeling — "beach", "dog", "food", "receipt", "screenshot".
+- Natural-language semantic search — "photos of Mom at the lake last summer", not just filename/tag matching. Today search only scans title/tags/events/faces via get_indexable_keywords().
+- OCR / text-in-image search — find screenshots, documents, signs, whiteboards.
+- Similar-shot grouping and burst stacks — collapse near-duplicates, pick the best frame.
+- Duplicate finder/cleanup UI — the DB already detects duplicates at import; expose a review-and-merge tool.
+- Automatic quality/curation score — blur, exposure, eyes-open, framing, to power "best photos".
+2. Location and maps
+- Read and write GPS EXIF/XMP (gexiv2 is already the metadata backend, so the data is reachable).
+- Map view with photo pins and clustering (e.g. libchamplain).
+- Places sidebar and reverse geocoding: city/country/landmark albums.
+- Search by place, edit/remove location, group by trip.
+- Location-based Events and "trips" auto-albums.
+3. Cloud, sync, and multi-device
+- Optional cloud backup/sync of the library or selected albums.
+- Phone auto-upload — watch a folder/device and ingest in the background (extend DirectoryMonitor/MediaMonitor).
+- Web gallery and mobile/web clients to browse and share.
+- Multi-computer library sync and conflict handling.
+- Backup/restore and integrity verification (NAS, external drive, cloud).
+- Selective offline cache and storage management.
+4. Memories and rediscovery
+- "On this day" / Memories feed.
+- Auto-generated albums from events, trips, people, places, and date ranges.
+- Highlight reels with music, titles, and transitions.
+- Collages, animations, and short video stories.
+- "Rediscover this day" notifications.
+- Apple/Google-style For You home feed.
+5. Sharing and collaboration
+- Shared albums via link with permissions, expiry, download control, and passwords.
+- Collaborative albums where others can add photos/comments.
+- Comments and likes on shared albums.
+- Direct share targets (email, messaging, social) beyond the current publish plugins — the plugins/shotwell-publishing architecture is a natural extension point.
+- Face/contact-based share suggestions ("share these with Ana").
+- Shared library / family album support.
+6. Editing
+- AI Enhance and one-tap auto-edit beyond the existing histogram-based Enhance.
+- Object removal / healing / magic eraser, clone stamp.
+- Portrait blur / depth effect, sky replacement, color pop.
+- Filters, LUTs, and presets, plus copy/paste edits across photos.
+- Curves, levels, HSL, clarity, dehaze in the Adjust tool.
+- Auto crop and auto straighten suggestions.
+- Version history / edit stack with compare-before/after (edits are already non-destructive, but there is no visual history).
+- Batch editing across a selection.
+- Video editing: trim, stabilize, auto-enhance, and export clips.
+- Live Photo–style motion+still pairing and motion-photo playback.
+7. Library and search experience
+- Unified zoomable timeline (years → months → days → moments).
+- Smart albums / rules-based collections exposed in the sidebar (extend SavedSearchDBTable + SearchFilter).
+- Advanced metadata search: camera, lens, ISO, aperture, shutter speed, focal length, orientation, color, file type, date range, has-location, has-faces.
+- Favorites as a first-class concept.
+- Hidden / locked / encrypted vault for private photos.
+- Storage cleanup dashboard: duplicates, screenshots, blurry shots, large videos.
+- Stacking of RAW+JPEG pairs and edited/original pairs.
+8. Presentation and output
+- Web gallery / static site export.
+- Cast to TV / smart display support.
+- Animated slideshows with music and themes.
+- Wallpaper/screensaver rotation from smart albums (some of this exists).
+- Photo books, cards, and print products with layout templates.
+9. Privacy-first differentiation
+- On-device ML only — no upload required for faces, labels, or search. This is a legitimate selling point versus Google Photos.
+- Opt-in face/ML processing, with easy deletion of face data.
+- Encrypted local library option.
+- Clear metadata controls: strip GPS/EXIF on export/share.
+- Full data export with albums, tags, faces, and edits preserved.
