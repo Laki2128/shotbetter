@@ -108,6 +108,9 @@ loader configuration.
 
 ## Notes for future work
 
+- Plugins are built and installed with the application.  See
+  `plugins/GUIDE.md` for the complete plugin-development guide, and
+  `plugins/shotbetter-example/` for a working media-analysis plugin.
 - The original source is licensed under the LGPL 2.1 or later. Keep the
   original copyright notices in source files. Fork attribution lives in
   `NOTICE`, `AUTHORS` and `MAINTAINERS`.

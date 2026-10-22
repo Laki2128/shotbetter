@@ -1,5 +1,6 @@
 
 PLUGINS := \
+	shotbetter-example \
 	shotbetter-transitions
 
 PLUGINS_RC := \

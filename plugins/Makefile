@@ -4,7 +4,9 @@ include plugins.mk
 DIST_FILES := \
 	Makefile \
 	Makefile.plugin.mk \
-	plugins.mk
+	plugins.mk \
+	README.md \
+	GUIDE.md
 
 .PHONY: all
 all: $(ALL_PLUGINS)
