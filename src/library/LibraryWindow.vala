@@ -32,6 +32,7 @@ public class LibraryWindow : AppWindow {
     private const int REALTIME_IMPORT_PROGRESS_PRIORITY =   50;
     private const int METADATA_WRITER_PROGRESS_PRIORITY =   30;
     private const int MIMIC_MANAGER_PROGRESS_PRIORITY =     20;
+    private const int OCR_PROGRESS_PRIORITY =               15;
     
     // This lists the order of the toplevel items in the sidebar.  New toplevel items should be
     // added here in the position they should appear in the sidebar.  To re-order, simply move
@@ -243,6 +244,9 @@ public class LibraryWindow : AppWindow {
         
         MetadataWriter.get_instance().progress.connect(on_metadata_writer_progress);
         LibraryPhoto.mimic_manager.progress.connect(on_mimic_manager_progress);
+        Analysis.OcrIndexer.get_instance().started.connect(on_ocr_started);
+        Analysis.OcrIndexer.get_instance().progress.connect(on_ocr_progress);
+        Analysis.OcrIndexer.get_instance().finished.connect(on_ocr_finished);
         
         LibraryMonitor? monitor = LibraryMonitorPool.get_instance().get_monitor();
         if (monitor != null)
@@ -272,6 +276,9 @@ public class LibraryWindow : AppWindow {
         
         MetadataWriter.get_instance().progress.disconnect(on_metadata_writer_progress);
         LibraryPhoto.mimic_manager.progress.disconnect(on_mimic_manager_progress);
+        Analysis.OcrIndexer.get_instance().started.disconnect(on_ocr_started);
+        Analysis.OcrIndexer.get_instance().progress.disconnect(on_ocr_progress);
+        Analysis.OcrIndexer.get_instance().finished.disconnect(on_ocr_finished);
         
         LibraryMonitor? monitor = LibraryMonitorPool.get_instance().get_monitor();
         if (monitor != null)
@@ -1345,6 +1352,19 @@ public class LibraryWindow : AppWindow {
     private void on_mimic_manager_progress(int completed, int total) {
         update_background_progress_bar(_("Processing RAW files..."),
             MIMIC_MANAGER_PROGRESS_PRIORITY, completed, total);
+    }
+    
+    private void on_ocr_started(int total) {
+        start_pulse_background_progress_bar(_("Recognizing text..."), OCR_PROGRESS_PRIORITY);
+    }
+    
+    private void on_ocr_progress(int completed, int total) {
+        update_background_progress_bar(_("Recognizing text..."), OCR_PROGRESS_PRIORITY,
+            completed, total);
+    }
+    
+    private void on_ocr_finished(int total) {
+        stop_pulse_background_progress_bar(OCR_PROGRESS_PRIORITY, true);
     }
     
     private void create_layout(Page start_page) {

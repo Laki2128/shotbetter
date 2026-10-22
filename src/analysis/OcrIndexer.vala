@@ -15,11 +15,18 @@ namespace Analysis {
  * SQLite connection is never touched by a worker.
  */
 public class OcrIndexer : Object {
+    public signal void started(int total);
+    public signal void progress(int completed, int total);
+    public signal void finished(int total);
+    
     private static OcrIndexer? instance = null;
     
     private Workers workers;
     private Gee.HashSet<int64?> queued = new Gee.HashSet<int64?>();
     private int pending = 0;
+    private int batch_total = 0;
+    private int batch_completed = 0;
+    private bool active = false;
     
     private OcrIndexer() {
         workers = new Workers(1, false);
@@ -42,6 +49,9 @@ public class OcrIndexer : Object {
             return;
         }
         
+        bool was_active = active;
+        int added = 0;
+        
         foreach (LibraryPhoto photo in photos) {
             int64 id = photo.get_photo_id().id;
             if (queued.contains(id))
@@ -52,8 +62,23 @@ public class OcrIndexer : Object {
             
             queued.add(id);
             pending++;
+            added++;
             
+            if (!was_active && !active) {
+                active = true;
+                batch_total = 0;
+                batch_completed = 0;
+            }
+            
+            batch_total++;
             workers.enqueue(new OcrJob(this, photo));
+        }
+        
+        if (added > 0) {
+            if (!was_active)
+                started(batch_total);
+            else
+                progress(batch_completed, batch_total);
         }
     }
     
@@ -62,6 +87,7 @@ public class OcrIndexer : Object {
         
         queued.remove(job.photo.get_photo_id().id);
         pending--;
+        batch_completed++;
         
         if (!background_job.is_cancelled()) {
             // The completion callback runs in the GTK loop, which is also where the rest of
@@ -69,8 +95,17 @@ public class OcrIndexer : Object {
             job.photo.set_ocr_text(job.text);
         }
         
-        if (pending == 0)
+        if (active)
+            progress(batch_completed, batch_total);
+        
+        if (pending == 0) {
+            active = false;
+            int total = batch_total;
+            batch_total = 0;
+            batch_completed = 0;
+            finished(total);
             debug("OCR indexing finished");
+        }
     }
 }
 

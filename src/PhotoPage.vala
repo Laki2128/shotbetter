@@ -1925,6 +1925,11 @@ public abstract class EditingHostPage : SinglePhotoPage {
         }
     }
     
+    public void on_show_recognized_text() {
+        if (has_photo())
+            OcrTextDialog.show_for_photo(get_photo());
+    }
+    
     public void on_set_background() {
         if (has_photo())
             DesktopIntegration.set_background(get_photo());
@@ -2387,6 +2392,11 @@ public class LibraryPhotoPage : EditingHostPage {
         adjust_date_time.label = Resources.ADJUST_DATE_TIME_MENU;
         actions += adjust_date_time;
         
+        Gtk.ActionEntry show_recognized_text = { "ShowRecognizedText", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_show_recognized_text };
+        show_recognized_text.label = _("Show _Recognized Text...");
+        actions += show_recognized_text;
+        
         Gtk.ActionEntry external_edit = { "ExternalEdit", Gtk.Stock.EDIT, TRANSLATABLE,
             "<Ctrl>Return", TRANSLATABLE, on_external_edit };
         external_edit.label = Resources.EXTERNAL_EDIT_MENU;
@@ -2583,6 +2593,11 @@ public class LibraryPhotoPage : EditingHostPage {
             update_rating_menu_item_sensitivity();
         
         set_action_sensitive("SetBackground", has_photo());
+        
+        bool has_recognized_text = has_photo()
+            && !is_string_empty(get_photo().get_ocr_text());
+        set_action_visible("ShowRecognizedText", has_recognized_text);
+        set_action_sensitive("ShowRecognizedText", has_recognized_text);
         
         set_action_sensitive("PrevPhoto", multiple);
         set_action_sensitive("NextPhoto", multiple);

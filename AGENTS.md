@@ -185,6 +185,11 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - OCR text is stored in `PhotoTable.ocr_text` (schema version 13) and exposed
   through `Photo.get_ocr_text()` / `Photo.set_ocr_text()`. It is included in
   the search keywords and shown in the extended information dialog.
+- `OcrIndexer` emits `started`, `progress` and `finished`; `LibraryWindow`
+  shows them in the shared background progress bar while OCR runs.
+- **Photos → Show Recognized Text...** opens `OcrTextDialog`, a read-only,
+  copyable view of the full stored text. The action is also available in the
+  single-photo page and only appears when the photo has recognized text.
 - Tesseract language can be set in **Edit → Preferences → Plugins** (select
   *Tesseract OCR*, then **Settings**), through the plugin config key
   `language` (default `eng`), or with the `SHOTBETTER_OCR_LANG` environment

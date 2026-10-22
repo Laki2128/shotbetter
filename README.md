@@ -145,8 +145,11 @@ Newly imported photos are indexed automatically, and **Photos > Recognize
 Text** runs OCR again on the current selection. The recognized text is included
 in the normal search box, so you can find receipts, signs, documents and
 screenshots by their contents. OCR runs entirely on your computer and does
-nothing if Tesseract is not installed. The extended information panel shows the
-text found for a photo. To change the OCR language, select **Tesseract OCR**
+nothing if Tesseract is not installed. A progress bar appears while text is
+being recognized. To read the full text found in one photo, select it and use
+**Photos > Show Recognized Text...** (also available in the single-photo view);
+the text can be copied from that window. The extended information panel shows a
+short preview as well. To change the OCR language, select **Tesseract OCR**
 under **Edit > Preferences > Plugins** and click **Settings**.
 
 ## Viewing and editing

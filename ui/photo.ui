@@ -87,6 +87,7 @@
             <separator />
             <menuitem name="EditTitle" action="EditTitle" />
             <menuitem name="AdjustDateTime" action="AdjustDateTime" />
+            <menuitem name="ShowRecognizedText" action="ShowRecognizedText" />
             <separator />
             <menuitem name="ExternalEdit" action="ExternalEdit" />
             <menuitem name="ExternalEditRAW" action="ExternalEditRAW" />

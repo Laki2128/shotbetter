@@ -54,6 +54,7 @@ UNUNITIZED_SRC_FILES = \
 	Dimensions.vala \
 	Box.vala \
 	Photo.vala \
+	OcrTextDialog.vala \
 	Orientation.vala \
 	BatchImport.vala \
 	Dialogs.vala \

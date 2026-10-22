@@ -116,6 +116,7 @@ public abstract class CollectionPage : MediaPage {
         InjectionGroup group = new InjectionGroup("/MenuBar/PhotosMenu/PhotosExtrasExternalsPlaceholder");
         
         group.add_menu_item("RecognizeText");
+        group.add_menu_item("ShowRecognizedText");
         group.add_separator();
         group.add_menu_item("ExternalEdit");
         group.add_menu_item("ExternalEditRAW");
@@ -199,6 +200,12 @@ public abstract class CollectionPage : MediaPage {
         recognize_text.label = _("_Recognize Text");
         recognize_text.tooltip = _("Extract searchable text from the selected photos using OCR");
         actions += recognize_text;
+        
+        Gtk.ActionEntry show_recognized_text = { "ShowRecognizedText", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_show_recognized_text };
+        show_recognized_text.label = _("Show _Recognized Text...");
+        show_recognized_text.tooltip = _("View the text found in this photo");
+        actions += show_recognized_text;
         
         Gtk.ActionEntry external_edit = { "ExternalEdit", Gtk.Stock.EDIT, TRANSLATABLE, "<Ctrl>Return",
             TRANSLATABLE, on_external_edit };
@@ -288,6 +295,13 @@ public abstract class CollectionPage : MediaPage {
         bool has_ocr = (Analysis.get_capabilities() & Spit.MediaAnalysis.Capabilities.OCR) != 0;
         set_action_visible("RecognizeText", has_ocr);
         set_action_sensitive("RecognizeText", has_ocr && (!selection_has_videos) && has_selected);
+        
+        LibraryPhoto? selected_photo = one_selected
+            ? (get_view().get_selected_at(0).get_source() as LibraryPhoto) : null;
+        bool has_recognized_text = selected_photo != null
+            && !is_string_empty(selected_photo.get_ocr_text());
+        set_action_visible("ShowRecognizedText", has_recognized_text);
+        set_action_sensitive("ShowRecognizedText", has_recognized_text);
         
         set_action_sensitive("RotateClockwise", (!selection_has_videos) && has_selected);
         set_action_sensitive("RotateCounterclockwise", (!selection_has_videos) && has_selected);
@@ -629,6 +643,15 @@ public abstract class CollectionPage : MediaPage {
         
         if (photos.size > 0)
             Analysis.OcrIndexer.get_instance().index_photos(photos, true);
+    }
+    
+    private void on_show_recognized_text() {
+        if (get_view().get_selected_count() != 1)
+            return;
+        
+        LibraryPhoto? photo = get_view().get_selected_at(0).get_source() as LibraryPhoto;
+        if (photo != null)
+            OcrTextDialog.show_for_photo(photo);
     }
     
     private void on_external_edit() {
