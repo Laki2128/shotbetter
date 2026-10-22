@@ -135,6 +135,20 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
         hint.set_alignment(0, 0.5f);
         box.pack_start(hint, false, false, 0);
         
+        Gtk.CheckButton auto_import = new Gtk.CheckButton.with_mnemonic(
+            "Automatically recognize text when photos are imported");
+        auto_import.set_active(host.get_config_bool("auto_import", false));
+        auto_import.toggled.connect(() => {
+            host.set_config_bool("auto_import", auto_import.active);
+        });
+        box.pack_start(auto_import, false, false, 6);
+        
+        Gtk.Label auto_hint = new Gtk.Label(
+            "Automatic OCR runs once per photo in the background at low priority.");
+        auto_hint.set_alignment(0, 0.5f);
+        auto_hint.set_line_wrap(true);
+        box.pack_start(auto_hint, false, false, 0);
+        
         entry.activate.connect(() => save_language(host, entry));
         entry.focus_out_event.connect(() => {
             save_language(host, entry);
@@ -210,17 +224,27 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
                 host.report_progress(0.2 + (0.2 * ctr), "Recognizing text");
                 
                 OcrLine[]? candidate_lines = run_tesseract(temp_path, language, modes[ctr]);
-                if (candidate_lines == null || candidate_lines.length == 0)
+                if (candidate_lines == null || candidate_lines.length == 0) {
+                    // Automatic work gets exactly one fast attempt.
+                    if (!item.thorough)
+                        break;
+                    
                     continue;
+                }
                 
                 double candidate_confidence;
                 string candidate_text = join_lines(candidate_lines, out candidate_confidence);
+                debug("Tesseract PSM %s: %.1f%% confidence, %d lines", modes[ctr],
+                    candidate_confidence, candidate_lines.length);
                 if (is_better_result(candidate_text, candidate_confidence,
                     best_text, best_confidence)) {
                     best_lines = candidate_lines;
                     best_text = candidate_text;
                     best_confidence = candidate_confidence;
                 }
+                
+                if (!item.thorough)
+                    break;
                 
                 if (best_text != "" && best_confidence >= GOOD_ENOUGH_CONFIDENCE)
                     break;
@@ -375,6 +399,8 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
         int pixel_count = width * height;
         uint8[] luminance = new uint8[pixel_count];
         int[] histogram = new int[256];
+        int min_luminance = 255;
+        int max_luminance = 0;
         
         int index = 0;
         for (int y = 0; y < height; y++) {
@@ -396,12 +422,20 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
                 else if (value > 255)
                     value = 255;
                 
+                if (value < min_luminance)
+                    min_luminance = value;
+                if (value > max_luminance)
+                    max_luminance = value;
+                
                 luminance[index++] = (uint8) value;
                 histogram[value]++;
             }
         }
         
-        int cutoff = pixel_count / 50; // 2%
+        // Use a low percentile so sparse text does not disappear.  If the percentile method
+        // selects only the background (a nearly uniform image with a tiny amount of text),
+        // fall back to the actual luminance range.
+        int cutoff = pixel_count / 200; // 0.5%
         int low = 0;
         int high = 255;
         int cumulative = 0;
@@ -423,9 +457,18 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
             }
         }
         
+        if (high - low < 16) {
+            low = min_luminance;
+            high = max_luminance;
+        }
+        
         int range = high - low;
-        if (range < 8)
-            range = 8;
+        if (range < 8) {
+            // Essentially a flat image: leave it alone rather than amplifying noise.
+            low = 0;
+            high = 255;
+            range = 255;
+        }
         
         Gdk.Pixbuf result = new Gdk.Pixbuf(Gdk.Colorspace.RGB, false, 8, width, height);
         unowned uint8[] output = result.get_pixels();

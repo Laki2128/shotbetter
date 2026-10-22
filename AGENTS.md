@@ -184,12 +184,18 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   applies EXIF orientation, upscales small images, normalizes to grayscale
   with contrast stretching, and runs Tesseract's LSTM engine with TSV output.
   It starts with PSM 3 and only tries PSM 6/11 when confidence is low.
-- `OcrIndexer` uses a bounded worker pool (up to three Tesseract processes) so
-  multi-photo batches finish faster without saturating the machine.
-- The host-side indexer is `src/analysis/OcrIndexer.vala`. It runs analysis on
-  a small bounded worker pool and writes results back on the GTK loop.
-  Imported photos are indexed automatically; **Photos → Recognize Text**
-  re-indexes the current selection.
+- `OcrIndexer` uses a small bounded worker pool (up to two Tesseract processes)
+  so multi-photo batches finish faster without saturating the machine.
+- The host-side indexer is `src/analysis/OcrIndexer.vala`. It runs analysis in
+  the background and writes results back on the GTK loop. Automatic OCR is
+  opt-in through the plugin's `auto_import` setting (off by default) and uses
+  one fast pass at low priority. **Photos → Recognize Text** and the photo
+  panel use a thorough manual run that may try alternate layout modes.
+- `OcrIndexer` tracks per-photo statuses (`QUEUED`, `RUNNING`, `DONE`, `EMPTY`,
+  `FAILED`) and supports cancelling queued or running jobs.
+- `src/library/OcrPanel.vala` is the **Text in this photo** side panel. It shows
+  status, text, line count/confidence, and provides recognize/re-run, cancel,
+  copy and box-overlay controls.
 - OCR text is stored in `PhotoTable.ocr_text` (schema version 13) and exposed
   through `Photo.get_ocr_text()` / `Photo.set_ocr_text()`. The full text is also
   mirrored to `OcrLineTable`, which keeps per-line normalized boxes,

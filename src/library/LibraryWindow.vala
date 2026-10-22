@@ -185,6 +185,8 @@ public class LibraryWindow : AppWindow {
     private ExtendedPropertiesWindow extended_properties;
     
     private Gtk.Notebook notebook = new Gtk.Notebook();
+    private Gtk.HPaned content_paned = new Gtk.HPaned();
+    private OcrPanel ocr_panel = new OcrPanel();
     private Gtk.Box layout = new Gtk.VBox(false, 0);
     
     private int current_progress_priority = 0;
@@ -214,6 +216,8 @@ public class LibraryWindow : AppWindow {
         
         Plugins.Notifier.get_instance().pluggable_activation.connect(on_pluggable_activation);
         update_plugin_views();
+        
+        ocr_panel.boxes_toggled.connect(on_ocr_boxes_toggled);
         
         // create and connect extended properties window
         extended_properties = new ExtendedPropertiesWindow(this);
@@ -290,6 +294,7 @@ public class LibraryWindow : AppWindow {
         CameraTable.get_instance().camera_added.disconnect(on_camera_added);
         
         Plugins.Notifier.get_instance().pluggable_activation.disconnect(on_pluggable_activation);
+        ocr_panel.boxes_toggled.disconnect(on_ocr_boxes_toggled);
         
         plugin_view_branches.clear();
     }
@@ -508,6 +513,8 @@ public class LibraryWindow : AppWindow {
             new_page.get_view().view_filter_installed.connect(on_view_filter_installed);
             new_page.get_view().view_filter_removed.connect(on_view_filter_removed);
         }
+        
+        update_ocr_panel(new_page);
         
         search_actions.monitor_page_contents(old_page, new_page);
     }
@@ -1099,6 +1106,8 @@ public class LibraryWindow : AppWindow {
         assert(controller.get_view().get_view_for_source(current) != null);
         if (photo_page == null) {
             photo_page = new LibraryPhotoPage();
+            photo_page.photo_view_changed.connect(on_photo_view_changed);
+            photo_page.ocr_overlay_changed.connect(on_ocr_overlay_changed);
             add_to_notebook(photo_page);
             
             // need to do this to allow the event loop a chance to map and realize the page
@@ -1112,6 +1121,34 @@ public class LibraryWindow : AppWindow {
     
     public void switch_to_import_queue_page() {
         switch_to_page(import_queue_branch.get_queue_page());
+    }
+    
+    private void update_ocr_panel(Page? page) {
+        LibraryPhotoPage? photo_page = page as LibraryPhotoPage;
+        if (photo_page == null) {
+            ocr_panel.hide();
+            ocr_panel.set_photo(null);
+            
+            return;
+        }
+        
+        ocr_panel.set_photo(photo_page.get_photo());
+        ocr_panel.set_boxes_active(photo_page.has_ocr_overlay());
+        ocr_panel.show();
+    }
+    
+    private void on_photo_view_changed(Photo? photo) {
+        ocr_panel.set_photo(photo);
+    }
+    
+    private void on_ocr_overlay_changed(bool active) {
+        ocr_panel.set_boxes_active(active);
+    }
+    
+    private void on_ocr_boxes_toggled(bool active) {
+        LibraryPhotoPage? photo_page = get_current_page() as LibraryPhotoPage;
+        if (photo_page != null)
+            photo_page.set_ocr_overlay(active);
     }
     
     private void on_camera_added(DiscoveredCamera camera) {
@@ -1421,7 +1458,12 @@ public class LibraryWindow : AppWindow {
         Gtk.VBox right_vbox = new Gtk.VBox(false, 0);
         right_frame.add(right_vbox);
         right_vbox.pack_start(search_toolbar, false, false, 0);
-        right_vbox.pack_start(notebook, true, true, 0);
+        
+        content_paned.pack1(notebook, true, false);
+        content_paned.pack2(ocr_panel, false, false);
+        ocr_panel.set_no_show_all(true);
+        ocr_panel.hide();
+        right_vbox.pack_start(content_paned, true, true, 0);
         
         client_paned = new Gtk.HPaned();
         client_paned.pack1(sidebar_paned, false, false);

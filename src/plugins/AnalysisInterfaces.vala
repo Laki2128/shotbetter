@@ -86,9 +86,12 @@ public class MediaItem : Object {
     // EXIF orientation (1-8).  Providers that decode the file themselves should apply this
     // before running recognition.
     public int orientation { get; private set; }
+    // True when the host explicitly asked for a thorough analysis (for example the user pressed
+    // "Recognize Text").  Automatic background work should use a fast path.
+    public bool thorough { get; private set; }
 
     public MediaItem(File file, int64 media_id, bool is_video, int width, int height,
-        string? title = null, int orientation = 1) {
+        string? title = null, int orientation = 1, bool thorough = false) {
         this.file = file;
         this.media_id = media_id;
         this.is_video = is_video;
@@ -96,6 +99,7 @@ public class MediaItem : Object {
         this.height = height;
         this.title = title;
         this.orientation = orientation;
+        this.thorough = thorough;
     }
 }
 

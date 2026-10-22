@@ -642,7 +642,7 @@ public abstract class CollectionPage : MediaPage {
         }
         
         if (photos.size > 0)
-            Analysis.OcrIndexer.get_instance().index_photos(photos, true);
+            Analysis.OcrIndexer.get_instance().index_photos(photos, true, true);
     }
     
     private void on_show_recognized_text() {

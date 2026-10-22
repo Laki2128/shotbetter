@@ -418,6 +418,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private string? cached_ocr_text = null;
     private Gee.ArrayList<OcrLineRow> cached_ocr_lines = new Gee.ArrayList<OcrLineRow>();
     
+    public signal void ocr_overlay_changed(bool active);
+    
     protected EditingHostPage(SourceCollection sources, string name) {
         base(name, false);
         
@@ -1889,8 +1891,20 @@ public abstract class EditingHostPage : SinglePhotoPage {
     }
     
     protected void on_show_ocr_overlay(Gtk.Action action) {
-        show_ocr_overlay = ((Gtk.ToggleAction) action).active;
+        set_ocr_overlay(((Gtk.ToggleAction) action).active);
+    }
+    
+    public void set_ocr_overlay(bool active) {
+        if (show_ocr_overlay == active)
+            return;
+        
+        show_ocr_overlay = active;
         repaint();
+        ocr_overlay_changed(active);
+    }
+    
+    public bool has_ocr_overlay() {
+        return show_ocr_overlay;
     }
     
     public bool is_rotate_available(Photo photo) {
@@ -2273,7 +2287,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
 //
 
 public class LibraryPhotoPage : EditingHostPage {
-
+    public signal void photo_view_changed(Photo? photo);
+    
     private class LibraryPhotoPageViewFilter : ViewFilter {
         public override bool predicate (DataView view) {
             return !((MediaSource) view.get_source()).is_trashed();
@@ -2284,6 +2299,11 @@ public class LibraryPhotoPage : EditingHostPage {
     private CollectionPage? return_page = null;
     private bool return_to_collection_on_release = false;
     private LibraryPhotoPageViewFilter filter = new LibraryPhotoPageViewFilter();
+    
+    protected override void photo_changing(Photo new_photo) {
+        base.photo_changing(new_photo);
+        photo_view_changed(new_photo);
+    }
     
     public LibraryPhotoPage() {
         base(LibraryPhoto.global, "Photo");
