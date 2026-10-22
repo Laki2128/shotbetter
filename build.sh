@@ -33,7 +33,9 @@ fi
 CFLAGS="-O2 -g -pipe -Isrc $LEGACY_CFLAGS -I$SYSROOT/include"
 LDFLAGS="-L$SYSROOT/lib $LEGACY_LDFLAGS -lcairo-gobject -Wl,-rpath,'\$\$ORIGIN/lib/shotbetter' -Wl,-rpath,'\$\$ORIGIN/../lib/shotbetter'"
 
-target="${1:-shotbetter}"
+# Build the application and its bundled plugins by default.  Pass an explicit
+# make target (for example "clean" or "shotbetter") when only that is wanted.
+target="${1:-all}"
 shift || true
 
 make -C "$ROOT" "$target" -j"$(nproc)" \

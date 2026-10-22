@@ -25,7 +25,7 @@ To install into a staging directory (useful for packaging):
 
 ```sh
 make install DESTDIR=/tmp/shotbetter-stage PREFIX=/usr \
-    DISABLE_PLUGINS_INSTALL=1 DISABLE_ICON_UPDATE=1 DISABLE_DESKTOP_UPDATE=1
+    DISABLE_ICON_UPDATE=1 DISABLE_DESKTOP_UPDATE=1
 ```
 
 ## Running from the build directory

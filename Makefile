@@ -560,12 +560,14 @@ endif
 ifndef DISABLE_PLUGINS_INSTALL
 	mkdir -p $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
 	$(INSTALL_PROGRAM) $(PLUGINS_SO) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
-ifdef PLUGINS_RC
+ifneq ($(strip $(PLUGINS_RC)),)
 	$(INSTALL_DATA) $(PLUGINS_RC) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
 endif
 ifndef DISABLE_EXTRA_PLUGINS_INSTALL
+ifneq ($(strip $(EXTRA_PLUGINS_SO)),)
 	$(INSTALL_PROGRAM) $(EXTRA_PLUGINS_SO) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
-ifdef EXTRA_PLUGINS_RC
+endif
+ifneq ($(strip $(EXTRA_PLUGINS_RC)),)
 	$(INSTALL_DATA) $(EXTRA_PLUGINS_RC) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
 endif
 endif
@@ -658,7 +660,8 @@ $(PLUGINS_SO) $(EXTRA_PLUGINS_SO): $(PLUGINS_DIR)
 .PHONY: $(PLUGINS_DIR)
 $(PLUGINS_DIR): $(PLUGIN_VAPI) $(PLUGIN_HEADER) $(PLUGIN_DEPS)
 	$(call check_valac_version)
-	@$(MAKE) --directory=$@ PLUGINS_VERSION="$(VERSION)" USER_VALAFLAGS="$(USER_VALAFLAGS)" \
+	@$(MAKE) --directory=$@ VALAC="$(VALAC)" CC="$(CC)" \
+		PLUGINS_VERSION="$(VERSION)" USER_VALAFLAGS="$(USER_VALAFLAGS)" \
 		PLUGIN_CFLAGS="$(PLUGIN_CFLAGS)"
 
 .PHONY: docs

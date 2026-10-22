@@ -18,3 +18,9 @@
 *.log
 /dist/
 /lib/
+# Plugin build products
+/plugins/*/*.c
+/plugins/*/*.o
+/plugins/*/*.so
+/plugins/*/.stamp
+/plugins/shotbetter-plugin-dev-1.0.*

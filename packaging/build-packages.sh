@@ -44,7 +44,6 @@ mkdir -p "$STAGE"
 make -C "$ROOT" install \
     DESTDIR="$STAGE" \
     PREFIX=/usr \
-    DISABLE_PLUGINS_INSTALL=1 \
     DISABLE_ICON_UPDATE=1 \
     DISABLE_DESKTOP_UPDATE=1 \
     >/dev/null
@@ -63,7 +62,9 @@ cp "$ROOT/README.md" "$ROOT/BUILDING.md" "$ROOT/NOTICE" "$ROOT/COPYING" \
 strip_binaries() {
     for file in "$STAGE/usr/bin/shotbetter" \
                 "$STAGE/usr/bin/shotbetter-video-thumbnailer" \
-                "$STAGE/usr/lib/shotbetter/libgee.so.2"; do
+                "$STAGE/usr/lib/shotbetter/libgee.so.2" \
+                "$STAGE"/usr/lib/shotbetter/plugins/builtin/*.so; do
+        [ -e "$file" ] || continue
         strip --strip-unneeded "$file" 2>/dev/null || true
     done
 }
@@ -90,8 +91,7 @@ install -d "$PREFIX/bin" "$PREFIX/lib/shotbetter" "$PREFIX/share"
 install -m 755 "$HERE/bin/shotbetter" "$PREFIX/bin/shotbetter"
 install -m 755 "$HERE/bin/shotbetter-video-thumbnailer" \
     "$PREFIX/bin/shotbetter-video-thumbnailer"
-install -m 755 "$HERE/lib/shotbetter/libgee.so.2" \
-    "$PREFIX/lib/shotbetter/libgee.so.2"
+cp -a "$HERE/lib/shotbetter/." "$PREFIX/lib/shotbetter/"
 cp -a "$HERE/share/." "$PREFIX/share/"
 
 if command -v update-desktop-database >/dev/null 2>&1; then

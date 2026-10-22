@@ -49,7 +49,7 @@ public abstract class ShotbetterTransitionDescriptor : Object, Spit.Pluggable, S
 
     private static Gdk.Pixbuf[] icon_pixbuf_set = null;
     
-    public ShotbetterTransitionDescriptor(GLib.File resource_directory) {
+    protected ShotbetterTransitionDescriptor(GLib.File resource_directory) {
         if (icon_pixbuf_set == null)
             icon_pixbuf_set = Resources.load_icon_set(resource_directory.get_child(ICON_FILENAME));
     }
@@ -64,6 +64,7 @@ public abstract class ShotbetterTransitionDescriptor : Object, Spit.Pluggable, S
     public abstract unowned string get_pluggable_name();
     
     public void get_info(out Spit.PluggableInfo info) {
+        info = Spit.PluggableInfo();
         info.authors = "Maxim Kartashev";
         info.copyright = _("Copyright 2010 Maxim Kartashev, Copyright 2011 Yorba Foundation");
         info.translators = Resources.TRANSLATORS;

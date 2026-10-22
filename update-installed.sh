@@ -60,7 +60,14 @@ fi
 needs_build() {
     [ ! -x "$ROOT/shotbetter" ] && return 0
 
-    [ -n "$(find "$ROOT/src" "$ROOT/ui" -type f \
+    # A missing bundled plugin build is as stale as an out-of-date source.
+    for plugin in "$ROOT"/plugins/*/; do
+        [ -f "$plugin/Makefile" ] || continue
+        name="$(basename "$plugin")"
+        [ -f "$plugin$name.so" ] || return 0
+    done
+
+    [ -n "$(find "$ROOT/src" "$ROOT/ui" "$ROOT/plugins" -type f \
         \( -name '*.vala' -o -name '*.ui' -o -name '*.glade' -o -name '*.mk' \) \
         -newer "$ROOT/shotbetter" -print -quit 2>/dev/null)" ] \
         || [ "$ROOT/Makefile" -nt "$ROOT/shotbetter" ]
@@ -68,7 +75,7 @@ needs_build() {
 
 if [ "$FORCE_BUILD" -eq 1 ] || needs_build; then
     echo "Building Shotbetter..."
-    "$ROOT/build.sh"
+    "$ROOT/build.sh" all
 fi
 
 if [ ! -x "$ROOT/shotbetter" ]; then
@@ -82,7 +89,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 echo "Installing to /usr..."
-$SUDO make -C "$ROOT" install PREFIX=/usr DISABLE_PLUGINS_INSTALL=1
+$SUDO make -C "$ROOT" install PREFIX=/usr
 
 # The old libgee ABI is shipped privately next to the binary.
 if [ -f "$ROOT/lib/shotbetter/libgee.so.2" ]; then
@@ -105,6 +112,18 @@ if [ -x "$HOME/.local/bin/shotbetter" ]; then
     rm -rf "$HOME/.local/share/shotbetter/ui" "$HOME/.local/share/shotbetter/icons"
     cp -a "$ROOT/ui" "$HOME/.local/share/shotbetter/ui"
     cp -a "$ROOT/icons" "$HOME/.local/share/shotbetter/icons"
+
+    mkdir -p "$HOME/.local/lib/shotbetter/plugins/builtin"
+    for plugin in "$ROOT"/plugins/*/*.so; do
+        [ -e "$plugin" ] || continue
+        install -Dm755 "$plugin" \
+            "$HOME/.local/lib/shotbetter/plugins/builtin/$(basename "$plugin")"
+    done
+    for resource in "$ROOT"/plugins/*/*.png; do
+        [ -e "$resource" ] || continue
+        install -Dm644 "$resource" \
+            "$HOME/.local/lib/shotbetter/plugins/builtin/$(basename "$resource")"
+    done
 
     if [ -f "$ROOT/lib/shotbetter/libgee.so.2" ]; then
         install -Dm755 "$ROOT/lib/shotbetter/libgee.so.2" \
