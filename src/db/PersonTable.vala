@@ -28,6 +28,11 @@ public class PersonTable : DatabaseTable {
     private PersonTable() {
         set_table_name("PersonTable");
         
+        // Person queries join/count FaceTable rows.  Make sure that optional
+        // table exists before the first query runs; otherwise opening People
+        // before any face scan would fail with "no such table: FaceTable".
+        FaceTable.get_instance();
+        
         Sqlite.Statement stmt;
         int res = db.prepare_v2("CREATE TABLE IF NOT EXISTS PersonTable ("
             + "id INTEGER PRIMARY KEY, "
