@@ -12,8 +12,6 @@
  * only owns ordinary GTK widgets.
  */
 public class PluginViewPage : Page {
-    private Gtk.MenuBar menubar = new Gtk.MenuBar();
-    
     public PluginViewPage(string name, Gtk.Widget content) {
         base (name);
         
@@ -24,10 +22,34 @@ public class PluginViewPage : Page {
         add_with_viewport(content);
     }
     
-    // Plugin views do not ship a Shotbetter UI definition, so give the page an
-    // empty menu bar instead of tripping Page.get_menubar()'s assertion.
-    public override Gtk.MenuBar get_menubar() {
-        return menubar;
+    protected override void init_collect_ui_filenames(Gee.List<string> ui_filenames) {
+        base.init_collect_ui_filenames(ui_filenames);
+        
+        ui_filenames.add("plugin_view.ui");
+    }
+    
+    protected override Gtk.ActionEntry[] init_collect_action_entries() {
+        Gtk.ActionEntry[] actions = base.init_collect_action_entries();
+        
+        // Plugin views share the common File/Edit/View/Help menu structure.  Page-specific
+        // actions such as Export or Rotate do not apply here.
+        Gtk.ActionEntry file = { "FileMenu", null, TRANSLATABLE, null, null, null };
+        file.label = _("_File");
+        actions += file;
+        
+        Gtk.ActionEntry edit = { "EditMenu", null, TRANSLATABLE, null, null, null };
+        edit.label = _("_Edit");
+        actions += edit;
+        
+        Gtk.ActionEntry view = { "ViewMenu", null, TRANSLATABLE, null, null, null };
+        view.label = _("_View");
+        actions += view;
+        
+        Gtk.ActionEntry help = { "HelpMenu", null, TRANSLATABLE, null, null, null };
+        help.label = _("_Help");
+        actions += help;
+        
+        return actions;
     }
 }
 

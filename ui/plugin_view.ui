@@ -1,0 +1,31 @@
+<ui>
+
+    <menubar name="MenuBar">
+        <menu name="FileMenu" action="FileMenu">
+            <menuitem name="Import" action="CommonFileImport" />
+            <separator />
+            <menuitem name="Quit" action="CommonQuit" />
+        </menu>
+
+        <menu name="EditMenu" action="EditMenu">
+            <menuitem name="Find" action="CommonFind" />
+            <menuitem name="NewSearch" action="CommonNewSearch" />
+            <separator />
+            <menuitem name="Preferences" action="CommonPreferences" />
+        </menu>
+
+        <menu name="ViewMenu" action="ViewMenu">
+            <menuitem name="DisplayBasicProperties" action="CommonDisplayBasicProperties" />
+            <menuitem name="DisplayExtendedProperties" action="CommonDisplayExtendedProperties" />
+            <menuitem name="DisplaySearchbar" action="CommonDisplaySearchbar" />
+        </menu>
+
+        <menu name="HelpMenu" action="HelpMenu">
+            <menuitem name="Contents" action="CommonHelpContents" />
+            <menuitem name="Frequently Asked Questions" action="CommonHelpFAQ" />
+            <separator />
+            <menuitem name="About" action="CommonAbout" />
+        </menu>
+    </menubar>
+
+</ui>

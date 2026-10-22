@@ -121,6 +121,7 @@ RESOURCE_FILES = \
 	media.ui \
 	offline.ui \
 	photo.ui \
+	plugin_view.ui \
 	savedsearch.ui \
 	search_bar.ui \
 	set_background_dialog.glade \
