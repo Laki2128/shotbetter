@@ -161,6 +161,19 @@ is stored with line-level boxes and indexed for fast search. To change the OCR
 language or enable automatic OCR, select **Tesseract OCR** under **Edit >
 Preferences > Plugins** and click **Settings**.
 
+Shotbetter can also find faces and group photos by person. Enable **Face
+Recognition** under **Edit > Preferences > Plugins**, then select photos and
+choose **Photos > Recognize Faces**. The detector finds faces locally with
+OpenCV and YuNet, and a local SFace model produces an embedding for each face.
+Shotbetter clusters similar faces into unnamed people; name them, merge
+clusters or forget a person from the **People** sidebar view. Automatic face
+indexing on import is opt-in in the plugin settings. Recognition runs entirely
+on your computer: images and face embeddings never leave the machine. Face
+data lives in the library database and is removed with the photos or through
+the **Forget** action. **View > Show Face Boxes** outlines detected faces in
+the single-photo view. Facially grouped photos are also searchable by person
+name.
+
 ## Viewing and editing
 
 Double-click a photo to open it. Use the left and right arrow keys to move

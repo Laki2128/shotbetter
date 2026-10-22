@@ -339,6 +339,8 @@ UNITIZE_STAMP := $(UNITIZE_DIR)/.unitized
 PLUGINS_DIR := plugins
 PLUGINS_SO := $(foreach plugin,$(PLUGINS),$(PLUGINS_DIR)/$(plugin)/$(plugin).so)
 EXTRA_PLUGINS_SO := $(foreach plugin,$(EXTRA_PLUGINS),$(PLUGINS_DIR)/$(plugin)/$(plugin).so)
+FACE_HELPER := $(PLUGINS_DIR)/shotbetter-face-detection/shotbetter-face-helper
+FACE_MODEL_DIR := $(PLUGINS_DIR)/shotbetter-face-detection/models
 PLUGINS_DIST_FILES := `$(MAKE) --directory=plugins --no-print-directory listfiles`
 
 THUMBNAILER_DIR := thumbnailer
@@ -562,6 +564,11 @@ endif
 ifndef DISABLE_PLUGINS_INSTALL
 	mkdir -p $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
 	$(INSTALL_PROGRAM) $(PLUGINS_SO) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
+ifneq ($(wildcard $(FACE_HELPER)),)
+	$(INSTALL_PROGRAM) $(FACE_HELPER) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
+	mkdir -p $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin/models
+	$(INSTALL_DATA) $(FACE_MODEL_DIR)/* $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin/models
+endif
 ifneq ($(strip $(PLUGINS_RC)),)
 	$(INSTALL_DATA) $(PLUGINS_RC) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
 endif

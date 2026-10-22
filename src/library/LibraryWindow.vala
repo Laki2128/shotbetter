@@ -33,6 +33,7 @@ public class LibraryWindow : AppWindow {
     private const int METADATA_WRITER_PROGRESS_PRIORITY =   30;
     private const int MIMIC_MANAGER_PROGRESS_PRIORITY =     20;
     private const int OCR_PROGRESS_PRIORITY =               15;
+    private const int FACE_PROGRESS_PRIORITY =              14;
     
     // This lists the order of the toplevel items in the sidebar.  New toplevel items should be
     // added here in the position they should appear in the sidebar.  To re-order, simply move
@@ -252,6 +253,9 @@ public class LibraryWindow : AppWindow {
         Analysis.OcrIndexer.get_instance().started.connect(on_ocr_started);
         Analysis.OcrIndexer.get_instance().progress.connect(on_ocr_progress);
         Analysis.OcrIndexer.get_instance().finished.connect(on_ocr_finished);
+        Analysis.FaceIndexer.get_instance().started.connect(on_face_started);
+        Analysis.FaceIndexer.get_instance().progress.connect(on_face_progress);
+        Analysis.FaceIndexer.get_instance().finished.connect(on_face_finished);
         
         LibraryMonitor? monitor = LibraryMonitorPool.get_instance().get_monitor();
         if (monitor != null)
@@ -284,6 +288,9 @@ public class LibraryWindow : AppWindow {
         Analysis.OcrIndexer.get_instance().started.disconnect(on_ocr_started);
         Analysis.OcrIndexer.get_instance().progress.disconnect(on_ocr_progress);
         Analysis.OcrIndexer.get_instance().finished.disconnect(on_ocr_finished);
+        Analysis.FaceIndexer.get_instance().started.disconnect(on_face_started);
+        Analysis.FaceIndexer.get_instance().progress.disconnect(on_face_progress);
+        Analysis.FaceIndexer.get_instance().finished.disconnect(on_face_finished);
         
         LibraryMonitor? monitor = LibraryMonitorPool.get_instance().get_monitor();
         if (monitor != null)
@@ -1130,6 +1137,16 @@ public class LibraryWindow : AppWindow {
         switch_to_page(import_queue_branch.get_queue_page());
     }
     
+    public void open_photo_by_id(int64 photo_id) {
+        LibraryPhoto photo = LibraryPhoto.global.fetch(PhotoID(photo_id));
+        if (photo == null)
+            return;
+        
+        Library.MainPage page = library_branch.get_main_page();
+        switch_to_page(page);
+        switch_to_photo_page(page, photo);
+    }
+    
     private void update_ocr_panel(Page? page) {
         LibraryPhotoPage? photo_page = page as LibraryPhotoPage;
         if (photo_page == null || !is_ocr_panel_visible) {
@@ -1426,6 +1443,19 @@ public class LibraryWindow : AppWindow {
     
     private void on_ocr_finished(int total) {
         stop_pulse_background_progress_bar(OCR_PROGRESS_PRIORITY, true);
+    }
+    
+    private void on_face_started(int total) {
+        start_pulse_background_progress_bar(_("Recognizing faces..."), FACE_PROGRESS_PRIORITY);
+    }
+    
+    private void on_face_progress(int completed, int total) {
+        update_background_progress_bar(_("Recognizing faces..."), FACE_PROGRESS_PRIORITY,
+            completed, total);
+    }
+    
+    private void on_face_finished(int total) {
+        stop_pulse_background_progress_bar(FACE_PROGRESS_PRIORITY, true);
     }
     
     private void create_layout(Page start_page) {

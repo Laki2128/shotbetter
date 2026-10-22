@@ -29,6 +29,129 @@ private class PluginViewSearchFilter : SearchViewFilter {
     }
 }
 
+private class LibraryViewHost : Plugins.StandardHostInterface,
+    Spit.Views.HostInterface {
+    public LibraryViewHost(Spit.Pluggable pluggable) {
+        base (pluggable, "views");
+    }
+    
+    public Spit.Views.PersonSummary[] get_people() {
+        Gee.ArrayList<Spit.Views.PersonSummary> people =
+            new Gee.ArrayList<Spit.Views.PersonSummary>();
+        
+        foreach (PersonRow person in PersonTable.get_instance().get_all()) {
+            if (person.face_count <= 0)
+                continue;
+            
+            int64 cover_face_id =
+                FaceTable.get_instance().get_cover_face_for_person(person.id) ?? 0;
+            people.add(new Spit.Views.PersonSummary(person.id, person.name,
+                cover_face_id, person.face_count));
+        }
+        
+        return people.to_array();
+    }
+    
+    public int64[] get_person_photo_ids(int64 person_id) {
+        return FaceTable.get_instance().get_photo_ids_for_person(person_id);
+    }
+    
+    public Gdk.Pixbuf? get_face_thumbnail(int64 face_id, int size) {
+        FaceRow? face = FaceTable.get_instance().get(face_id);
+        if (face == null)
+            return null;
+        
+        LibraryPhoto photo = LibraryPhoto.global.fetch(PhotoID(face.photo_id));
+        if (photo == null)
+            return null;
+        
+        try {
+            Gdk.Pixbuf? thumbnail = photo.get_thumbnail(ThumbnailCache.Size.BIG);
+            if (thumbnail == null)
+                return null;
+            
+            int x = (int) (face.x * thumbnail.get_width());
+            int y = (int) (face.y * thumbnail.get_height());
+            int width = (int) (face.width * thumbnail.get_width());
+            int height = (int) (face.height * thumbnail.get_height());
+            
+            // Make a square crop centred on the face.
+            int side = int.max(width, height);
+            x -= (side - width) / 2;
+            y -= (side - height) / 2;
+            
+            x = int.max(0, x);
+            y = int.max(0, y);
+            side = int.min(side, int.min(thumbnail.get_width() - x,
+                thumbnail.get_height() - y));
+            
+            if (side <= 0)
+                return null;
+            
+            Gdk.Pixbuf cropped = new Gdk.Pixbuf.subpixbuf(thumbnail, x, y, side, side);
+            
+            return cropped.scale_simple(size, size, Gdk.InterpType.BILINEAR);
+        } catch (Error err) {
+            return null;
+        }
+    }
+    
+    public Gdk.Pixbuf? get_photo_thumbnail(int64 photo_id, int size) {
+        LibraryPhoto photo = LibraryPhoto.global.fetch(PhotoID(photo_id));
+        if (photo == null)
+            return null;
+        
+        try {
+            Gdk.Pixbuf? thumbnail = photo.get_thumbnail(size);
+            if (thumbnail == null)
+                return null;
+            
+            int width = thumbnail.get_width();
+            int height = thumbnail.get_height();
+            int side = int.min(width, height);
+            int x = (width - side) / 2;
+            int y = (height - side) / 2;
+            
+            Gdk.Pixbuf cropped = new Gdk.Pixbuf.subpixbuf(thumbnail, x, y, side, side);
+            
+            return cropped.scale_simple(size, size, Gdk.InterpType.BILINEAR);
+        } catch (Error err) {
+            return null;
+        }
+    }
+    
+    public void rename_person(int64 person_id, string? name) {
+        try {
+            PersonTable.get_instance().rename(person_id, name);
+            Analysis.FaceIndexer.get_instance().changed();
+        } catch (DatabaseError err) {
+            warning("Unable to rename person: %s", err.message);
+        }
+    }
+    
+    public void merge_people(int64 target_person_id, int64 source_person_id) {
+        try {
+            PersonTable.get_instance().merge(target_person_id, source_person_id);
+            Analysis.FaceIndexer.get_instance().changed();
+        } catch (DatabaseError err) {
+            warning("Unable to merge people: %s", err.message);
+        }
+    }
+    
+    public void delete_person(int64 person_id) {
+        try {
+            PersonTable.get_instance().delete_person(person_id, true);
+            Analysis.FaceIndexer.get_instance().changed();
+        } catch (DatabaseError err) {
+            warning("Unable to delete person: %s", err.message);
+        }
+    }
+    
+    public void open_photo(int64 photo_id) {
+        LibraryWindow.get_app().open_photo_by_id(photo_id);
+    }
+}
+
 public class PluginViewPage : Page, SearchablePage {
     private PluginViewSearchFilter search_filter;
     
@@ -42,7 +165,7 @@ public class PluginViewPage : Page, SearchablePage {
         set_shadow_type(Gtk.ShadowType.NONE);
         set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
         
-        add_with_viewport(descriptor.create_view_widget());
+        add_with_viewport(descriptor.create_view_widget(new LibraryViewHost(descriptor)));
     }
     
     private static uint map_search_capabilities(Spit.Views.SearchCapabilities capabilities) {

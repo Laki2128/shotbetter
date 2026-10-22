@@ -417,6 +417,9 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private int64 cached_ocr_photo_id = -1;
     private string? cached_ocr_text = null;
     private Gee.ArrayList<OcrLineRow> cached_ocr_lines = new Gee.ArrayList<OcrLineRow>();
+    private bool show_face_overlay = false;
+    private int64 cached_face_photo_id = -1;
+    private Gee.ArrayList<FaceRow> cached_faces = new Gee.ArrayList<FaceRow>();
     
     public signal void ocr_overlay_changed(bool active);
     
@@ -427,6 +430,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         // when photo is altered need to update it here
         sources.items_altered.connect(on_photos_altered);
+        Analysis.FaceIndexer.get_instance().changed.connect(on_faces_indexed);
         
         // monitor when the ViewCollection's contents change
         get_view().contents_altered.connect(on_view_contents_ordering_altered);
@@ -539,6 +543,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
     
     ~EditingHostPage() {
         sources.items_altered.disconnect(on_photos_altered);
+        Analysis.FaceIndexer.get_instance().changed.disconnect(on_faces_indexed);
         
         get_view().contents_altered.disconnect(on_view_contents_ordering_altered);
         get_view().ordering_changed.disconnect(on_view_contents_ordering_altered);
@@ -1807,6 +1812,9 @@ public abstract class EditingHostPage : SinglePhotoPage {
         if (show_ocr_overlay)
             paint_ocr_overlay(ctx, scaled_rect);
         
+        if (show_face_overlay)
+            paint_face_overlay(ctx, scaled_rect);
+        
         // paint trinkets last
         
         Gdk.Pixbuf? trinket = get_bottom_left_trinket(TRINKET_SCALE);
@@ -1872,6 +1880,70 @@ public abstract class EditingHostPage : SinglePhotoPage {
         }
         
         ctx.restore();
+    }
+    
+    private void paint_face_overlay(Cairo.Context ctx, Gdk.Rectangle scaled_rect) {
+        if (!has_photo())
+            return;
+        
+        load_faces(get_photo());
+        if (cached_faces.size == 0)
+            return;
+        
+        ctx.save();
+        ctx.set_source_rgba(1.0, 0.65, 0.1, 0.9);
+        ctx.set_line_width(2.0);
+        
+        foreach (FaceRow face in cached_faces) {
+            int x = scaled_rect.x + (int) (face.x * scaled_rect.width);
+            int y = scaled_rect.y + (int) (face.y * scaled_rect.height);
+            int width = (int) (face.width * scaled_rect.width);
+            int height = (int) (face.height * scaled_rect.height);
+            
+            if (width <= 0 || height <= 0)
+                continue;
+            
+            ctx.rectangle(x, y, width, height);
+            ctx.stroke();
+        }
+        
+        ctx.restore();
+    }
+    
+    private void on_faces_indexed() {
+        cached_face_photo_id = -1;
+        
+        Gtk.Action? action = get_action("ShowFaceOverlay");
+        if (action != null && has_photo()) {
+            bool has_faces = FaceTable.get_instance().count_for_photo(
+                get_photo().get_photo_id()) > 0;
+            action.set_visible(has_faces);
+            action.set_sensitive(has_faces);
+        }
+        
+        if (show_face_overlay)
+            repaint();
+    }
+    
+    private void load_faces(Photo photo) {
+        int64 photo_id = photo.get_photo_id().id;
+        if (photo_id == cached_face_photo_id)
+            return;
+        
+        cached_face_photo_id = photo_id;
+        cached_faces = FaceTable.get_instance().get_for_photo(photo.get_photo_id());
+    }
+    
+    protected void on_show_face_overlay(Gtk.Action action) {
+        set_face_overlay(((Gtk.ToggleAction) action).active);
+    }
+    
+    public void set_face_overlay(bool active) {
+        if (show_face_overlay == active)
+            return;
+        
+        show_face_overlay = active;
+        repaint();
     }
     
     private void load_ocr_lines(Photo photo) {
@@ -2625,6 +2697,12 @@ public class LibraryPhotoPage : EditingHostPage {
         ocr_overlay.tooltip = _("Overlay the regions where text was recognized");
         toggle_actions += ocr_overlay;
         
+        Gtk.ToggleActionEntry face_overlay = { "ShowFaceOverlay", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_show_face_overlay, false };
+        face_overlay.label = _("Show _Face Boxes");
+        face_overlay.tooltip = _("Overlay the regions where faces were recognized");
+        toggle_actions += face_overlay;
+        
         return toggle_actions;
     }
     
@@ -2686,6 +2764,11 @@ public class LibraryPhotoPage : EditingHostPage {
         set_action_sensitive("ShowRecognizedText", has_recognized_text);
         set_action_visible("ShowOcrOverlay", has_recognized_text);
         set_action_sensitive("ShowOcrOverlay", has_recognized_text);
+        
+        bool has_faces = has_photo()
+            && FaceTable.get_instance().count_for_photo(get_photo().get_photo_id()) > 0;
+        set_action_visible("ShowFaceOverlay", has_faces);
+        set_action_sensitive("ShowFaceOverlay", has_faces);
         
         set_action_sensitive("PrevPhoto", multiple);
         set_action_sensitive("NextPhoto", multiple);

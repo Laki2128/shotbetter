@@ -177,12 +177,16 @@ and returns one `Result.text`. Its pluggable ID is registered as a core ID in
 when no OCR provider is available. It also implements `Spit.Configurable` to
 expose a language setting.
 
-`plugins/shotbetter-face-detection/` and `plugins/shotbetter-labels/` are
-disabled scaffolding providers for `FACES` and
-`OBJECT_LABELS | SCENE_LABELS`. They load and appear in Preferences but
-deliberately return no results. Use them as starting points for local
-detectors/classifiers; persistence, clustering, and the People view content
-are still host-side work.
+`plugins/shotbetter-face-detection/` implements `FACES` with a local
+OpenCV helper process. It is disabled by default, bundles YuNet and SFace
+models, and returns normalized face boxes plus embeddings. The host owns
+persistence and clustering in `FaceTable` / `PersonTable`; the People view
+reads them through `Spit.Views.HostInterface`.
+
+`plugins/shotbetter-labels/` is still a disabled scaffolding provider for
+`OBJECT_LABELS | SCENE_LABELS`. It loads and appears in Preferences but
+deliberately returns no results. Use it as a starting point for local
+classifiers.
 
 ### Optional settings UI
 
@@ -458,23 +462,43 @@ The interface is in `src/plugins/ViewInterfaces.vala`:
 
 ```vala
 namespace Spit.Views {
-    public const int CURRENT_INTERFACE = 0;
+    public const int CURRENT_INTERFACE = 1;
+
+    public class PersonSummary : Object {
+        public int64 id { get; private set; }
+        public string? name { get; private set; }
+        public int64 cover_face_id { get; private set; }
+        public int face_count { get; private set; }
+    }
+
+    public interface HostInterface : Spit.HostInterface {
+        public abstract PersonSummary[] get_people();
+        public abstract int64[] get_person_photo_ids(int64 person_id);
+        public abstract Gdk.Pixbuf? get_face_thumbnail(int64 face_id, int size);
+        public abstract Gdk.Pixbuf? get_photo_thumbnail(int64 photo_id, int size);
+        public abstract void rename_person(int64 person_id, string? name);
+        public abstract void merge_people(int64 target_person_id, int64 source_person_id);
+        public abstract void delete_person(int64 person_id);
+        public abstract void open_photo(int64 photo_id);
+    }
 
     public interface Descriptor : Object, Spit.Pluggable {
         public abstract unowned string get_view_name();
         public abstract string? get_view_icon_name();
         public abstract Spit.MediaAnalysis.Capabilities get_required_capabilities();
         public abstract SearchCapabilities get_search_capabilities();
-        public abstract Gtk.Widget create_view_widget();
+        public abstract Gtk.Widget create_view_widget(HostInterface host);
     }
 }
 ```
 
-The host wraps `create_view_widget()` in a Page and adds one sidebar entry per
-view plugin. A view is only shown while all capabilities returned by
+The host wraps `create_view_widget(host)` in a Page and adds one sidebar entry
+per view plugin. A view is only shown while all capabilities returned by
 `get_required_capabilities()` are supplied by an enabled media analyzer. For
 example, `plugins/shotbetter-people/` requires `FACES`, so enabling face
-detection adds the People view and disabling it removes the view again.
+detection adds the People view and disabling it removes the view again. The
+People plugin uses the host interface to fetch clusters, thumbnails and photo
+IDs without importing application-only namespaces.
 
 `get_search_capabilities()` controls the shared search toolbar. Returning
 `SearchCapabilities.TEXT` shows only the search box, like the Events directory;

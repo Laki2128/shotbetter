@@ -44,7 +44,7 @@ all: $(PLUGIN).so
 
 .stamp: $(SRC_FILES) $(MAKE_FILES) $(HEADER_FILES)
 	$(VALAC) -g --enable-checking --enable-deprecated --fatal-warnings --save-temps --compile \
-		--vapidir=../ $(foreach pkg,$(PKGS),--pkg=$(pkg)) \
+		--vapidir=../ $(foreach pkg,$(PKGS) $(EXTRA_VALA_PKGS),--pkg=$(pkg)) \
 		-X -I../.. -X -fPIC \
 		$(foreach dfn,$(DEFINES),-X $(dfn)) \
 		$(USER_VALAFLAGS) \
@@ -76,4 +76,5 @@ distclean: clean
 listfiles:
 	@printf "plugins/$(PLUGIN)/Makefile $(foreach file,$(SRC_FILES),plugins/$(PLUGIN)/$(file)) "
 	@printf "$(foreach rc,$(RC_FILES),plugins/$(PLUGIN)/$(rc)) "
+	@printf "$(foreach file,$(EXTRA_DIST_FILES),plugins/$(PLUGIN)/$(file)) "
 

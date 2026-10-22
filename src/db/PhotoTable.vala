@@ -312,11 +312,17 @@ public class PhotoTable : DatabaseTable {
         row.time_reimported = time_reimported;
         row.orientation = row.master.original_orientation;
         
-        // The image may have changed, so rich OCR boxes are no longer valid.
+        // The image may have changed, so rich OCR boxes and face data are no longer valid.
         try {
             OcrLineTable.get_instance().remove(row.photo_id);
         } catch (DatabaseError err) {
             GLib.warning("Unable to remove OCR lines for reimported photo: %s", err.message);
+        }
+        
+        try {
+            FaceTable.get_instance().remove(row.photo_id);
+        } catch (DatabaseError err) {
+            GLib.warning("Unable to remove faces for reimported photo: %s", err.message);
         }
     }
 
@@ -523,6 +529,12 @@ public class PhotoTable : DatabaseTable {
             GLib.warning("Unable to copy OCR lines for duplicated photo: %s", err.message);
         }
         
+        try {
+            FaceTable.get_instance().copy_for_photo(photo_id, duplicate_id);
+        } catch (DatabaseError err) {
+            GLib.warning("Unable to copy faces for duplicated photo: %s", err.message);
+        }
+        
         return duplicate_id;
     }
     
@@ -560,10 +572,18 @@ public class PhotoTable : DatabaseTable {
         assert(res == Sqlite.OK);
         
         while ((res = select.step()) == Sqlite.ROW) {
+            PhotoID photo_id = PhotoID(select.column_int64(0));
             try {
-                OcrLineTable.get_instance().remove(PhotoID(select.column_int64(0)));
+                OcrLineTable.get_instance().remove(photo_id);
             } catch (DatabaseError err) {
                 GLib.warning("Unable to remove OCR lines for %s: %s", file.get_path(),
+                    err.message);
+            }
+            
+            try {
+                FaceTable.get_instance().remove(photo_id);
+            } catch (DatabaseError err) {
+                GLib.warning("Unable to remove faces for %s: %s", file.get_path(),
                     err.message);
             }
         }
@@ -587,6 +607,7 @@ public class PhotoTable : DatabaseTable {
     
     public void remove(PhotoID photo_id) throws DatabaseError {
         OcrLineTable.get_instance().remove(photo_id);
+        FaceTable.get_instance().remove(photo_id);
         delete_by_id(photo_id.id);
     }
     

@@ -1,0 +1,362 @@
+/* Copyright 2026
+ *
+ * This software is licensed under the GNU Lesser General Public License
+ * (version 2.1 or later).  See the COPYING file in this distribution.
+ */
+
+public class PersonRow : Object {
+    public int64 id = 0;
+    public string? name = null;
+    public int face_count = 0;
+    public double[] centroid = new double[0];
+    public time_t time_created = 0;
+    public time_t time_updated = 0;
+}
+
+/**
+ * People (face clusters) in the library.
+ *
+ * A person is created automatically when a face cannot be matched to an
+ * existing cluster.  Names are always user-assigned; clustering never invents
+ * an identity.  Centroid vectors use the same embedding space as FaceTable and
+ * are stored normalized.
+ */
+public class PersonTable : DatabaseTable {
+    private static PersonTable? instance = null;
+    public const double DEFAULT_THRESHOLD = 0.45;
+    
+    private PersonTable() {
+        set_table_name("PersonTable");
+        
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("CREATE TABLE IF NOT EXISTS PersonTable ("
+            + "id INTEGER PRIMARY KEY, "
+            + "name TEXT, "
+            + "face_count INTEGER DEFAULT 0, "
+            + "centroid TEXT NOT NULL DEFAULT '', "
+            + "time_created INTEGER, "
+            + "time_updated INTEGER"
+            + ")", -1, out stmt);
+        assert(res == Sqlite.OK);
+        if (stmt.step() != Sqlite.DONE)
+            fatal("create PersonTable", res);
+    }
+    
+    public static PersonTable get_instance() {
+        if (instance == null)
+            instance = new PersonTable();
+        
+        return instance;
+    }
+    
+    public Gee.ArrayList<PersonRow> get_all() {
+        Gee.ArrayList<PersonRow> people = new Gee.ArrayList<PersonRow>();
+        
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT p.id, p.name, p.face_count, p.centroid, "
+            + "p.time_created, p.time_updated, "
+            + "(SELECT COUNT(*) FROM FaceTable f WHERE f.person_id=p.id) "
+            + "FROM PersonTable p ORDER BY p.name IS NULL, p.name COLLATE NOCASE, p.id",
+            -1, out stmt);
+        assert(res == Sqlite.OK);
+        
+        while ((res = stmt.step()) == Sqlite.ROW)
+            people.add(row_from_statement(stmt));
+        
+        return people;
+    }
+    
+    public PersonRow? get(int64 person_id) {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT p.id, p.name, p.face_count, p.centroid, "
+            + "p.time_created, p.time_updated, "
+            + "(SELECT COUNT(*) FROM FaceTable f WHERE f.person_id=p.id) "
+            + "FROM PersonTable p WHERE p.id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        
+        return (stmt.step() == Sqlite.ROW) ? row_from_statement(stmt) : null;
+    }
+    
+    /**
+     * Assigns a new face to the closest existing person when the cosine
+     * similarity is at least threshold, otherwise creates an unnamed person.
+     */
+    public int64 assign_face(int64 face_id, double[] embedding,
+        double threshold = DEFAULT_THRESHOLD) throws DatabaseError {
+        if (embedding.length == 0)
+            return -1;
+        
+        PersonRow? best = null;
+        double best_score = -2.0;
+        foreach (PersonRow person in get_all()) {
+            if (person.centroid.length != embedding.length || person.face_count <= 0)
+                continue;
+            
+            double score = cosine(person.centroid, embedding);
+            if (score > best_score) {
+                best_score = score;
+                best = person;
+            }
+        }
+        
+        if (best != null && best_score >= threshold) {
+            add_existing_face(best.id, embedding);
+            FaceTable.get_instance().set_person(face_id, best.id);
+            
+            return best.id;
+        }
+        
+        int64 person_id = create(null, embedding);
+        FaceTable.get_instance().set_person(face_id, person_id);
+        
+        return person_id;
+    }
+    
+    public int64 create(string? name, double[] embedding) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("INSERT INTO PersonTable "
+            + "(name, face_count, centroid, time_created, time_updated) "
+            + "VALUES (?, ?, ?, ?, ?)", -1, out stmt);
+        assert(res == Sqlite.OK);
+        
+        if (name != null)
+            res = stmt.bind_text(1, name);
+        else
+            res = stmt.bind_null(1);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(2, embedding.length > 0 ? 1 : 0);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(3, FaceTable.encode_embedding(normalize(embedding)));
+        assert(res == Sqlite.OK);
+        time_t now = (time_t) now_sec();
+        res = stmt.bind_int64(4, (int64) now);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(5, (int64) now);
+        assert(res == Sqlite.OK);
+        
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PersonTable.create", res);
+        
+        return db.last_insert_rowid();
+    }
+    
+    /**
+     * Adds a face that already belongs to a person, for example when a photo is
+     * duplicated, without changing the face's person assignment.
+     */
+    public void add_existing_face(int64 person_id, double[] embedding)
+        throws DatabaseError {
+        PersonRow? person = get(person_id);
+        if (person == null)
+            return;
+        
+        int count = person.face_count + 1;
+        double[] sum = new double[embedding.length];
+        for (int ctr = 0; ctr < embedding.length; ctr++) {
+            double previous = (ctr < person.centroid.length)
+                ? person.centroid[ctr] * person.face_count : 0.0;
+            sum[ctr] = previous + embedding[ctr];
+        }
+        
+        update_centroid(person_id, count, normalize(sum));
+    }
+    
+    public void unassign_face(int64 person_id, double[] embedding) throws DatabaseError {
+        PersonRow? person = get(person_id);
+        if (person == null)
+            return;
+        
+        int count = person.face_count - 1;
+        if (count <= 0) {
+            if (person.name == null)
+                delete_person(person_id, false);
+            else
+                update_centroid(person_id, 0, new double[0]);
+            
+            return;
+        }
+        
+        double[] sum = new double[embedding.length];
+        for (int ctr = 0; ctr < embedding.length; ctr++) {
+            double previous = (ctr < person.centroid.length)
+                ? person.centroid[ctr] * person.face_count : 0.0;
+            sum[ctr] = previous - embedding[ctr];
+        }
+        
+        update_centroid(person_id, count, normalize(sum));
+    }
+    
+    public void rename(int64 person_id, string? name) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE PersonTable SET name=?, time_updated=? WHERE id=?",
+            -1, out stmt);
+        assert(res == Sqlite.OK);
+        if (name != null && name.strip() != "")
+            res = stmt.bind_text(1, name.strip());
+        else
+            res = stmt.bind_null(1);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(2, (int64) now_sec());
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(3, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PersonTable.rename", res);
+    }
+    
+    public void merge(int64 target_id, int64 source_id) throws DatabaseError {
+        if (target_id == source_id)
+            return;
+        
+        PersonRow? target = get(target_id);
+        PersonRow? source = get(source_id);
+        if (target == null || source == null)
+            return;
+        
+        int count = target.face_count + source.face_count;
+        int dimension = int.max(target.centroid.length, source.centroid.length);
+        double[] sum = new double[dimension];
+        for (int ctr = 0; ctr < dimension; ctr++) {
+            double target_value = (ctr < target.centroid.length)
+                ? target.centroid[ctr] * target.face_count : 0.0;
+            double source_value = (ctr < source.centroid.length)
+                ? source.centroid[ctr] * source.face_count : 0.0;
+            sum[ctr] = target_value + source_value;
+        }
+        
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceTable SET person_id=? WHERE person_id=?",
+            -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, target_id);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(2, source_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PersonTable.merge.faces", res);
+        
+        if (target.name == null && source.name != null)
+            rename(target_id, source.name);
+        
+        update_centroid(target_id, count, normalize(sum));
+        delete_person(source_id, false);
+    }
+    
+    /**
+     * Deletes a person.  When delete_faces is true its detected faces are
+     * removed as well; otherwise they are left unassigned for a future pass.
+     */
+    public void delete_person(int64 person_id, bool delete_faces = true)
+        throws DatabaseError {
+        if (delete_faces)
+            FaceTable.get_instance().remove_for_person(person_id);
+        else
+            FaceTable.get_instance().clear_person(person_id);
+        
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("DELETE FROM PersonTable WHERE id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PersonTable.delete_person", res);
+    }
+    
+    public int64[] search_photos(string word) {
+        int64[] ids = new int64[0];
+        if (word.strip() == "")
+            return ids;
+        
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT DISTINCT f.photo_id FROM FaceTable f "
+            + "JOIN PersonTable p ON p.id=f.person_id "
+            + "WHERE p.name IS NOT NULL AND LOWER(p.name) LIKE ? ORDER BY f.photo_id",
+            -1, out stmt);
+        if (res != Sqlite.OK)
+            return ids;
+        
+        res = stmt.bind_text(1, "%%%s%%".printf(word.strip().down()));
+        if (res != Sqlite.OK)
+            return ids;
+        
+        while (stmt.step() == Sqlite.ROW)
+            ids += stmt.column_int64(0);
+        
+        return ids;
+    }
+    
+    private void update_centroid(int64 person_id, int count, double[] centroid)
+        throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE PersonTable SET face_count=?, centroid=?, "
+            + "time_updated=? WHERE id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(1, count);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(2, FaceTable.encode_embedding(centroid));
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(3, (int64) now_sec());
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(4, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PersonTable.update_centroid", res);
+    }
+    
+    private static PersonRow row_from_statement(Sqlite.Statement stmt) {
+        PersonRow person = new PersonRow();
+        person.id = stmt.column_int64(0);
+        person.name = stmt.column_text(1);
+        person.face_count = stmt.column_int(6);
+        person.centroid = FaceTable.decode_embedding(stmt.column_text(3));
+        person.time_created = (time_t) stmt.column_int64(4);
+        person.time_updated = (time_t) stmt.column_int64(5);
+        
+        return person;
+    }
+    
+    public static double cosine(double[] a, double[] b) {
+        if (a.length != b.length || a.length == 0)
+            return -2.0;
+        
+        double product = 0.0;
+        double norm_a = 0.0;
+        double norm_b = 0.0;
+        for (int ctr = 0; ctr < a.length; ctr++) {
+            product += a[ctr] * b[ctr];
+            norm_a += a[ctr] * a[ctr];
+            norm_b += b[ctr] * b[ctr];
+        }
+        
+        if (norm_a <= 0.0 || norm_b <= 0.0)
+            return -2.0;
+        
+        return product / (Math.sqrt(norm_a) * Math.sqrt(norm_b));
+    }
+    
+    private static double[] normalize(double[] values) {
+        if (values.length == 0)
+            return values;
+        
+        double sum = 0.0;
+        for (int ctr = 0; ctr < values.length; ctr++)
+            sum += values[ctr] * values[ctr];
+        
+        if (sum <= 0.0)
+            return values;
+        
+        double norm = Math.sqrt(sum);
+        double[] result = new double[values.length];
+        for (int ctr = 0; ctr < values.length; ctr++)
+            result[ctr] = values[ctr] / norm;
+        
+        return result;
+    }
+}

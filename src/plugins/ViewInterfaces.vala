@@ -19,7 +19,51 @@
  */
 namespace Spit.Views {
 
-public const int CURRENT_INTERFACE = 0;
+public const int CURRENT_INTERFACE = 1;
+
+/**
+ * A lightweight person record for views.  The host owns the database and
+ * passes plain values so view plugins never need application-only types.
+ */
+public class PersonSummary : Object {
+    public int64 id { get; private set; }
+    public string? name { get; private set; }
+    public int64 cover_face_id { get; private set; }
+    public int face_count { get; private set; }
+    
+    public PersonSummary(int64 id, string? name, int64 cover_face_id, int face_count) {
+        this.id = id;
+        this.name = name;
+        this.cover_face_id = cover_face_id;
+        this.face_count = face_count;
+    }
+}
+
+/**
+ * Host services offered to library views that present face data.
+ */
+public interface HostInterface : Spit.HostInterface {
+    public abstract PersonSummary[] get_people();
+    public abstract int64[] get_person_photo_ids(int64 person_id);
+    public abstract Gdk.Pixbuf? get_face_thumbnail(int64 face_id, int size);
+    public abstract Gdk.Pixbuf? get_photo_thumbnail(int64 photo_id, int size);
+    public abstract void rename_person(int64 person_id, string? name);
+    public abstract void merge_people(int64 target_person_id, int64 source_person_id);
+    public abstract void delete_person(int64 person_id);
+    public abstract void open_photo(int64 photo_id);
+    
+    //
+    // For future expansion.
+    //
+    protected virtual void reserved0() {}
+    protected virtual void reserved1() {}
+    protected virtual void reserved2() {}
+    protected virtual void reserved3() {}
+    protected virtual void reserved4() {}
+    protected virtual void reserved5() {}
+    protected virtual void reserved6() {}
+    protected virtual void reserved7() {}
+}
 
 /**
  * Search controls a view wants the host to show.  The names mirror the host's
@@ -64,7 +108,7 @@ public interface Descriptor : Object, Spit.Pluggable {
      * Creates the widget shown by the host.  Called on the GTK main thread.
      * The returned widget is owned by the host after return.
      */
-    public abstract Gtk.Widget create_view_widget();
+    public abstract Gtk.Widget create_view_widget(HostInterface host);
     
     //
     // For future expansion.

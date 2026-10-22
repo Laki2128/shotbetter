@@ -60,6 +60,10 @@ public abstract class SearchViewFilter : ViewFilter {
     private string? ocr_search_word = null;
     private Gee.HashSet<int64?>? ocr_search_matches = null;
     
+    // Cached person-name search.  A photo can match any named person in it.
+    private string? face_search_word = null;
+    private Gee.HashSet<int64?>? face_search_matches = null;
+    
     // Returns a bitmask of SearchFilterCriteria.
     // IMPORTANT: There is no signal on this, changing this value after the
     // view filter is installed will NOT update the GUI.
@@ -153,6 +157,8 @@ public abstract class SearchViewFilter : ViewFilter {
         search_filter_words = search_filter != null ? search_filter.split(" ") : null;
         ocr_search_word = null;
         ocr_search_matches = null;
+        face_search_word = null;
+        face_search_matches = null;
     }
     
     public void clear_search_filter() {
@@ -160,6 +166,8 @@ public abstract class SearchViewFilter : ViewFilter {
         search_filter_words = null;
         ocr_search_word = null;
         ocr_search_matches = null;
+        face_search_word = null;
+        face_search_matches = null;
     }
     
     protected bool matches_ocr(MediaSource source, string word) {
@@ -175,6 +183,21 @@ public abstract class SearchViewFilter : ViewFilter {
             return false;
         
         return ocr_search_matches.contains(((Photo) source).get_photo_id().id);
+    }
+    
+    protected bool matches_face_person(MediaSource source, string word) {
+        if (!(source is LibraryPhoto))
+            return false;
+        
+        if (face_search_word != word) {
+            face_search_word = word;
+            face_search_matches = new Gee.HashSet<int64?>();
+            foreach (int64 photo_id in PersonTable.get_instance().search_photos(word))
+                face_search_matches.add(photo_id);
+        }
+        
+        return face_search_matches != null
+            && face_search_matches.contains(((Photo) source).get_photo_id().id);
     }
     
     public bool get_rating_allow_higher() {
@@ -260,6 +283,9 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
                 }
                 
                 if (matches_ocr(source, word))
+                    continue;
+                
+                if (matches_face_person(source, word))
                     continue;
                 
                 // failed all tests (this even works if none of the Indexables have strings,

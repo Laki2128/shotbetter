@@ -14,6 +14,8 @@ UNIT_FILES := \
     DatabaseTable.vala \
     PhotoTable.vala \
     OcrLineTable.vala \
+    FaceTable.vala \
+    PersonTable.vala \
     EventTable.vala \
     TagTable.vala \
     AlbumTable.vala \

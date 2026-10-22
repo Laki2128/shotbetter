@@ -162,19 +162,52 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 
 ## Current feature templates
 
-- `plugins/shotbetter-face-detection/` advertises `FACES` and returns no
-  results. It is disabled by default; a real detector must be added there.
+- `plugins/shotbetter-face-detection/` is a working local face detector and
+  recognizer. See the face recognition section below.
 - `plugins/shotbetter-labels/` advertises `OBJECT_LABELS | SCENE_LABELS` and
-  returns no results. It is also disabled by default.
+  returns no results. It is disabled by default.
 - `plugins/shotbetter-people/` supplies the **People** sidebar view through
   the `Spit.Views` extension point. It is enabled by default but declares
   `FACES` as a required capability, so the host only adds it to the sidebar
   while face detection is enabled. Its `SearchCapabilities.TEXT` request gives
   the overview a text-only search bar; a future person detail view can request
   the full filter set.
-- These templates exercise the existing media-analysis and view extension
-  points. Do not treat their presence as proof that detection, clustering, or
-  persistence exists; those remain unimplemented.
+- The People view is no longer a placeholder. It reads people, face crops and
+  photo IDs through `Spit.Views.HostInterface` and supports rename, merge,
+  forget, and opening a photo.
+
+## Current face recognition integration
+
+- `plugins/shotbetter-face-detection/` is disabled by default. It requires
+  OpenCV 4 development files to build the helper. If OpenCV is absent the Vala
+  plugin still builds, but face analysis reports no results.
+- The helper is deliberately out of process. It applies EXIF orientation,
+  downscales large images for detection, filters tiny faces, aligns each face,
+  extracts an L2-normalized SFace embedding, and returns a line-oriented
+  protocol over stdin/stdout. A crash or missing model cannot take down the
+  GTK host.
+- Models are bundled under `plugins/shotbetter-face-detection/models/`:
+  YuNet (MIT) and SFace (Apache-2.0). Keep their license files with the models.
+- `src/analysis/FaceIndexer.vala` is the host-side queue and persistence
+  pipeline. It runs on one worker, writes results on the GTK loop, and emits
+  `started`, `progress`, `finished`, `status_changed` and `changed`.
+- `FaceTable` stores normalized boxes, confidence, quality, embedding text,
+  model ID and person ID. `PersonTable` stores cluster centroids and names.
+  Both are created on demand; the schema version does not need to change for
+  these new tables. Photo deletion, duplication, reimport, rename and forget
+  paths maintain the rows.
+- Clustering is conservative online centroid matching: a new face joins an
+  existing person only when cosine similarity meets the plugin's
+  `cluster_threshold` setting (default 0.45); otherwise it creates an unnamed
+  person. Users merge or split clusters manually. Never invent a person name.
+- `PersonTable.search_photos()` feeds person-name matches into `SearchFilter`,
+  analogous to OCR line search. A photo matches if any named person in it
+  matches the word.
+- The photo view's **View → Show Face Boxes** toggle draws face boxes.
+  **Photos → Recognize Faces** is hidden unless a `FACES` provider is enabled.
+- `sqlite` face data is biometric data: keep processing local, keep automatic
+  indexing opt-in, and provide the Forget action. Do not upload images or
+  embeddings.
 
 ## Current OCR integration
 

@@ -73,6 +73,12 @@ sudo pacman -S base-devel pkgconf gtk2 glib2 gstreamer gst-plugins-base \
     gexiv2 sqlite libexif libxml2 libgudev libgphoto2 libraw cairo
 ```
 
+The optional face recognition helper needs OpenCV 4 development headers and
+the core, imgproc, imgcodecs, objdetect, dnn and flann modules. Install
+`libopencv-dev` on Debian/Ubuntu, `opencv-devel` on Fedora, or `opencv` on
+Arch. If OpenCV is not present, `./build.sh all` still builds the Vala plugin
+but skips the helper and face recognition reports no results at runtime.
+
 ## Build environment
 
 The `shotbetter-buildenv` directory contains:

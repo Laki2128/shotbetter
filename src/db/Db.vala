@@ -235,6 +235,12 @@ private VerifyResult upgrade_database(int version) {
 
     version = 13;
 
+    //
+    // FaceTable and PersonTable are created on demand by FaceTable and
+    // PersonTable.  They hold detected faces, embeddings and person clusters.
+    // No schema-version bump is needed for new tables.
+    //
+
     assert(version == DatabaseTable.SCHEMA_VERSION);
     VersionTable.get_instance().update_version(version, Resources.APP_VERSION);
     

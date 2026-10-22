@@ -38,6 +38,7 @@
             <menuitem name="ViewRatings" action="ViewRatings" />
             <menuitem name="DisplayOcrPanel" action="CommonDisplayOcrPanel" />
             <menuitem name="ShowOcrOverlay" action="ShowOcrOverlay" />
+            <menuitem name="ShowFaceOverlay" action="ShowFaceOverlay" />
             <separator />
             <menu name="SortEvents" action="CommonSortEvents">
                 <menuitem name="SortEventsAscending" action="CommonSortEventsAscending" />
