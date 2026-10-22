@@ -169,6 +169,7 @@ public class LibraryWindow : AppWindow {
     private static Gee.HashSet<string> initial_camera_uris = new Gee.HashSet<string>();
     
     private bool is_search_toolbar_visible = true;
+    private bool is_ocr_panel_visible = false;
     
     // Want to instantiate this in the constructor rather than here because the search bar has its
     // own UIManager which will suck up the accelerators, and we want them to be associated with
@@ -448,6 +449,12 @@ public class LibraryWindow : AppWindow {
         searchbar.label = _("_Search Bar");
         searchbar.tooltip = _("Display the search bar");
         actions += searchbar;
+        
+        Gtk.ToggleActionEntry ocr_panel = { "CommonDisplayOcrPanel", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_display_ocr_panel, is_ocr_panel_visible };
+        ocr_panel.label = _("Text in _This Photo");
+        ocr_panel.tooltip = _("Display recognized text beside the photo");
+        actions += ocr_panel;
         
         return actions;
     }
@@ -1125,7 +1132,7 @@ public class LibraryWindow : AppWindow {
     
     private void update_ocr_panel(Page? page) {
         LibraryPhotoPage? photo_page = page as LibraryPhotoPage;
-        if (photo_page == null) {
+        if (photo_page == null || !is_ocr_panel_visible) {
             ocr_panel.hide();
             ocr_panel.set_photo(null);
             
@@ -1135,6 +1142,17 @@ public class LibraryWindow : AppWindow {
         ocr_panel.set_photo(photo_page.get_photo());
         ocr_panel.set_boxes_active(photo_page.has_ocr_overlay());
         ocr_panel.show();
+    }
+    
+    private void on_display_ocr_panel(Gtk.Action action) {
+        show_ocr_panel(((Gtk.ToggleAction) action).get_active());
+    }
+    
+    public void show_ocr_panel(bool display) {
+        is_ocr_panel_visible = display;
+        Config.get_instance().set_display_ocr_panel(display);
+        
+        update_ocr_panel(get_current_page());
     }
     
     private void on_photo_view_changed(Photo? photo) {
@@ -1260,6 +1278,12 @@ public class LibraryWindow : AppWindow {
         assert(searchbar_action != null);
         is_search_toolbar_visible = Config.get_instance().get_display_search_bar();
         searchbar_action.set_active(is_search_toolbar_visible);
+
+        Gtk.ToggleAction? ocr_panel_action = get_common_action("CommonDisplayOcrPanel")
+            as Gtk.ToggleAction;
+        assert(ocr_panel_action != null);
+        is_ocr_panel_visible = Config.get_instance().get_display_ocr_panel();
+        ocr_panel_action.set_active(is_ocr_panel_visible);
 
         Gtk.RadioAction? sort_events_action = get_common_action("CommonSortEventsAscending")
             as Gtk.RadioAction;

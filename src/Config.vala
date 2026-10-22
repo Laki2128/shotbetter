@@ -699,6 +699,14 @@ public class Config {
         return get_bool("/apps/shotbetter/preferences/ui/display_extended_properties", false);
     }
 
+    public bool set_display_ocr_panel(bool display) {
+        return set_bool("/apps/shotbetter/preferences/ui/display_ocr_panel", display);
+    }
+
+    public bool get_display_ocr_panel() {
+        return get_bool("/apps/shotbetter/preferences/ui/display_ocr_panel", false);
+    }
+
     public bool set_display_photo_titles(bool display) {
         return set_bool("/apps/shotbetter/preferences/ui/display_photo_titles", display);
     }

@@ -154,7 +154,9 @@ being recognized. To read the full text found in one photo, select it and use
 the text can be copied from that window. The single-photo view has a **Text in
 this photo** side panel showing status, recognized text, line count and
 confidence, with **Recognize/Re-run**, **Cancel**, **Copy** and **Show boxes**
-controls. **View > Show Text Boxes** also outlines recognized regions. OCR text
+controls. The panel is hidden by default; enable it with **View > Text in This
+Photo** and the choice is remembered between sessions. **View > Show Text
+Boxes** also outlines recognized regions. OCR text
 is stored with line-level boxes and indexed for fast search. To change the OCR
 language or enable automatic OCR, select **Tesseract OCR** under **Edit >
 Preferences > Plugins** and click **Settings**.

@@ -195,7 +195,9 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   `FAILED`) and supports cancelling queued or running jobs.
 - `src/library/OcrPanel.vala` is the **Text in this photo** side panel. It shows
   status, text, line count/confidence, and provides recognize/re-run, cancel,
-  copy and box-overlay controls.
+  copy and box-overlay controls. It is hidden by default and toggled from
+  **View → Text in This Photo**; the choice is stored in the
+  `display_ocr_panel` setting.
 - OCR text is stored in `PhotoTable.ocr_text` (schema version 13) and exposed
   through `Photo.get_ocr_text()` / `Photo.set_ocr_text()`. The full text is also
   mirrored to `OcrLineTable`, which keeps per-line normalized boxes,

@@ -36,6 +36,7 @@
             <menuitem name="DisplayExtendedProperties" action="CommonDisplayExtendedProperties" />
             <separator />
             <menuitem name="ViewRatings" action="ViewRatings" />
+            <menuitem name="DisplayOcrPanel" action="CommonDisplayOcrPanel" />
             <menuitem name="ShowOcrOverlay" action="ShowOcrOverlay" />
             <separator />
             <menu name="SortEvents" action="CommonSortEvents">
