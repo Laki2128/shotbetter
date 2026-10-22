@@ -177,11 +177,16 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 
 - `plugins/shotbetter-ocr/` implements `Spit.MediaAnalysis.Descriptor` for
   Tesseract and advertises `OCR`. It is a core plugin, enabled by default when
-  the module is installed, but does nothing if `tesseract` is absent.
+  the module is installed, but does nothing if `tesseract` is absent. It
+  applies EXIF orientation, upscales small images, normalizes to grayscale
+  with contrast stretching, and runs Tesseract's LSTM engine with TSV output.
+  It starts with PSM 3 and only tries PSM 6/11 when confidence is low.
+- `OcrIndexer` uses a bounded worker pool (up to three Tesseract processes) so
+  multi-photo batches finish faster without saturating the machine.
 - The host-side indexer is `src/analysis/OcrIndexer.vala`. It runs analysis on
-  a single background thread and writes results back on the GTK loop. Imported
-  photos are indexed automatically; **Photos → Recognize Text** re-indexes the
-  current selection.
+  a small bounded worker pool and writes results back on the GTK loop.
+  Imported photos are indexed automatically; **Photos → Recognize Text**
+  re-indexes the current selection.
 - OCR text is stored in `PhotoTable.ocr_text` (schema version 13) and exposed
   through `Photo.get_ocr_text()` / `Photo.set_ocr_text()`. It is included in
   the search keywords and shown in the extended information dialog.

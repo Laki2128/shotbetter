@@ -1,10 +1,16 @@
 /* Copyright 2026
  *
- * Basic local OCR for Shotbetter.
+ * Local OCR for Shotbetter.
  *
  * This plugin implements the Spit.MediaAnalysis extension point and delegates
  * text recognition to the system Tesseract executable.  It never uploads an
- * image: the image path is passed directly to a local process.
+ * image: a locally preprocessed copy is passed to a local process.
+ *
+ * The pipeline is deliberately modest but practical:
+ *   - apply EXIF orientation and upscale small images
+ *   - normalize to grayscale and stretch contrast
+ *   - run Tesseract's LSTM engine with TSV output
+ *   - try alternate page-segmentation modes only when confidence is low
  *
  * This software is licensed under the GNU Lesser General Public License
  * (version 2.1 or later).  See the COPYING file in this distribution.
@@ -48,8 +54,14 @@ private class OcrModule : Object, Spit.Module {
 private class TesseractOcrDescriptor : Object, Spit.Pluggable,
     Spit.MediaAnalysis.Descriptor, Spit.Configurable {
     public const string ID = "org.laki.shotbetter.ocr.tesseract";
+    
     private const string DEFAULT_LANGUAGE = "eng";
     private const string LANGUAGE_ENV = "SHOTBETTER_OCR_LANG";
+    private const double GOOD_ENOUGH_CONFIDENCE = 65.0;
+    private const double EXCELLENT_CONFIDENCE = 80.0;
+    private const int TINY_IMAGE_DIMENSION = 600;
+    private const int SMALL_IMAGE_DIMENSION = 1200;
+    private const int MAX_IMAGE_DIMENSION = 4000;
     
     public int get_pluggable_interface(int min_host_interface, int max_host_interface) {
         return Spit.negotiate_interfaces(min_host_interface, max_host_interface,
@@ -142,48 +154,69 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
         if (language == "")
             language = DEFAULT_LANGUAGE;
         
-        string[] argv = {
-            "tesseract",
-            item.file.get_path(),
-            "stdout",
-            "-l",
-            language,
-            "--psm",
-            "3"
-        };
+        host.report_progress(0.05, "Preparing image");
         
-        host.report_progress(0.1, "Starting Tesseract");
-        
-        string standard_output;
-        string standard_error;
-        int wait_status = 0;
-        bool launched;
+        string? temp_path = null;
         try {
-            launched = Process.spawn_sync(null, argv, null, SpawnFlags.SEARCH_PATH,
-                null, out standard_output, out standard_error, out wait_status);
-        } catch (SpawnError err) {
-            throw new IOError.FAILED("Unable to run tesseract: %s".printf(err.message));
-        }
-        
-        if (host.is_cancelled())
+            Gdk.Pixbuf? prepared = prepare_image(item);
+            if (prepared == null) {
+                host.report_progress(1.0, "No image data");
+                return results;
+            }
+            
+            temp_path = make_temp_path();
+            prepared.save(temp_path, "png", "compression", "9", null);
+            
+            if (host.is_cancelled())
+                return results;
+            
+            // PSM 3 (automatic layout) is the best first guess for most photos.
+            // Fall back to PSM 6 (single block) and PSM 11 (sparse text) only when
+            // the result is weak, which keeps the common case fast.
+            string[] modes = { "3", "6", "11" };
+            string best_text = "";
+            double best_confidence = 0.0;
+            
+            for (int ctr = 0; ctr < modes.length; ctr++) {
+                if (host.is_cancelled())
+                    return results;
+                
+                host.report_progress(0.2 + (0.2 * ctr), "Recognizing text");
+                
+                string candidate_text;
+                double candidate_confidence;
+                if (!run_tesseract(temp_path, language, modes[ctr],
+                    out candidate_text, out candidate_confidence)) {
+                    continue;
+                }
+                
+                if (is_better_result(candidate_text, candidate_confidence,
+                    best_text, best_confidence)) {
+                    best_text = candidate_text;
+                    best_confidence = candidate_confidence;
+                }
+                
+                if (best_text != "" && best_confidence >= GOOD_ENOUGH_CONFIDENCE)
+                    break;
+            }
+            
+            if (host.is_cancelled())
+                return results;
+            
+            if (best_text == "") {
+                host.report_progress(1.0, "No text found");
+                return results;
+            }
+            
+            host.report_progress(1.0, "Text recognized");
+            results += Spit.MediaAnalysis.Result.text(best_text,
+                best_confidence / 100.0, language);
+            
             return results;
-        
-        if (!launched || wait_status != 0) {
-            debug("Tesseract exited with status %d for %s", wait_status,
-                item.file.get_path());
-            return results;
+        } finally {
+            if (temp_path != null)
+                FileUtils.unlink(temp_path);
         }
-        
-        string text = clean_text(standard_output);
-        if (text == "") {
-            host.report_progress(1.0, "No text found");
-            return results;
-        }
-        
-        host.report_progress(1.0, "Text recognized");
-        results += Spit.MediaAnalysis.Result.text(text, 0.0, language);
-        
-        return results;
     }
     
     private string get_language(Spit.MediaAnalysis.HostInterface host) {
@@ -198,21 +231,298 @@ private class TesseractOcrDescriptor : Object, Spit.Pluggable,
         return DEFAULT_LANGUAGE;
     }
     
-    // Tesseract terminates pages with a form feed and often adds blank lines.  Keep the text
-    // readable for the properties pane while making the search index compact.
-    private string clean_text(string raw) {
-        string text = raw.replace("\r\n", "\n").replace("\r", "\n").replace("\f", "\n");
-        StringBuilder builder = new StringBuilder();
-        foreach (string line in text.split("\n")) {
-            string trimmed = line.strip();
-            if (trimmed == "")
-                continue;
-            
-            if (builder.len > 0)
-                builder.append_c('\n');
-            builder.append(trimmed);
+    private string make_temp_path() {
+        return Path.build_filename(Environment.get_tmp_dir(),
+            "shotbetter-ocr-%u-%u.png".printf((uint) (get_real_time() & 0xFFFFFFFF),
+            GLib.Random.next_int()));
+    }
+    
+    private Gdk.Pixbuf? prepare_image(Spit.MediaAnalysis.MediaItem item) {
+        Gdk.Pixbuf source;
+        try {
+            source = new Gdk.Pixbuf.from_file(item.file.get_path());
+        } catch (Error err) {
+            warning("Unable to decode %s for OCR: %s", item.file.get_path(), err.message);
+            return null;
         }
         
-        return builder.str;
+        Gdk.Pixbuf oriented = apply_orientation(source, item.orientation);
+        Gdk.Pixbuf scaled = scale_for_ocr(oriented);
+        
+        return grayscale_with_contrast(scaled);
+    }
+    
+    private Gdk.Pixbuf apply_orientation(Gdk.Pixbuf source, int orientation) {
+        Gdk.Pixbuf? result = source;
+        
+        switch (orientation) {
+            case 2:
+                result = source.flip(true);
+            break;
+            
+            case 3:
+                result = source.rotate_simple(Gdk.PixbufRotation.UPSIDEDOWN);
+            break;
+            
+            case 4:
+                result = source.flip(false);
+            break;
+            
+            case 5:
+                Gdk.Pixbuf? rotated_cw = source.rotate_simple(Gdk.PixbufRotation.CLOCKWISE);
+                if (rotated_cw != null)
+                    result = rotated_cw.flip(true);
+            break;
+            
+            case 6:
+                result = source.rotate_simple(Gdk.PixbufRotation.CLOCKWISE);
+            break;
+            
+            case 7:
+                Gdk.Pixbuf? rotated_ccw = source.rotate_simple(Gdk.PixbufRotation.COUNTERCLOCKWISE);
+                if (rotated_ccw != null)
+                    result = rotated_ccw.flip(true);
+            break;
+            
+            case 8:
+                result = source.rotate_simple(Gdk.PixbufRotation.COUNTERCLOCKWISE);
+            break;
+            
+            default:
+            break;
+        }
+        
+        return (result != null) ? result : source;
+    }
+    
+    private Gdk.Pixbuf scale_for_ocr(Gdk.Pixbuf source) {
+        int width = source.get_width();
+        int height = source.get_height();
+        int max_dimension = (width > height) ? width : height;
+        int target_width = width;
+        int target_height = height;
+        
+        if (max_dimension > MAX_IMAGE_DIMENSION) {
+            double ratio = (double) MAX_IMAGE_DIMENSION / (double) max_dimension;
+            target_width = (int) (width * ratio);
+            target_height = (int) (height * ratio);
+        } else if (max_dimension < TINY_IMAGE_DIMENSION) {
+            target_width = width * 3;
+            target_height = height * 3;
+        } else if (max_dimension < SMALL_IMAGE_DIMENSION) {
+            target_width = width * 2;
+            target_height = height * 2;
+        }
+        
+        if (target_width == width && target_height == height)
+            return source;
+        
+        Gdk.Pixbuf? scaled = source.scale_simple(target_width, target_height,
+            Gdk.InterpType.BILINEAR);
+        
+        return (scaled != null) ? scaled : source;
+    }
+    
+    // Convert to grayscale, flatten alpha onto white, and stretch the 2nd..98th
+    // percentile range to full contrast.  Tesseract does its own binarization;
+    // this mainly helps low-contrast photos and screenshots.
+    private Gdk.Pixbuf grayscale_with_contrast(Gdk.Pixbuf source) {
+        int width = source.get_width();
+        int height = source.get_height();
+        int channels = source.get_n_channels();
+        int stride = source.get_rowstride();
+        unowned uint8[] pixels = source.get_pixels();
+        
+        int pixel_count = width * height;
+        uint8[] luminance = new uint8[pixel_count];
+        int[] histogram = new int[256];
+        
+        int index = 0;
+        for (int y = 0; y < height; y++) {
+            int row = y * stride;
+            for (int x = 0; x < width; x++) {
+                int offset = row + (x * channels);
+                int red = pixels[offset];
+                int green = pixels[offset + 1];
+                int blue = pixels[offset + 2];
+                int value = (red * 299 + green * 587 + blue * 114) / 1000;
+                
+                if (channels == 4) {
+                    int alpha = pixels[offset + 3];
+                    value = (value * alpha + 255 * (255 - alpha)) / 255;
+                }
+                
+                if (value < 0)
+                    value = 0;
+                else if (value > 255)
+                    value = 255;
+                
+                luminance[index++] = (uint8) value;
+                histogram[value]++;
+            }
+        }
+        
+        int cutoff = pixel_count / 50; // 2%
+        int low = 0;
+        int high = 255;
+        int cumulative = 0;
+        
+        for (int ctr = 0; ctr < 256; ctr++) {
+            cumulative += histogram[ctr];
+            if (cumulative >= cutoff) {
+                low = ctr;
+                break;
+            }
+        }
+        
+        cumulative = 0;
+        for (int ctr = 255; ctr >= 0; ctr--) {
+            cumulative += histogram[ctr];
+            if (cumulative >= cutoff) {
+                high = ctr;
+                break;
+            }
+        }
+        
+        int range = high - low;
+        if (range < 8)
+            range = 8;
+        
+        Gdk.Pixbuf result = new Gdk.Pixbuf(Gdk.Colorspace.RGB, false, 8, width, height);
+        unowned uint8[] output = result.get_pixels();
+        int output_stride = result.get_rowstride();
+        
+        index = 0;
+        for (int y = 0; y < height; y++) {
+            int row = y * output_stride;
+            for (int x = 0; x < width; x++) {
+                int value = ((luminance[index++] - low) * 255) / range;
+                if (value < 0)
+                    value = 0;
+                else if (value > 255)
+                    value = 255;
+                
+                int offset = row + (x * 3);
+                output[offset] = (uint8) value;
+                output[offset + 1] = (uint8) value;
+                output[offset + 2] = (uint8) value;
+            }
+        }
+        
+        return result;
+    }
+    
+    private bool run_tesseract(string image_path, string language, string psm,
+        out string text, out double confidence) {
+        text = "";
+        confidence = 0.0;
+        
+        string[] argv = {
+            "tesseract",
+            image_path,
+            "stdout",
+            "-l",
+            language,
+            "--oem",
+            "1",
+            "--psm",
+            psm,
+            "--dpi",
+            "300",
+            "tsv"
+        };
+        
+        string standard_output;
+        string standard_error;
+        int wait_status = 0;
+        bool launched;
+        try {
+            launched = Process.spawn_sync(null, argv, null, SpawnFlags.SEARCH_PATH,
+                null, out standard_output, out standard_error, out wait_status);
+        } catch (SpawnError err) {
+            debug("Unable to run tesseract: %s", err.message);
+            
+            return false;
+        }
+        
+        if (!launched || wait_status != 0) {
+            debug("Tesseract exited with status %d for %s", wait_status, image_path);
+            
+            return false;
+        }
+        
+        return parse_tsv(standard_output, out text, out confidence);
+    }
+    
+    private bool parse_tsv(string raw, out string text, out double confidence) {
+        StringBuilder builder = new StringBuilder();
+        string last_line_key = "";
+        bool first_line = true;
+        bool first_word_on_line = true;
+        double confidence_sum = 0.0;
+        int confidence_count = 0;
+        
+        foreach (string raw_line in raw.split("\n")) {
+            string line = raw_line.strip();
+            if (line == "")
+                continue;
+            
+            string[] fields = line.split("\t");
+            if (fields.length < 12)
+                continue;
+            
+            int level;
+            if (!int.try_parse(fields[0].strip(), out level) || level != 5)
+                continue; // only word rows (level 5)
+            
+            string word = fields[11].strip();
+            if (word == "")
+                continue;
+            
+            string line_key = "%s/%s/%s/%s".printf(fields[1], fields[2], fields[3], fields[4]);
+            if (line_key != last_line_key) {
+                if (!first_line)
+                    builder.append_c('\n');
+                first_line = false;
+                last_line_key = line_key;
+                first_word_on_line = true;
+            } else if (!first_word_on_line) {
+                builder.append_c(' ');
+            }
+            
+            builder.append(word);
+            first_word_on_line = false;
+            
+            double word_confidence;
+            if (double.try_parse(fields[10].strip(), out word_confidence) && word_confidence > 0.0) {
+                confidence_sum += word_confidence;
+                confidence_count++;
+            }
+        }
+        
+        text = builder.str.strip();
+        confidence = (confidence_count > 0) ? confidence_sum / confidence_count : 0.0;
+        
+        return text != "";
+    }
+    
+    private bool is_better_result(string candidate_text, double candidate_confidence,
+        string best_text, double best_confidence) {
+        if (candidate_text == "")
+            return false;
+        
+        if (best_text == "")
+            return true;
+        
+        if (candidate_confidence > best_confidence + 4.0)
+            return true;
+        
+        // If confidence is close, prefer the layout that found substantially more text.
+        if (candidate_confidence + 4.0 >= best_confidence
+            && candidate_text.length > (best_text.length * 3) / 2) {
+            return true;
+        }
+        
+        return false;
     }
 }

@@ -141,6 +141,8 @@ of a particular type. Saved searches in the sidebar keep a filter around for
 later.
 
 Shotbetter can recognize text in photos with the local Tesseract program.
+Images are automatically oriented, small images are upscaled, contrast is
+normalized, and alternate page-layout modes are tried when confidence is low.
 Newly imported photos are indexed automatically, and **Photos > Recognize
 Text** runs OCR again on the current selection. The recognized text is included
 in the normal search box, so you can find receipts, signs, documents and

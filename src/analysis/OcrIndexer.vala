@@ -29,7 +29,10 @@ public class OcrIndexer : Object {
     private bool active = false;
     
     private OcrIndexer() {
-        workers = new Workers(1, false);
+        // Tesseract runs out of process, so a small bounded pool gives a useful speed-up
+        // without loading the machine to the point where the UI becomes sluggish.
+        int threads = Workers.thread_per_cpu_minus_one().clamp(1, 3);
+        workers = new Workers(threads, false);
     }
     
     public static OcrIndexer get_instance() {
@@ -126,7 +129,7 @@ private class OcrJob : BackgroundJob {
             Dimensions dimensions = photo.get_dimensions();
             Spit.MediaAnalysis.MediaItem item = new Spit.MediaAnalysis.MediaItem(
                 photo.get_file(), photo.get_photo_id().id, false, dimensions.width,
-                dimensions.height, photo.get_title());
+                dimensions.height, photo.get_title(), (int) photo.get_orientation());
             
             Gee.Collection<Spit.MediaAnalysis.Result> results = analyze(item,
                 Spit.MediaAnalysis.Capabilities.OCR, get_cancellable());

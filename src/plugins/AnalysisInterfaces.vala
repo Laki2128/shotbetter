@@ -83,15 +83,19 @@ public class MediaItem : Object {
     public int width { get; private set; }
     public int height { get; private set; }
     public string? title { get; private set; }
+    // EXIF orientation (1-8).  Providers that decode the file themselves should apply this
+    // before running recognition.
+    public int orientation { get; private set; }
 
     public MediaItem(File file, int64 media_id, bool is_video, int width, int height,
-        string? title = null) {
+        string? title = null, int orientation = 1) {
         this.file = file;
         this.media_id = media_id;
         this.is_video = is_video;
         this.width = width;
         this.height = height;
         this.title = title;
+        this.orientation = orientation;
     }
 }
 
