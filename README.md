@@ -169,10 +169,10 @@ Shotbetter clusters similar faces into unnamed people; name them, merge
 clusters or forget a person from the **People** sidebar view. Automatic face
 indexing on import is opt-in in the plugin settings. Recognition runs entirely
 on your computer: images and face embeddings never leave the machine. Face
-data lives in the library database and is removed with the photos or through
-the **Forget** action. **View > Show Face Boxes** outlines detected faces in
-the single-photo view. Facially grouped photos are also searchable by person
-name.
+data lives in the library database. **Forget** removes only the person from the
+People list; the photos and their face detections stay in the library. **View >
+Show Face Boxes** outlines detected faces in the single-photo view. Facially
+grouped photos are also searchable by person name.
 
 ## Viewing and editing
 

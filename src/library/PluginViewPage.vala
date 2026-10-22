@@ -43,10 +43,8 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
             if (person.face_count <= 0)
                 continue;
             
-            int64 cover_face_id =
-                FaceTable.get_instance().get_cover_face_for_person(person.id) ?? 0;
             people.add(new Spit.Views.PersonSummary(person.id, person.name,
-                cover_face_id, person.face_count));
+                person.cover_face_id, person.face_count));
         }
         
         return people.to_array();
@@ -140,10 +138,13 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
     
     public void delete_person(int64 person_id) {
         try {
-            PersonTable.get_instance().delete_person(person_id, true);
+            // Forget only removes the named/generated person from the list.
+            // Its faces stay in FaceTable, unassigned, and the photos remain
+            // untouched in the library.
+            PersonTable.get_instance().delete_person(person_id, false);
             Analysis.FaceIndexer.get_instance().changed();
         } catch (DatabaseError err) {
-            warning("Unable to delete person: %s", err.message);
+            warning("Unable to forget person: %s", err.message);
         }
     }
     

@@ -8,6 +8,7 @@ public class PersonRow : Object {
     public int64 id = 0;
     public string? name = null;
     public int face_count = 0;
+    public int64 cover_face_id = 0;
     public double[] centroid = new double[0];
     public time_t time_created = 0;
     public time_t time_updated = 0;
@@ -60,7 +61,9 @@ public class PersonTable : DatabaseTable {
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT p.id, p.name, p.face_count, p.centroid, "
             + "p.time_created, p.time_updated, "
-            + "(SELECT COUNT(*) FROM FaceTable f WHERE f.person_id=p.id) "
+            + "(SELECT COUNT(*) FROM FaceTable f WHERE f.person_id=p.id), "
+            + "(SELECT f.id FROM FaceTable f WHERE f.person_id=p.id "
+            + " ORDER BY f.quality DESC, f.confidence DESC, f.id LIMIT 1) "
             + "FROM PersonTable p ORDER BY p.name IS NULL, p.name COLLATE NOCASE, p.id",
             -1, out stmt);
         assert(res == Sqlite.OK);
@@ -75,7 +78,9 @@ public class PersonTable : DatabaseTable {
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT p.id, p.name, p.face_count, p.centroid, "
             + "p.time_created, p.time_updated, "
-            + "(SELECT COUNT(*) FROM FaceTable f WHERE f.person_id=p.id) "
+            + "(SELECT COUNT(*) FROM FaceTable f WHERE f.person_id=p.id), "
+            + "(SELECT f.id FROM FaceTable f WHERE f.person_id=p.id "
+            + " ORDER BY f.quality DESC, f.confidence DESC, f.id LIMIT 1) "
             + "FROM PersonTable p WHERE p.id=?", -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(1, person_id);
@@ -320,6 +325,7 @@ public class PersonTable : DatabaseTable {
         person.id = stmt.column_int64(0);
         person.name = stmt.column_text(1);
         person.face_count = stmt.column_int(6);
+        person.cover_face_id = stmt.column_int64(7);
         person.centroid = FaceTable.decode_embedding(stmt.column_text(3));
         person.time_created = (time_t) stmt.column_int64(4);
         person.time_updated = (time_t) stmt.column_int64(5);

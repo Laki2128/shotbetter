@@ -101,33 +101,103 @@ private class PeopleViewDescriptor : Object, Spit.Pluggable,
 }
 
 private class PeopleView : Gtk.VBox {
-    private const int TILE_SIZE = 112;
-    private const int COLUMNS = 5;
-    private const int PHOTO_TILE_SIZE = 132;
+    private const int PERSON_TILE_SIZE = 112;
+    private const int PHOTO_TILE_SIZE = 128;
     
     private Spit.Views.HostInterface host;
-    private Gtk.VBox overview = new Gtk.VBox(false, 10);
-    private Gtk.VBox detail = new Gtk.VBox(false, 10);
+    private Gtk.Toolbar toolbar = new Gtk.Toolbar();
+    private Gtk.ToolButton back_button;
+    private Gtk.ToolButton refresh_button;
+    private Gtk.ToolButton rename_button;
+    private Gtk.ToolButton merge_button;
+    private Gtk.ToolButton forget_button;
+    private Gtk.Label heading = new Gtk.Label("");
+    private Gtk.Label subtitle = new Gtk.Label("");
+    private Gtk.VBox overview = new Gtk.VBox(false, 0);
+    private Gtk.VBox detail = new Gtk.VBox(false, 0);
+    
+    private Spit.Views.PersonSummary[] people = new Spit.Views.PersonSummary[0];
+    private Spit.Views.PersonSummary? selected_person = null;
+    private int64[] current_photo_ids = new int64[0];
+    private bool overview_built = false;
+    
+    private Gtk.ListStore? thumbnail_model = null;
+    private int64[] thumbnail_ids = new int64[0];
+    private bool thumbnail_faces = false;
+    private int thumbnail_size = PERSON_TILE_SIZE;
+    private int thumbnail_index = 0;
+    private uint thumbnail_generation = 0;
     
     public PeopleView(Spit.Views.HostInterface host) {
         this.host = host;
         
-        set_border_width(16);
+        set_border_width(0);
+        set_spacing(0);
+        
+        build_toolbar();
+        pack_start(toolbar, false, false, 0);
+        
+        Gtk.VBox header = new Gtk.VBox(false, 1);
+        header.set_border_width(10);
+        heading.set_alignment(0, 0.5f);
+        heading.set_ellipsize(Pango.EllipsizeMode.END);
+        header.pack_start(heading, false, false, 0);
+        subtitle.set_alignment(0, 0.5f);
+        subtitle.set_ellipsize(Pango.EllipsizeMode.END);
+        header.pack_start(subtitle, false, false, 0);
+        pack_start(header, false, false, 0);
         
         pack_start(overview, true, true, 0);
         pack_start(detail, true, true, 0);
-        detail.hide();
         
-        map.connect(() => {
-            if (detail.get_visible())
-                return;
-            
-            build_overview();
-        });
-        
-        build_overview();
         show_all();
         detail.hide();
+        show_overview(true);
+    }
+    
+    private void build_toolbar() {
+        toolbar.set_style(Gtk.ToolbarStyle.ICONS);
+        toolbar.set_icon_size(Gtk.IconSize.SMALL_TOOLBAR);
+        
+        back_button = new Gtk.ToolButton.from_stock(Gtk.Stock.GO_BACK);
+        back_button.set_tooltip_text(_("Back to People"));
+        back_button.set_no_show_all(true);
+        back_button.clicked.connect(() => show_overview(false));
+        toolbar.insert(back_button, -1);
+        
+        refresh_button = new Gtk.ToolButton.from_stock(Gtk.Stock.REFRESH);
+        refresh_button.set_tooltip_text(_("Refresh"));
+        refresh_button.clicked.connect(refresh_current);
+        toolbar.insert(refresh_button, -1);
+        
+        toolbar.insert(new Gtk.SeparatorToolItem(), -1);
+        
+        rename_button = new Gtk.ToolButton.from_stock(Gtk.Stock.EDIT);
+        rename_button.set_tooltip_text(_("Rename this person"));
+        rename_button.set_no_show_all(true);
+        rename_button.clicked.connect(() => {
+            if (selected_person != null)
+                rename_person(selected_person);
+        });
+        toolbar.insert(rename_button, -1);
+        
+        merge_button = new Gtk.ToolButton.from_stock(Gtk.Stock.ADD);
+        merge_button.set_tooltip_text(_("Merge this person with another"));
+        merge_button.set_no_show_all(true);
+        merge_button.clicked.connect(() => {
+            if (selected_person != null)
+                merge_person(selected_person);
+        });
+        toolbar.insert(merge_button, -1);
+        
+        forget_button = new Gtk.ToolButton.from_stock(Gtk.Stock.DELETE);
+        forget_button.set_tooltip_text(_("Remove this person from the list; photos stay in the library"));
+        forget_button.set_no_show_all(true);
+        forget_button.clicked.connect(() => {
+            if (selected_person != null)
+                forget_person(selected_person);
+        });
+        toolbar.insert(forget_button, -1);
     }
     
     private void clear_box(Gtk.Box box) {
@@ -135,175 +205,230 @@ private class PeopleView : Gtk.VBox {
             box.remove(child);
     }
     
-    private Gtk.Widget create_header(string title, string subtitle) {
-        Gtk.VBox header = new Gtk.VBox(false, 2);
+    private Gdk.Pixbuf make_placeholder(int size) {
+        Gdk.Pixbuf placeholder = new Gdk.Pixbuf(Gdk.Colorspace.RGB, true, 8, size, size);
+        placeholder.fill(0x00000000);
         
-        Gtk.Label title_label = new Gtk.Label("");
-        title_label.set_markup("<span size=\"x-large\" weight=\"bold\">%s</span>".printf(
-            GLib.Markup.escape_text(title)));
-        title_label.set_alignment(0, 0.5f);
-        header.pack_start(title_label, false, false, 0);
+        return placeholder;
+    }
+    
+    private Gtk.Widget create_empty_message(string text) {
+        Gtk.Label empty = new Gtk.Label(text);
+        empty.set_line_wrap(true);
+        empty.set_alignment(0.5f, 0.5f);
+        empty.set_padding(24, 24);
         
-        Gtk.Label subtitle_label = new Gtk.Label(subtitle);
-        subtitle_label.set_alignment(0, 0.5f);
-        subtitle_label.set_line_wrap(true);
-        header.pack_start(subtitle_label, false, false, 0);
+        return empty;
+    }
+    
+    private Gtk.IconView create_icon_view(Gtk.ListStore model, int tile_size) {
+        Gtk.IconView view = new Gtk.IconView.with_model(model);
+        view.set_pixbuf_column(0);
+        view.set_markup_column(1);
+        view.set_tooltip_column(2);
+        view.set_selection_mode(Gtk.SelectionMode.SINGLE);
+        view.set_columns(-1);
+        view.set_item_width(tile_size + 28);
+        view.set_item_padding(4);
+        view.set_margin(8);
+        view.set_spacing(6);
+        view.set_row_spacing(6);
+        view.set_column_spacing(6);
         
-        return header;
+        return view;
+    }
+    
+    private void set_toolbar_mode(bool is_detail) {
+        if (is_detail) {
+            back_button.show();
+            rename_button.show();
+            merge_button.show();
+            forget_button.show();
+        } else {
+            back_button.hide();
+            rename_button.hide();
+            merge_button.hide();
+            forget_button.hide();
+        }
+    }
+    
+    private void show_overview(bool rebuild) {
+        thumbnail_generation++;
+        selected_person = null;
+        current_photo_ids = new int64[0];
+        detail.hide();
+        overview.show();
+        
+        heading.set_markup("<b>%s</b>".printf(GLib.Markup.escape_text(_("People"))));
+        subtitle.set_text(_("Double-click a person to see their photos."));
+        set_toolbar_mode(false);
+        
+        if (rebuild || !overview_built)
+            build_overview();
+        
+        overview.show_all();
     }
     
     private void build_overview() {
         clear_box(overview);
         
-        Gtk.HBox toolbar = new Gtk.HBox(false, 8);
-        Gtk.Widget header = create_header(_("People"),
-            _("Faces are grouped locally. Names, merges and removals are saved in this library."));
-        toolbar.pack_start(header, true, true, 0);
-        
-        Gtk.Button refresh = new Gtk.Button.with_mnemonic(_("_Refresh"));
-        refresh.clicked.connect(build_overview);
-        toolbar.pack_end(refresh, false, false, 0);
-        overview.pack_start(toolbar, false, false, 0);
-        
-        Spit.Views.PersonSummary[] people = host.get_people();
+        people = host.get_people();
         if (people.length == 0) {
-            Gtk.Label empty = new Gtk.Label(
+            overview.pack_start(create_empty_message(
                 _("No faces are indexed yet. Select photos and choose "
-                + "Photos > Recognize Faces to get started."));
-            empty.set_line_wrap(true);
-            empty.set_alignment(0, 0);
-            overview.pack_start(empty, false, false, 0);
+                + "Photos > Recognize Faces to get started.")), true, true, 0);
+            overview.show_all();
+            overview_built = true;
             
             return;
         }
         
-        Gtk.ScrolledWindow scrolled = new Gtk.ScrolledWindow(null, null);
-        scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
-        scrolled.set_shadow_type(Gtk.ShadowType.IN);
+        Gtk.ListStore model = new Gtk.ListStore(3, typeof(Gdk.Pixbuf),
+            typeof(string), typeof(string));
+        Gtk.IconView view = create_icon_view(model, PERSON_TILE_SIZE);
+        view.item_activated.connect(on_person_activated);
         
-        Gtk.Table table = new Gtk.Table((uint) ((people.length + COLUMNS - 1) / COLUMNS),
-            COLUMNS, true);
-        table.set_row_spacings(12);
-        table.set_col_spacings(12);
-        
+        Gdk.Pixbuf placeholder = make_placeholder(PERSON_TILE_SIZE);
+        int64[] cover_face_ids = new int64[0];
         for (int ctr = 0; ctr < people.length; ctr++) {
             Spit.Views.PersonSummary person = people[ctr];
-            Gtk.Widget tile = create_person_tile(person);
-            table.attach(tile, (uint) (ctr % COLUMNS), (uint) (ctr % COLUMNS + 1),
-                (uint) (ctr / COLUMNS), (uint) (ctr / COLUMNS + 1),
-                Gtk.AttachOptions.FILL, Gtk.AttachOptions.FILL, 0, 0);
+            string name = person.name ?? _("Unnamed person");
+            string count = (person.face_count == 1)
+                ? _("1 face") : _("%d faces").printf(person.face_count);
+            string markup = "<b>%s</b>\n<span size=\"small\">%s</span>".printf(
+                GLib.Markup.escape_text(name), GLib.Markup.escape_text(count));
+            string tooltip = "%s\n%s".printf(name, count);
+            
+            Gtk.TreeIter iter;
+            model.append(out iter);
+            model.set(iter, 0, placeholder, 1, markup, 2, tooltip, -1);
+            cover_face_ids += person.cover_face_id;
         }
         
-        scrolled.add_with_viewport(table);
+        Gtk.ScrolledWindow scrolled = new Gtk.ScrolledWindow(null, null);
+        scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
+        scrolled.set_shadow_type(Gtk.ShadowType.NONE);
+        scrolled.add(view);
         overview.pack_start(scrolled, true, true, 0);
         overview.show_all();
+        
+        start_thumbnails(model, cover_face_ids, true, PERSON_TILE_SIZE);
+        overview_built = true;
     }
     
-    private Gtk.Widget create_person_tile(Spit.Views.PersonSummary person) {
-        Gtk.VBox content = new Gtk.VBox(false, 4);
+    private void on_person_activated(Gtk.TreePath path) {
+        int[] indices = path.get_indices();
+        if (indices.length == 0 || indices[0] >= people.length)
+            return;
         
-        Gdk.Pixbuf? pixbuf = host.get_face_thumbnail(person.cover_face_id, TILE_SIZE);
-        Gtk.Image image = pixbuf != null
-            ? new Gtk.Image.from_pixbuf(pixbuf)
-            : new Gtk.Image.from_icon_name("avatar-default", Gtk.IconSize.DIALOG);
-        image.set_size_request(TILE_SIZE, TILE_SIZE);
-        content.pack_start(image, false, false, 0);
-        
-        Gtk.Label name = new Gtk.Label(person.name ?? _("Unnamed person"));
-        name.set_ellipsize(Pango.EllipsizeMode.END);
-        name.set_max_width_chars(18);
-        content.pack_start(name, false, false, 0);
-        
-        Gtk.Label count = new Gtk.Label(
-            (person.face_count == 1) ? _("1 face") : _("%d faces").printf(person.face_count));
-        count.set_alignment(0.5f, 0.5f);
-        content.pack_start(count, false, false, 0);
-        
-        Gtk.Button button = new Gtk.Button();
-        button.set_relief(Gtk.ReliefStyle.NONE);
-        button.add(content);
-        button.clicked.connect(() => build_detail(person));
-        
-        return button;
+        build_detail(people[indices[0]]);
     }
     
     private void build_detail(Spit.Views.PersonSummary person) {
+        thumbnail_generation++;
+        selected_person = person;
         clear_box(detail);
         
-        Gtk.HBox toolbar = new Gtk.HBox(false, 8);
+        string name = person.name ?? _("Unnamed person");
+        heading.set_markup("<b>%s</b>".printf(GLib.Markup.escape_text(name)));
+        subtitle.set_text((person.face_count == 1)
+            ? _("1 face in this group") : _("%d faces in this group").printf(person.face_count));
+        set_toolbar_mode(true);
         
-        Gtk.Button back = new Gtk.Button.with_mnemonic(_("_Back"));
-        back.clicked.connect(() => {
-            detail.hide();
-            overview.show();
-            build_overview();
-        });
-        toolbar.pack_start(back, false, false, 0);
-        
-        string name_text = person.name ?? _("Unnamed person");
-        Gtk.Widget header = create_header(name_text,
-            (person.face_count == 1) ? _("1 face in this cluster")
-                : _("%d faces in this cluster").printf(person.face_count));
-        toolbar.pack_start(header, true, true, 0);
-        
-        Gtk.Button rename = new Gtk.Button.with_mnemonic(_("_Rename"));
-        rename.clicked.connect(() => rename_person(person));
-        toolbar.pack_end(rename, false, false, 0);
-        
-        Gtk.Button merge = new Gtk.Button.with_mnemonic(_("_Merge"));
-        merge.clicked.connect(() => merge_person(person));
-        toolbar.pack_end(merge, false, false, 0);
-        
-        Gtk.Button forget = new Gtk.Button.with_mnemonic(_("_Forget"));
-        forget.clicked.connect(() => delete_person(person));
-        toolbar.pack_end(forget, false, false, 0);
-        
-        detail.pack_start(toolbar, false, false, 0);
-        
-        int64[] photo_ids = host.get_person_photo_ids(person.id);
-        if (photo_ids.length == 0) {
-            Gtk.Label empty = new Gtk.Label(_("No photos remain in this cluster."));
-            empty.set_alignment(0, 0);
-            detail.pack_start(empty, false, false, 0);
+        current_photo_ids = host.get_person_photo_ids(person.id);
+        if (current_photo_ids.length == 0) {
+            detail.pack_start(create_empty_message(_("No photos remain in this group.")),
+                true, true, 0);
         } else {
-            Gtk.ScrolledWindow scrolled = new Gtk.ScrolledWindow(null, null);
-            scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
-            scrolled.set_shadow_type(Gtk.ShadowType.IN);
+            Gtk.ListStore model = new Gtk.ListStore(3, typeof(Gdk.Pixbuf),
+                typeof(string), typeof(string));
+            Gtk.IconView view = create_icon_view(model, PHOTO_TILE_SIZE);
+            view.item_activated.connect(on_photo_activated);
             
-            Gtk.Table table = new Gtk.Table(
-                (uint) ((photo_ids.length + COLUMNS - 1) / COLUMNS), COLUMNS, true);
-            table.set_row_spacings(8);
-            table.set_col_spacings(8);
-            
-            for (int ctr = 0; ctr < photo_ids.length; ctr++) {
-                Gtk.Widget tile = create_photo_tile(photo_ids[ctr]);
-                table.attach(tile, (uint) (ctr % COLUMNS), (uint) (ctr % COLUMNS + 1),
-                    (uint) (ctr / COLUMNS), (uint) (ctr / COLUMNS + 1),
-                    Gtk.AttachOptions.FILL, Gtk.AttachOptions.FILL, 0, 0);
+            Gdk.Pixbuf placeholder = make_placeholder(PHOTO_TILE_SIZE);
+            for (int ctr = 0; ctr < current_photo_ids.length; ctr++) {
+                Gtk.TreeIter iter;
+                model.append(out iter);
+                model.set(iter, 0, placeholder, 1, "", 2, _("Open photo"), -1);
             }
             
-            scrolled.add_with_viewport(table);
+            Gtk.ScrolledWindow scrolled = new Gtk.ScrolledWindow(null, null);
+            scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
+            scrolled.set_shadow_type(Gtk.ShadowType.NONE);
+            scrolled.add(view);
             detail.pack_start(scrolled, true, true, 0);
+            
+            start_thumbnails(model, current_photo_ids, false, PHOTO_TILE_SIZE);
         }
         
         overview.hide();
         detail.show_all();
     }
     
-    private Gtk.Widget create_photo_tile(int64 photo_id) {
-        Gdk.Pixbuf? pixbuf = host.get_photo_thumbnail(photo_id, PHOTO_TILE_SIZE);
-        Gtk.Image image = pixbuf != null
-            ? new Gtk.Image.from_pixbuf(pixbuf)
-            : new Gtk.Image.from_icon_name("image-missing", Gtk.IconSize.DIALOG);
-        image.set_size_request(PHOTO_TILE_SIZE, PHOTO_TILE_SIZE);
+    private void on_photo_activated(Gtk.TreePath path) {
+        if (selected_person == null)
+            return;
         
-        Gtk.Button button = new Gtk.Button();
-        button.set_relief(Gtk.ReliefStyle.NONE);
-        button.set_tooltip_text(_("Open photo"));
-        button.add(image);
-        button.clicked.connect(() => host.open_photo(photo_id));
+        int[] indices = path.get_indices();
+        if (indices.length == 0)
+            return;
         
-        return button;
+        if (indices[0] >= current_photo_ids.length)
+            return;
+        
+        host.open_photo(current_photo_ids[indices[0]]);
+    }
+    
+    private void start_thumbnails(Gtk.ListStore model, int64[] ids, bool faces,
+        int size) {
+        thumbnail_generation++;
+        uint generation = thumbnail_generation;
+        thumbnail_model = model;
+        thumbnail_ids = ids;
+        thumbnail_faces = faces;
+        thumbnail_size = size;
+        thumbnail_index = 0;
+        
+        if (ids.length == 0)
+            return;
+        
+        GLib.Idle.add(() => {
+            if (generation != thumbnail_generation)
+                return false;
+            
+            Gtk.ListStore? target = thumbnail_model;
+            if (target == null)
+                return false;
+            
+            int end = int.min(thumbnail_index + 4, thumbnail_ids.length);
+            while (thumbnail_index < end) {
+                int index = thumbnail_index++;
+                Gdk.Pixbuf? pixbuf = thumbnail_faces
+                    ? host.get_face_thumbnail(thumbnail_ids[index], thumbnail_size)
+                    : host.get_photo_thumbnail(thumbnail_ids[index], thumbnail_size);
+                if (pixbuf == null)
+                    continue;
+                
+                Gtk.TreeIter iter;
+                if (target.get_iter_from_string(out iter, index.to_string()))
+                    target.set(iter, 0, pixbuf, -1);
+            }
+            
+            return thumbnail_index < thumbnail_ids.length;
+        }, GLib.Priority.LOW);
+    }
+    
+    private void refresh_current() {
+        if (detail.get_visible() && selected_person != null) {
+            foreach (Spit.Views.PersonSummary person in host.get_people()) {
+                if (person.id == selected_person.id) {
+                    build_detail(person);
+                    return;
+                }
+            }
+        }
+        
+        show_overview(true);
     }
     
     private void rename_person(Spit.Views.PersonSummary person) {
@@ -325,6 +450,7 @@ private class PeopleView : Gtk.VBox {
         if (response == Gtk.ResponseType.OK) {
             string? name = entry.get_text().strip();
             host.rename_person(person.id, name != "" ? name : null);
+            overview_built = false;
             build_detail(new Spit.Views.PersonSummary(person.id,
                 name != "" ? name : null, person.cover_face_id, person.face_count));
         }
@@ -379,15 +505,13 @@ private class PeopleView : Gtk.VBox {
             int active = combo.get_active();
             if (active >= 0 && active < candidates.length) {
                 host.merge_people(candidates[active], person.id);
-                detail.hide();
-                overview.show();
-                build_overview();
+                show_overview(true);
             }
         }
         dialog.destroy();
     }
     
-    private void delete_person(Spit.Views.PersonSummary person) {
+    private void forget_person(Spit.Views.PersonSummary person) {
         Gtk.Dialog dialog = new Gtk.Dialog();
         dialog.set_title(_("Forget Person"));
         dialog.set_transient_for((Gtk.Window) get_toplevel());
@@ -397,7 +521,7 @@ private class PeopleView : Gtk.VBox {
         dialog.set_default_response(Gtk.ResponseType.CANCEL);
         
         Gtk.Label label = new Gtk.Label(
-            _("Forget this person and remove all of their detected faces from the library?"));
+            _("Remove this person from the People list? The photos stay in your library."));
         label.set_line_wrap(true);
         label.set_alignment(0, 0.5f);
         dialog.vbox.pack_start(label, false, false, 0);
@@ -405,9 +529,7 @@ private class PeopleView : Gtk.VBox {
         dialog.show_all();
         if (dialog.run() == Gtk.ResponseType.OK) {
             host.delete_person(person.id);
-            detail.hide();
-            overview.show();
-            build_overview();
+            show_overview(true);
         }
         dialog.destroy();
     }

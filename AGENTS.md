@@ -194,8 +194,9 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - `FaceTable` stores normalized boxes, confidence, quality, embedding text,
   model ID and person ID. `PersonTable` stores cluster centroids and names.
   Both are created on demand; the schema version does not need to change for
-  these new tables. Photo deletion, duplication, reimport, rename and forget
-  paths maintain the rows.
+  these new tables. Photo deletion, duplication and reimport maintain the rows.
+  Rename and merge keep them; **Forget** clears the person assignment but keeps
+  the face rows and the photos.
 - Clustering is conservative online centroid matching: a new face joins an
   existing person only when cosine similarity meets the plugin's
   `cluster_threshold` setting (default 0.45); otherwise it creates an unnamed

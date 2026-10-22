@@ -498,7 +498,9 @@ per view plugin. A view is only shown while all capabilities returned by
 example, `plugins/shotbetter-people/` requires `FACES`, so enabling face
 detection adds the People view and disabling it removes the view again. The
 People plugin uses the host interface to fetch clusters, thumbnails and photo
-IDs without importing application-only namespaces.
+IDs without importing application-only namespaces. `delete_person()` in the
+People view forgets the cluster (clears the person assignment) without deleting
+photos or their face rows.
 
 `get_search_capabilities()` controls the shared search toolbar. Returning
 `SearchCapabilities.TEXT` shows only the search box, like the Events directory;
