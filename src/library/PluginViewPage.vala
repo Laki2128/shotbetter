@@ -11,15 +11,57 @@
  * keyboard, toolbar and teardown behaviour as built-in pages, while the plugin
  * only owns ordinary GTK widgets.
  */
-public class PluginViewPage : Page {
-    public PluginViewPage(string name, Gtk.Widget content) {
-        base (name);
+private class PluginViewSearchFilter : SearchViewFilter {
+    private uint criteria;
+    
+    public PluginViewSearchFilter(uint criteria) {
+        this.criteria = criteria;
+    }
+    
+    public override uint get_criteria() {
+        return criteria;
+    }
+    
+    public override bool predicate(DataView view) {
+        // The plugin view owns its own presentation; this filter exists so the
+        // shared search toolbar can be shown with the requested controls.
+        return true;
+    }
+}
+
+public class PluginViewPage : Page, SearchablePage {
+    private PluginViewSearchFilter search_filter;
+    
+    public PluginViewPage(Spit.Views.Descriptor descriptor) {
+        base (descriptor.get_view_name());
+        
+        search_filter = new PluginViewSearchFilter(
+            map_search_capabilities(descriptor.get_search_capabilities()));
         
         set_border_width(0);
         set_shadow_type(Gtk.ShadowType.NONE);
         set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
         
-        add_with_viewport(content);
+        add_with_viewport(descriptor.create_view_widget());
+    }
+    
+    private static uint map_search_capabilities(Spit.Views.SearchCapabilities capabilities) {
+        uint criteria = 0;
+        
+        if ((capabilities & Spit.Views.SearchCapabilities.TEXT) != 0)
+            criteria |= (uint) SearchFilterCriteria.TEXT;
+        if ((capabilities & Spit.Views.SearchCapabilities.FLAG) != 0)
+            criteria |= (uint) SearchFilterCriteria.FLAG;
+        if ((capabilities & Spit.Views.SearchCapabilities.MEDIA) != 0)
+            criteria |= (uint) SearchFilterCriteria.MEDIA;
+        if ((capabilities & Spit.Views.SearchCapabilities.RATING) != 0)
+            criteria |= (uint) SearchFilterCriteria.RATING;
+        
+        return criteria;
+    }
+    
+    public override SearchViewFilter get_search_view_filter() {
+        return search_filter;
     }
     
     protected override void init_collect_ui_filenames(Gee.List<string> ui_filenames) {
@@ -73,7 +115,7 @@ public class PluginViewEntry : Sidebar.SimplePageEntry {
     }
     
     protected override Page create_page() {
-        return new PluginViewPage(descriptor.get_view_name(), descriptor.create_view_widget());
+        return new PluginViewPage(descriptor);
     }
 }
 

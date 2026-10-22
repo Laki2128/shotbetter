@@ -21,6 +21,21 @@ namespace Spit.Views {
 
 public const int CURRENT_INTERFACE = 0;
 
+/**
+ * Search controls a view wants the host to show.  The names mirror the host's
+ * SearchFilterCriteria but are kept in the Spit namespace so plugins do not
+ * depend on application-only types.
+ */
+[Flags]
+public enum SearchCapabilities {
+    NONE = 0,
+    TEXT = 1 << 0,
+    FLAG = 1 << 1,
+    MEDIA = 1 << 2,
+    RATING = 1 << 3,
+    ALL = 0x7FFFFFFF
+}
+
 public interface Descriptor : Object, Spit.Pluggable {
     /**
      * User-visible name for the sidebar entry and page title.
@@ -38,6 +53,12 @@ public interface Descriptor : Object, Spit.Pluggable {
      * unconditional view.
      */
     public abstract Spit.MediaAnalysis.Capabilities get_required_capabilities();
+    
+    /**
+     * Search controls to show for this view.  The People overview, for
+     * example, asks for TEXT only; a future person detail view can request ALL.
+     */
+    public abstract SearchCapabilities get_search_capabilities();
     
     /**
      * Creates the widget shown by the host.  Called on the GTK main thread.

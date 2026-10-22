@@ -166,7 +166,9 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - `plugins/shotbetter-people/` supplies the **People** sidebar view through
   the `Spit.Views` extension point. It is enabled by default but declares
   `FACES` as a required capability, so the host only adds it to the sidebar
-  while face detection is enabled.
+  while face detection is enabled. Its `SearchCapabilities.TEXT` request gives
+  the overview a text-only search bar; a future person detail view can request
+  the full filter set.
 - These templates exercise the existing media-analysis and view extension
   points. Do not treat their presence as proof that detection, clustering, or
   persistence exists; those remain unimplemented.

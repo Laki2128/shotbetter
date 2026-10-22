@@ -45,6 +45,12 @@ public class InjectionGroup {
     }
 }
 
+// Pages that can host the search toolbar expose a view filter for it.  Most
+// checkerboard pages use this, and plugin-provided views can opt in as well.
+public interface SearchablePage : Object {
+    public abstract SearchViewFilter get_search_view_filter();
+}
+
 public abstract class Page : Gtk.ScrolledWindow {
     private const int CONSIDER_CONFIGURE_HALTED_MSEC = 400;
     
@@ -1121,7 +1127,7 @@ public abstract class Page : Gtk.ScrolledWindow {
     }
 }
 
-public abstract class CheckerboardPage : Page {
+public abstract class CheckerboardPage : Page, SearchablePage {
     private const int AUTOSCROLL_PIXELS = 50;
     private const int AUTOSCROLL_TICKS_MSEC = 50;
     

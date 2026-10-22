@@ -95,6 +95,12 @@ private class PeopleViewDescriptor : Object, Spit.Pluggable,
         return Spit.MediaAnalysis.Capabilities.FACES;
     }
     
+    public Spit.Views.SearchCapabilities get_search_capabilities() {
+        // The overview only needs a text search box, like the Events directory.
+        // A future person detail view should return SearchCapabilities.ALL.
+        return Spit.Views.SearchCapabilities.TEXT;
+    }
+    
     public Gtk.Widget create_view_widget() {
         Gtk.VBox box = new Gtk.VBox(false, 8);
         box.set_border_width(24);

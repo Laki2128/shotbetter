@@ -464,6 +464,7 @@ namespace Spit.Views {
         public abstract unowned string get_view_name();
         public abstract string? get_view_icon_name();
         public abstract Spit.MediaAnalysis.Capabilities get_required_capabilities();
+        public abstract SearchCapabilities get_search_capabilities();
         public abstract Gtk.Widget create_view_widget();
     }
 }
@@ -474,6 +475,12 @@ view plugin. A view is only shown while all capabilities returned by
 `get_required_capabilities()` are supplied by an enabled media analyzer. For
 example, `plugins/shotbetter-people/` requires `FACES`, so enabling face
 detection adds the People view and disabling it removes the view again.
+
+`get_search_capabilities()` controls the shared search toolbar. Returning
+`SearchCapabilities.TEXT` shows only the search box, like the Events directory;
+returning `ALL` shows the full photo filters, like the Library page. A future
+person detail view can therefore use the full bar while the People overview
+stays text-only.
 
 Use `Capabilities.NONE` for a view that should always be available. The
 returned widget must be self-contained and may use GTK; do not import

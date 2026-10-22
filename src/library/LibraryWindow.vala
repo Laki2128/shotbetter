@@ -541,7 +541,7 @@ public class LibraryWindow : AppWindow {
             "CommonDisplaySearchbar") as Gtk.ToggleAction;
         assert(searchbar_action != null);
         
-        toggle_search_bar(should_show_search_bar(), get_current_page() as CheckerboardPage);
+        toggle_search_bar(should_show_search_bar(), get_current_page());
     }
     
     public static LibraryWindow get_app() {
@@ -749,7 +749,7 @@ public class LibraryWindow : AppWindow {
         
         bool is_checkerboard = new_page is CheckerboardPage;
         
-        set_common_action_sensitive("CommonDisplaySearchbar", is_checkerboard);
+        set_common_action_sensitive("CommonDisplaySearchbar", new_page is SearchablePage);
         set_common_action_sensitive("CommonFind", is_checkerboard);
     }
     
@@ -892,10 +892,10 @@ public class LibraryWindow : AppWindow {
         is_search_toolbar_visible = display;
         Config.get_instance().set_display_search_bar(display);
         
-        if (!(get_current_page() is CheckerboardPage))
+        if (!(get_current_page() is SearchablePage))
             return;
             
-        toggle_search_bar(should_show_search_bar(), get_current_page() as CheckerboardPage);
+        toggle_search_bar(should_show_search_bar(), get_current_page());
         if (!display)
             search_actions.reset();
     }
@@ -1468,7 +1468,7 @@ public class LibraryWindow : AppWindow {
         base.set_current_page(page);
         
         // Update search filter to new page.
-        toggle_search_bar(should_show_search_bar(), page as CheckerboardPage);
+        toggle_search_bar(should_show_search_bar(), page);
         
         // Not all pages have sidebar entries
         Sidebar.Entry? entry = page_map.get(page);
@@ -1488,16 +1488,19 @@ public class LibraryWindow : AppWindow {
     }
     
     private bool should_show_search_bar() {
-        return (get_current_page() is CheckerboardPage) ? is_search_toolbar_visible : false;
+        return (get_current_page() is SearchablePage) ? is_search_toolbar_visible : false;
     }
     
     // Turns the search bar on or off.  Note that if show is true, page must not be null.
-    private void toggle_search_bar(bool show, CheckerboardPage? page = null) {
+    private void toggle_search_bar(bool show, Page? page = null) {
         search_toolbar.visible = show;
         if (show) {
             assert(null != page);
-            search_toolbar.set_view_filter(page.get_search_view_filter());
-            page.get_view().install_view_filter(page.get_search_view_filter());
+            SearchablePage? searchable = page as SearchablePage;
+            assert(searchable != null);
+            
+            search_toolbar.set_view_filter(searchable.get_search_view_filter());
+            page.get_view().install_view_filter(searchable.get_search_view_filter());
         }
     }
     
