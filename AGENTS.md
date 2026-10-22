@@ -157,6 +157,18 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - For non-destructive edits, add `Alteration` entries and commands rather than
   modifying original files.
 
+## Current feature templates
+
+- `plugins/shotbetter-face-detection/` advertises `FACES` and returns no
+  results. It is disabled by default; a real detector must be added there.
+- `plugins/shotbetter-labels/` advertises `OBJECT_LABELS | SCENE_LABELS` and
+  returns no results. It is also disabled by default.
+- `src/people/` wires an empty **People** sidebar view into the collection UI.
+  `PeoplePage` is the intended place to render face clusters and person tiles.
+- These templates exercise the existing media-analysis interface. Do not
+  treat their presence as proof that detection, clustering, or persistence
+  exists; those remain unimplemented.
+
 ## Current OCR integration
 
 - `plugins/shotbetter-ocr/` implements `Spit.MediaAnalysis.Descriptor` for

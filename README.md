@@ -118,6 +118,9 @@ or delete tags from the right-click menu.
 change its cover photo, or merge two events by selecting photos from both and
 using **Events > Merge Events**.
 
+**People** is currently an empty placeholder for future face detection and
+clustering; no photos are grouped by person yet.
+
 **Albums** are manual collections, separate from events and tags. Click
 **Albums** in the sidebar to see all albums as tiles. Each tile shows a single
 cover or a collage of up to four photos; toggle that with **View > Multiple

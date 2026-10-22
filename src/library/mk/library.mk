@@ -43,6 +43,7 @@ UNIT_USES := \
 	Events \
 	Tags \
 	Albums \
+	People \
 	Camera \
 	Searches
 

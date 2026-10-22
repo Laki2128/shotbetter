@@ -101,6 +101,8 @@ Register it in `plugins/plugins.mk`:
 ```make
 PLUGINS := \
 	shotbetter-example \
+	shotbetter-face-detection \
+	shotbetter-labels \
 	shotbetter-ocr \
 	shotbetter-transitions
 ```
@@ -173,6 +175,13 @@ and returns one `Result.text`. Its pluggable ID is registered as a core ID in
 `Analysis.init()`, so it is enabled by default; the host still skips indexing
 when no OCR provider is available. It also implements `Spit.Configurable` to
 expose a language setting.
+
+`plugins/shotbetter-face-detection/` and `plugins/shotbetter-labels/` are
+disabled scaffolding providers for `FACES` and
+`OBJECT_LABELS | SCENE_LABELS`. They load and appear in Preferences but
+deliberately return no results. Use them as starting points for local
+detectors/classifiers; persistence, clustering, and the People view content
+are still host-side work.
 
 ### Optional settings UI
 

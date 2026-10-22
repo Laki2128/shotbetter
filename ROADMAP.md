@@ -81,10 +81,12 @@ Local-first intelligence, opt-in and private by default.
       embeddings locally (ONNX Runtime, dlib, or OpenCV DNN via a helper
       process), cluster into people, allow naming and merging, then expose a
       `People` sidebar branch and a search facet. The most recognisable
-      Apple/Google Photos feature.
+      Apple/Google Photos feature. *Scaffolding exists: a disabled
+      `shotbetter-face-detection` template plugin and an empty People view.*
 - [ ] **Object and scene labels** *(L)* — local image classifier for places,
       food, pets, documents, and landscapes, stored as searchable tags that
-      feed search suggestions and smart albums.
+      feed search suggestions and smart albums. *Scaffolding exists: a
+      disabled `shotbetter-labels` template plugin.*
 - [x] **OCR text search** *(M)* — the bundled Tesseract plugin recognizes text
       on import, **Photos → Recognize Text** re-indexes a selection, and the
       text is searchable alongside titles, filenames, events, and tags. The

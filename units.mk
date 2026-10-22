@@ -24,6 +24,7 @@ UNITS = \
 	events \
 	tags \
 	albums \
+	people \
 	camera \
 	searches
 
