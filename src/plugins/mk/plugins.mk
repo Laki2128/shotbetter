@@ -12,6 +12,7 @@ UNIT_DIR := plugins
 # NOTE: Do *not* include the unit's master file, i.e. UNIT_NAME.vala.
 UNIT_FILES := \
 	SpitInterfaces.vala \
+	AnalysisInterfaces.vala \
 	TransitionsInterfaces.vala \
 	StandardHostInterface.vala \
 	ManifestWidget.vala

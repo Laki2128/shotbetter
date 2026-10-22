@@ -33,6 +33,7 @@ UNIT_USES := \
 	Threads \
 	Db \
 	Plugins \
+	Analysis \
 	Slideshow \
 	Photos \
 	AlienDb \

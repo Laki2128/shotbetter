@@ -1,6 +1,7 @@
 
 PLUGIN_INTERFACES := \
 	src/plugins/SpitInterfaces.vala \
+	src/plugins/AnalysisInterfaces.vala \
 	src/plugins/TransitionsInterfaces.vala
 
 PLUGIN_PKG_REQS := \

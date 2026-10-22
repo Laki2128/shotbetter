@@ -12,6 +12,7 @@ UNITS = \
 	threads \
 	db \
 	plugins \
+	analysis \
 	slideshow \
 	photos \
 	alien_db \
