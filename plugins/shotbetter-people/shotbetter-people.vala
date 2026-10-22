@@ -100,6 +100,62 @@ private class PeopleViewDescriptor : Object, Spit.Pluggable,
     }
 }
 
+private class ThumbnailLoader : Object {
+    private Spit.Views.HostInterface host;
+    private Gtk.ListStore? model = null;
+    private int64[] ids = new int64[0];
+    private bool faces = false;
+    private int size = 0;
+    private int index = 0;
+    private uint generation = 0;
+    
+    public ThumbnailLoader(Spit.Views.HostInterface host) {
+        this.host = host;
+    }
+    
+    public void cancel() {
+        generation++;
+    }
+    
+    public void start(Gtk.ListStore model, int64[] ids, bool faces, int size) {
+        generation++;
+        uint current_generation = generation;
+        this.model = model;
+        this.ids = ids;
+        this.faces = faces;
+        this.size = size;
+        index = 0;
+        
+        if (ids.length == 0)
+            return;
+        
+        GLib.Idle.add(() => {
+            if (current_generation != generation)
+                return false;
+            
+            Gtk.ListStore? target = this.model;
+            if (target == null)
+                return false;
+            
+            int end = int.min(index + 4, ids.length);
+            while (index < end) {
+                int current = index++;
+                Gdk.Pixbuf? pixbuf = faces
+                    ? host.get_face_thumbnail(ids[current], size)
+                    : host.get_photo_thumbnail(ids[current], size);
+                if (pixbuf == null)
+                    continue;
+                
+                Gtk.TreeIter iter;
+                if (target.get_iter_from_string(out iter, current.to_string()))
+                    target.set(iter, 0, pixbuf, -1);
+            }
+            
+            return index < ids.length;
+        }, GLib.Priority.LOW);
+    }
+}
+
 private class PeopleView : Gtk.VBox {
     private const int PERSON_LIST_THUMB = 40;
     private const int PHOTO_TILE_SIZE = 128;
@@ -123,15 +179,13 @@ private class PeopleView : Gtk.VBox {
     private Spit.Views.PersonSummary? selected_person = null;
     private int64[] current_photo_ids = new int64[0];
     
-    private Gtk.ListStore? thumbnail_model = null;
-    private int64[] thumbnail_ids = new int64[0];
-    private bool thumbnail_faces = false;
-    private int thumbnail_size = PERSON_LIST_THUMB;
-    private int thumbnail_index = 0;
-    private uint thumbnail_generation = 0;
+    private ThumbnailLoader people_thumbnails;
+    private ThumbnailLoader photo_thumbnails;
     
     public PeopleView(Spit.Views.HostInterface host) {
         this.host = host;
+        people_thumbnails = new ThumbnailLoader(host);
+        photo_thumbnails = new ThumbnailLoader(host);
         
         set_border_width(0);
         set_spacing(0);
@@ -306,7 +360,8 @@ private class PeopleView : Gtk.VBox {
         if (keep_person_id == 0 && selected_person != null)
             keep_person_id = selected_person.id;
         
-        thumbnail_generation++;
+        people_thumbnails.cancel();
+        photo_thumbnails.cancel();
         people = host.get_people();
         
         people_model.clear();
@@ -347,15 +402,20 @@ private class PeopleView : Gtk.VBox {
             return;
         }
         
-        start_thumbnails(people_model, cover_face_ids, true, PERSON_LIST_THUMB);
+        people_thumbnails.start(people_model, cover_face_ids, true, PERSON_LIST_THUMB);
         
         if (selected_index < 0)
             selected_index = 0;
         
+        selected_person = null;
         Gtk.TreePath path = new Gtk.TreePath.from_string(selected_index.to_string());
         people_view.get_selection().select_path(path);
         people_view.scroll_to_cell(path, null, false, 0.5f, 0.5f);
-        on_people_selection_changed();
+        
+        // select_path() normally emits selection-changed synchronously.  Fall
+        // back to updating manually if the path was already selected.
+        if (selected_person == null)
+            on_people_selection_changed();
     }
     
     private void on_people_selection_changed() {
@@ -386,7 +446,7 @@ private class PeopleView : Gtk.VBox {
         string name = person.name ?? _("Unnamed person");
         heading.set_markup("<b>%s</b>".printf(GLib.Markup.escape_text(name)));
         
-        thumbnail_generation++;
+        photo_thumbnails.cancel();
         clear_box(photo_body);
         current_photo_ids = host.get_person_photo_ids(person.id);
         
@@ -423,7 +483,7 @@ private class PeopleView : Gtk.VBox {
         photo_body.pack_start(scrolled, true, true, 0);
         photo_body.show_all();
         
-        start_thumbnails(model, current_photo_ids, false, PHOTO_TILE_SIZE);
+        photo_thumbnails.start(model, current_photo_ids, false, PHOTO_TILE_SIZE);
     }
     
     private void on_photo_activated(Gtk.TreePath path) {
@@ -432,45 +492,6 @@ private class PeopleView : Gtk.VBox {
             return;
         
         host.open_photo(current_photo_ids[index]);
-    }
-    
-    private void start_thumbnails(Gtk.ListStore model, int64[] ids, bool faces,
-        int size) {
-        thumbnail_generation++;
-        uint generation = thumbnail_generation;
-        thumbnail_model = model;
-        thumbnail_ids = ids;
-        thumbnail_faces = faces;
-        thumbnail_size = size;
-        thumbnail_index = 0;
-        
-        if (ids.length == 0)
-            return;
-        
-        GLib.Idle.add(() => {
-            if (generation != thumbnail_generation)
-                return false;
-            
-            Gtk.ListStore? target = thumbnail_model;
-            if (target == null)
-                return false;
-            
-            int end = int.min(thumbnail_index + 4, thumbnail_ids.length);
-            while (thumbnail_index < end) {
-                int index = thumbnail_index++;
-                Gdk.Pixbuf? pixbuf = thumbnail_faces
-                    ? host.get_face_thumbnail(thumbnail_ids[index], thumbnail_size)
-                    : host.get_photo_thumbnail(thumbnail_ids[index], thumbnail_size);
-                if (pixbuf == null)
-                    continue;
-                
-                Gtk.TreeIter iter;
-                if (target.get_iter_from_string(out iter, index.to_string()))
-                    target.set(iter, 0, pixbuf, -1);
-            }
-            
-            return thumbnail_index < thumbnail_ids.length;
-        }, GLib.Priority.LOW);
     }
     
     private void rename_person(Spit.Views.PersonSummary person) {

@@ -1116,7 +1116,8 @@ public class LibraryWindow : AppWindow {
             switch_to_page(entry.get_page());
     }
     
-    public void switch_to_photo_page(CollectionPage controller, Photo current) {
+    public void switch_to_photo_page(CollectionPage controller, Photo current,
+        Page? return_override = null) {
         assert(controller.get_view().get_view_for_source(current) != null);
         if (photo_page == null) {
             photo_page = new LibraryPhotoPage();
@@ -1129,7 +1130,7 @@ public class LibraryWindow : AppWindow {
             spin_event_loop();
         }
         
-        photo_page.display_for_collection(controller, current);
+        photo_page.display_for_collection(controller, current, null, return_override);
         switch_to_page(photo_page);
     }
     
@@ -1142,9 +1143,10 @@ public class LibraryWindow : AppWindow {
         if (photo == null)
             return;
         
+        Page? origin = get_current_page();
         Library.MainPage page = library_branch.get_main_page();
         switch_to_page(page);
-        switch_to_photo_page(page, photo);
+        switch_to_photo_page(page, photo, origin);
     }
     
     private void update_ocr_panel(Page? page) {

@@ -2369,6 +2369,8 @@ public class LibraryPhotoPage : EditingHostPage {
 
     private Gtk.Menu context_menu;
     private CollectionPage? return_page = null;
+    private Page? return_override_page = null;
+    private ulong return_override_destroy_handler = 0;
     private bool return_to_collection_on_release = false;
     private LibraryPhotoPageViewFilter filter = new LibraryPhotoPageViewFilter();
     
@@ -2811,9 +2813,19 @@ public class LibraryPhotoPage : EditingHostPage {
     // a ViewCollection other than the one inside return_page; this is necessary if the 
     // view and return_page have different filters.
     public void display_for_collection(CollectionPage return_page, Photo photo, 
-        ViewCollection? view = null) {
+        ViewCollection? view = null, Page? return_override = null) {
         this.return_page = return_page;
         return_page.destroy.connect(on_page_destroyed);
+        
+        if (return_override_page != null && return_override_destroy_handler != 0)
+            return_override_page.disconnect(return_override_destroy_handler);
+        
+        return_override_page = return_override;
+        return_override_destroy_handler = 0;
+        if (return_override_page != null) {
+            return_override_destroy_handler =
+                return_override_page.destroy.connect(on_return_override_destroyed);
+        }
         
         display_copy_of(view != null ? view : return_page.get_view(), photo);
     }
@@ -2823,6 +2835,11 @@ public class LibraryPhotoPage : EditingHostPage {
         // its view collection.
         return_page = null;
         unset_view_collection();
+    }
+    
+    private void on_return_override_destroyed() {
+        return_override_page = null;
+        return_override_destroy_handler = 0;
     }
     
     public CollectionPage? get_controller_page() {
@@ -3059,6 +3076,14 @@ public class LibraryPhotoPage : EditingHostPage {
     }
 
     private void return_to_collection() {
+        // Return to the exact page that opened the photo when it was launched
+        // from a non-collection view such as People.
+        if (return_override_page != null) {
+            LibraryWindow.get_app().switch_to_page(return_override_page);
+            
+            return;
+        }
+        
         // Return to the previous page if it exists.
         if (null != return_page)
             LibraryWindow.get_app().switch_to_page(return_page);
