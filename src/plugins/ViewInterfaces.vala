@@ -64,10 +64,14 @@ public class DuplicatePhoto : Object {
  * A group of photos with identical file-content hashes.
  */
 public class DuplicateGroup : Object {
+    // "exact" for identical files, "preview" for photos that share the same
+    // embedded image preview but differ in file bytes or metadata.
+    public string kind { get; private set; }
     public string hash { get; private set; }
     public DuplicatePhoto[] photos { get; private set; }
     
-    public DuplicateGroup(string hash, DuplicatePhoto[] photos) {
+    public DuplicateGroup(string kind, string hash, DuplicatePhoto[] photos) {
+        this.kind = kind;
         this.hash = hash;
         this.photos = photos;
     }

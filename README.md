@@ -104,8 +104,9 @@ Duplicate detection uses file-content hashes, not names. Two different photos
 with the same filename in different folders are imported normally; only an
 identical file is treated as a duplicate. To review duplicates already in the
 library, enable **Find Duplicates** under **Edit > Preferences > Plugins** and
-open it from the sidebar. It groups photos by full-file hash, lets you mark the
-copy to keep, and moves the rest to the Shotbetter trash.
+open it from the sidebar. It groups photos by full-file hash or by the same
+embedded image preview, which also catches copies whose metadata changed. Mark
+the copy to keep and move the rest to the Shotbetter trash.
 
 RAW files are not supported in this build. Shotbetter skips them during import
 and ignores RAW entries left over from older libraries. JPEG, PNG and TIFF

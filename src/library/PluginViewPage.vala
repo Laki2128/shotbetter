@@ -161,40 +161,79 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
     }
     
     public Spit.Views.DuplicateGroup[] get_duplicate_groups() {
-        Gee.HashMap<string, Gee.ArrayList<Spit.Views.DuplicatePhoto>> by_hash =
+        Gee.HashMap<string, Gee.ArrayList<Spit.Views.DuplicatePhoto>> exact_by_hash =
+            new Gee.HashMap<string, Gee.ArrayList<Spit.Views.DuplicatePhoto>>();
+        Gee.HashMap<string, Gee.ArrayList<Spit.Views.DuplicatePhoto>> preview_by_hash =
             new Gee.HashMap<string, Gee.ArrayList<Spit.Views.DuplicatePhoto>>();
         
         foreach (PhotoRow? row in PhotoTable.get_instance().get_all()) {
-            if (row == null || is_string_empty(row.md5))
+            if (row == null)
                 continue;
             
             LibraryPhoto photo = LibraryPhoto.global.fetch(row.photo_id);
             if (photo == null || photo.is_trashed())
                 continue;
             
-            Gee.ArrayList<Spit.Views.DuplicatePhoto>? photos = by_hash.get(row.md5);
-            if (photos == null) {
-                photos = new Gee.ArrayList<Spit.Views.DuplicatePhoto>();
-                by_hash.set(row.md5, photos);
+            Spit.Views.DuplicatePhoto duplicate = new Spit.Views.DuplicatePhoto(
+                row.photo_id.id, is_string_empty(row.title) ? null : row.title,
+                row.master.filepath ?? "", row.master.filesize,
+                (int64) row.time_created);
+            
+            if (!is_string_empty(row.md5)) {
+                Gee.ArrayList<Spit.Views.DuplicatePhoto>? photos =
+                    exact_by_hash.get(row.md5);
+                if (photos == null) {
+                    photos = new Gee.ArrayList<Spit.Views.DuplicatePhoto>();
+                    exact_by_hash.set(row.md5, photos);
+                }
+                photos.add(duplicate);
             }
             
-            photos.add(new Spit.Views.DuplicatePhoto(row.photo_id.id,
-                is_string_empty(row.title) ? null : row.title,
-                row.master.filepath ?? "", row.master.filesize,
-                (int64) row.time_created));
+            if (!is_string_empty(row.thumbnail_md5)) {
+                Gee.ArrayList<Spit.Views.DuplicatePhoto>? photos =
+                    preview_by_hash.get(row.thumbnail_md5);
+                if (photos == null) {
+                    photos = new Gee.ArrayList<Spit.Views.DuplicatePhoto>();
+                    preview_by_hash.set(row.thumbnail_md5, photos);
+                }
+                photos.add(duplicate);
+            }
         }
         
         Gee.ArrayList<Spit.Views.DuplicateGroup> groups =
             new Gee.ArrayList<Spit.Views.DuplicateGroup>();
+        Gee.HashSet<int64?> claimed = new Gee.HashSet<int64?>();
+        
+        // Prefer the preview hash first.  It groups exact copies too, and it
+        // keeps a third visually identical copy with a different full-file
+        // hash in the same group as two byte-identical copies.
+        append_groups(preview_by_hash, "preview", claimed, groups);
+        append_groups(exact_by_hash, "exact", claimed, groups);
+        
+        return groups.to_array();
+    }
+    
+    private static void append_groups(
+        Gee.HashMap<string, Gee.ArrayList<Spit.Views.DuplicatePhoto>> by_hash,
+        string kind, Gee.HashSet<int64?> claimed,
+        Gee.ArrayList<Spit.Views.DuplicateGroup> groups) {
         foreach (string hash in by_hash.keys) {
-            Gee.ArrayList<Spit.Views.DuplicatePhoto> photos = by_hash.get(hash);
+            Gee.ArrayList<Spit.Views.DuplicatePhoto> all = by_hash.get(hash);
+            Gee.ArrayList<Spit.Views.DuplicatePhoto> photos =
+                new Gee.ArrayList<Spit.Views.DuplicatePhoto>();
+            foreach (Spit.Views.DuplicatePhoto photo in all) {
+                if (!claimed.contains(photo.id))
+                    photos.add(photo);
+            }
+            
             if (photos.size < 2)
                 continue;
             
-            groups.add(new Spit.Views.DuplicateGroup(hash, photos.to_array()));
+            foreach (Spit.Views.DuplicatePhoto photo in photos)
+                claimed.add(photo.id);
+            
+            groups.add(new Spit.Views.DuplicateGroup(kind, hash, photos.to_array()));
         }
-        
-        return groups.to_array();
     }
     
     public void trash_photos(int64[] photo_ids) {

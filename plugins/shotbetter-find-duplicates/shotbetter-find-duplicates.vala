@@ -67,7 +67,7 @@ private class FindDuplicatesDescriptor : Object, Spit.Pluggable,
         info = Spit.PluggableInfo();
         info.version = _VERSION;
         info.brief_description =
-            "Find byte-identical photos by content hash and move extra copies to Trash.";
+            "Find photos with matching file or preview hashes and move extra copies to Trash.";
         info.authors = "Shotbetter contributors";
         info.copyright = "Copyright 2026 Shotbetter contributors";
         info.license = "LGPL-2.1-or-later";
@@ -340,11 +340,13 @@ private class DuplicatesView : Gtk.VBox {
             Spit.Views.DuplicateGroup group = groups[ctr];
             Spit.Views.DuplicatePhoto first = group.photos[0];
             string name = GLib.Path.get_basename(first.path);
+            string summary = (group.kind == "exact")
+                ? ngettext("%d identical copy", "%d identical copies",
+                    group.photos.length).printf(group.photos.length)
+                : ngettext("%d matching copy", "%d matching copies",
+                    group.photos.length).printf(group.photos.length);
             string markup = "<b>%s</b>\n<span size=\"small\">%s</span>".printf(
-                GLib.Markup.escape_text(ngettext("%d identical copy",
-                    "%d identical copies", group.photos.length).printf(
-                    group.photos.length)),
-                GLib.Markup.escape_text(name));
+                GLib.Markup.escape_text(summary), GLib.Markup.escape_text(name));
             
             Gtk.TreeIter iter;
             group_model.append(out iter);
@@ -410,12 +412,18 @@ private class DuplicatesView : Gtk.VBox {
         detail_thumbnails.cancel();
         detail_model.clear();
         
+        string summary = (group.kind == "exact")
+            ? ngettext("%d identical copy", "%d identical copies",
+                group.photos.length).printf(group.photos.length)
+            : ngettext("%d matching copy", "%d matching copies",
+                group.photos.length).printf(group.photos.length);
         heading.set_markup("<b>%s</b>".printf(
-            GLib.Markup.escape_text(ngettext("%d identical copy",
-                "%d identical copies", group.photos.length).printf(
-                group.photos.length))));
-        subtitle.set_text(
-            _("Keep at least one copy. Unkept copies can be moved to Trash."));
+            GLib.Markup.escape_text(summary)));
+        string explanation = (group.kind == "exact")
+            ? _("These files have identical content hashes.")
+            : _("These photos share the same embedded image preview; file bytes or metadata differ.");
+        subtitle.set_text("%s  %s".printf(explanation,
+            _("Keep at least one copy. Unkept copies can be moved to Trash.")));
         
         int64[] photo_ids = new int64[0];
         int64 total_size = 0;
@@ -436,8 +444,8 @@ private class DuplicatesView : Gtk.VBox {
         }
         
         subtitle.set_text("%s  ·  %s".printf(
-            _("Keep at least one copy. Unkept copies can be moved to Trash."),
-            _("Total size: %s").printf(GLib.format_size((uint64) total_size))));
+            explanation, _("Total size: %s").printf(
+                GLib.format_size((uint64) total_size))));
         detail_thumbnails.start(detail_model, photo_ids, COPY_THUMB, 1);
         trash_button.set_sensitive(true);
     }

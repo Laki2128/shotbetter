@@ -178,9 +178,10 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - The old `shotbetter-face-detection` and `shotbetter-people` template plugins
   have been removed. The People view is being rebuilt in core in later stages.
 - `plugins/shotbetter-find-duplicates/` is an optional sidebar view. The host
-  groups photos by full-file MD5 through `Spit.Views.HostInterface`; the plugin
-  only presents groups, lets the user mark one copy to keep, and calls the
-  host's trash command for the rest. Never do direct database deletion from the
+  groups photos by embedded-preview hash first, then by full-file MD5 for
+  photos without previews, through `Spit.Views.HostInterface`. The plugin only
+  presents groups, lets the user mark one copy to keep, and calls the host's
+  trash command for the rest. Never do direct database deletion from the
   plugin.
 
 ## Current face recognition integration
