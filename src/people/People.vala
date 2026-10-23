@@ -1,0 +1,199 @@
+/* Copyright 2026
+ *
+ * This software is licensed under the GNU Lesser General Public License
+ * (version 2.1 or later).  See the COPYING file in this distribution.
+ */
+
+namespace People {
+
+private ClusteringCoordinator? coordinator = null;
+private bool faces_finished_connected = false;
+
+public void init() throws Error {
+    Analysis.FaceIndexer.get_instance().finished.connect(on_face_indexing_finished);
+    faces_finished_connected = true;
+    
+    // Settle faces written by an earlier build and print the startup summary.
+    Idle.add(() => {
+        log_debug_summary();
+        
+        return false;
+    });
+}
+
+public void terminate() {
+    if (faces_finished_connected) {
+        Analysis.FaceIndexer.get_instance().finished.disconnect(on_face_indexing_finished);
+        faces_finished_connected = false;
+    }
+    
+    coordinator = null;
+}
+
+private void on_face_indexing_finished(int total) {
+    ClusteringCoordinator.get_instance().schedule();
+}
+
+private Gee.ArrayList<FaceDetectionRow> lowest_faces(
+    Gee.ArrayList<FaceDetectionRow> faces, double[] centroid, int count) {
+    Gee.ArrayList<FaceDetectionRow> remaining = new Gee.ArrayList<FaceDetectionRow>();
+    remaining.add_all(faces);
+    Gee.ArrayList<FaceDetectionRow> result = new Gee.ArrayList<FaceDetectionRow>();
+    
+    while (result.size < count && remaining.size > 0) {
+        int best_index = 0;
+        double best_score = Clustering.dot(remaining[0].embedding, centroid);
+        for (int ctr = 1; ctr < remaining.size; ctr++) {
+            double score = Clustering.dot(remaining[ctr].embedding, centroid);
+            if (score < best_score) {
+                best_score = score;
+                best_index = ctr;
+            }
+        }
+        
+        result.add(remaining[best_index]);
+        remaining.remove_at(best_index);
+    }
+    
+    return result;
+}
+
+/**
+ * Logs a human-readable summary when SHOTBETTER_DEBUG_PEOPLE=1.  It is also
+ * used by the verification harness.
+ */
+public void log_debug_summary() {
+    string? enabled = Environment.get_variable("SHOTBETTER_DEBUG_PEOPLE");
+    if (enabled == null || enabled != "1")
+        return;
+    
+    Gee.ArrayList<FaceDetectionRow> all_faces =
+        FaceDetectionTable.get_instance().get_all();
+    Gee.ArrayList<PersonRow> people = PersonTable.get_instance().get_people(true);
+    
+    int assigned = 0;
+    foreach (FaceDetectionRow face in all_faces) {
+        if (face.person_id >= 0)
+            assigned++;
+    }
+    int unassigned = all_faces.size - assigned;
+    
+    StringBuilder builder = new StringBuilder();
+    builder.append_printf("People: %d people, %d faces (%d assigned, %d unassigned)\n",
+        people.size, all_faces.size, assigned, unassigned);
+    
+    foreach (PersonRow person in people) {
+        Gee.ArrayList<FaceDetectionRow> faces =
+            FaceDetectionTable.get_instance().get_for_person(person.id);
+        if (faces.size == 0) {
+            builder.append_printf("  person %lld (%s): 0 faces\n", person.id,
+                person.name ?? "(unnamed)");
+            continue;
+        }
+        
+        Gee.ArrayList<FaceDetectionRow> confirmed = new Gee.ArrayList<FaceDetectionRow>();
+        string model_id = faces[0].model_id;
+        Gee.ArrayList<FaceDetectionRow> model_faces = new Gee.ArrayList<FaceDetectionRow>();
+        foreach (FaceDetectionRow face in faces) {
+            if (face.model_id == model_id)
+                model_faces.add(face);
+            if (face.state == FaceState.CONFIRMED)
+                confirmed.add(face);
+        }
+        
+        Gee.ArrayList<FaceDetectionRow> centroid_faces = confirmed.size > 0
+            ? confirmed : model_faces;
+        double[] centroid = Clustering.centroid_for(centroid_faces);
+        
+        Gee.ArrayList<FaceDetectionRow> lowest = lowest_faces(model_faces, centroid, 3);
+        
+        builder.append_printf("  person %lld (%s, %s): %d faces; lowest:",
+            person.id, person.name ?? "(unnamed)",
+            person.hidden ? "hidden" : "visible", faces.size);
+        foreach (FaceDetectionRow face in lowest) {
+            builder.append_printf(" face %lld %.3f", face.id,
+                Clustering.dot(face.embedding, centroid));
+        }
+        builder.append_c('\n');
+    }
+    
+    debug("%s", builder.str);
+}
+
+private class ClusteringCoordinator : Object {
+    private static ClusteringCoordinator? instance = null;
+    
+    private Workers workers = new Workers(1, false);
+    private bool running = false;
+    private bool pending = false;
+    
+    public static ClusteringCoordinator get_instance() {
+        if (instance == null)
+            instance = new ClusteringCoordinator();
+        
+        return instance;
+    }
+    
+    public void schedule() {
+        if (running) {
+            pending = true;
+            
+            return;
+        }
+        
+        running = true;
+        workers.enqueue(new ClusteringJob(this, on_completed, on_cancelled));
+    }
+    
+    private void on_completed(BackgroundJob background_job) {
+        ClusteringJob job = (ClusteringJob) background_job;
+        running = false;
+        
+        if (!background_job.is_cancelled() && job.plan != null && !job.plan.is_empty()) {
+            try {
+                Clustering.apply(job.plan);
+                Analysis.FaceIndexer.get_instance().changed();
+            } catch (DatabaseError err) {
+                warning("Unable to store people clustering: %s", err.message);
+            }
+        }
+        
+        log_debug_summary();
+        
+        if (pending) {
+            pending = false;
+            schedule();
+        }
+    }
+    
+    private void on_cancelled(BackgroundJob background_job) {
+        running = false;
+        pending = false;
+    }
+}
+
+private class ClusteringJob : BackgroundJob {
+    public ClusteringPlan? plan = null;
+    
+    public ClusteringJob(Object owner, CompletionCallback callback,
+        CancellationCallback cancellation) {
+        base (owner, callback, new Cancellable(), cancellation);
+    }
+    
+    public override JobPriority get_priority() {
+        return JobPriority.LOW;
+    }
+    
+    public override void execute() {
+        if (is_cancelled())
+            return;
+        
+        try {
+            plan = Clustering.compute();
+        } catch (DatabaseError err) {
+            warning("Unable to compute people clustering: %s", err.message);
+        }
+    }
+}
+
+}

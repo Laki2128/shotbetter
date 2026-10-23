@@ -20,6 +20,7 @@ UNITS = \
 	library \
 	direct \
 	core \
+	people \
 	sidebar \
 	events \
 	tags \

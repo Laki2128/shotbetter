@@ -41,6 +41,7 @@ UNIT_USES := \
 	AlienDb \
 	AlienDb.FSpot \
 	Core \
+	People \
 	Sidebar \
 	Events \
 	Tags \
