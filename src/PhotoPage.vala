@@ -372,6 +372,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
     public const int ORIGINAL_PIXBUF_CACHE_COUNT = 5;
     public const int KEY_REPEAT_INTERVAL_MSEC = 200;
     
+    private bool editing_signals_connected = true;
+    
     private class EditingHostCanvas : PhotoCanvas {
         private EditingHostPage host_page;
         
@@ -417,10 +419,12 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private int64 cached_ocr_photo_id = -1;
     private string? cached_ocr_text = null;
     private Gee.ArrayList<OcrLineRow> cached_ocr_lines = new Gee.ArrayList<OcrLineRow>();
-    private bool show_face_overlay = false;
+    private bool show_face_overlay = Config.get_instance().get_show_face_boxes();
     private int64 cached_face_photo_id = -1;
     private Gee.ArrayList<FaceDetectionRow> cached_faces =
         new Gee.ArrayList<FaceDetectionRow>();
+    private Gee.HashMap<string, string?> cached_face_names =
+        new Gee.HashMap<string, string?>();
     
     public signal void ocr_overlay_changed(bool active);
     
@@ -432,6 +436,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         // when photo is altered need to update it here
         sources.items_altered.connect(on_photos_altered);
         Analysis.FaceIndexer.get_instance().changed.connect(on_faces_indexed);
+        People.Notifier.get_instance().changed.connect(on_faces_indexed);
         
         // monitor when the ViewCollection's contents change
         get_view().contents_altered.connect(on_view_contents_ordering_altered);
@@ -543,11 +548,26 @@ public abstract class EditingHostPage : SinglePhotoPage {
     }
     
     ~EditingHostPage() {
+        disconnect_editing_signals();
+    }
+    
+    public override void destroy() {
+        disconnect_editing_signals();
+        
+        base.destroy();
+    }
+    
+    private void disconnect_editing_signals() {
+        if (!editing_signals_connected)
+            return;
+        
         sources.items_altered.disconnect(on_photos_altered);
         Analysis.FaceIndexer.get_instance().changed.disconnect(on_faces_indexed);
+        People.Notifier.get_instance().changed.disconnect(on_faces_indexed);
         
         get_view().contents_altered.disconnect(on_view_contents_ordering_altered);
         get_view().ordering_changed.disconnect(on_view_contents_ordering_altered);
+        editing_signals_connected = false;
     }
     
     private void on_zoom_slider_value_changed() {
@@ -1495,6 +1515,20 @@ public abstract class EditingHostPage : SinglePhotoPage {
         if (event.type == Gdk.EventType.2BUTTON_PRESS)
             return (current_tool == null) ? on_double_click(event) : false;
         
+        if (show_face_overlay && current_tool == null && get_zoom_state().is_default()) {
+            FaceDetectionRow? face = face_at_event((int) event.x, (int) event.y);
+            if (face != null && face.person_id < 0) {
+                People.PersonNameDialog dialog = new People.PersonNameDialog(null);
+                string? name = dialog.execute();
+                if (name != null) {
+                    AppWindow.get_command_manager().execute(
+                        new People.FaceNamingCommand(face.id, name));
+                }
+                
+                return true;
+            }
+        }
+        
         int x = (int) event.x;
         int y = (int) event.y;
 
@@ -1892,27 +1926,126 @@ public abstract class EditingHostPage : SinglePhotoPage {
             return;
         
         ctx.save();
-        ctx.set_source_rgba(1.0, 0.65, 0.1, 0.9);
-        ctx.set_line_width(2.0);
+        ctx.set_source_rgba(1.0, 0.65, 0.1, 0.95);
+        ctx.set_line_width(1.5);
         
         foreach (FaceDetectionRow face in cached_faces) {
-            int x = scaled_rect.x + (int) (face.x * scaled_rect.width);
-            int y = scaled_rect.y + (int) (face.y * scaled_rect.height);
-            int width = (int) (face.width * scaled_rect.width);
-            int height = (int) (face.height * scaled_rect.height);
-            
-            if (width <= 0 || height <= 0)
+            double nx, ny, nw, nh;
+            if (!get_face_display_box(get_photo(), face, out nx, out ny, out nw, out nh))
                 continue;
             
-            ctx.rectangle(x, y, width, height);
+            double x = scaled_rect.x + nx * scaled_rect.width;
+            double y = scaled_rect.y + ny * scaled_rect.height;
+            double width = nw * scaled_rect.width;
+            double height = nh * scaled_rect.height;
+            if (width <= 1.0 || height <= 1.0)
+                continue;
+            
+            double radius = ((width < height) ? width : height).clamp(2.0, 6.0) / 2.0;
+            ctx.new_path();
+            ctx.move_to(x + radius, y);
+            ctx.line_to(x + width - radius, y);
+            ctx.arc(x + width - radius, y + radius, radius,
+                -Math.PI / 2.0, 0.0);
+            ctx.line_to(x + width, y + height - radius);
+            ctx.arc(x + width - radius, y + height - radius, radius,
+                0.0, Math.PI / 2.0);
+            ctx.line_to(x + radius, y + height);
+            ctx.arc(x + radius, y + height - radius, radius,
+                Math.PI / 2.0, Math.PI);
+            ctx.line_to(x, y + radius);
+            ctx.arc(x + radius, y + radius, radius, Math.PI, Math.PI * 1.5);
+            ctx.close_path();
             ctx.stroke();
+            
+            string? name = cached_face_names.get(face.id.to_string());
+            if (!is_string_empty(name)) {
+                Pango.Layout layout = AppWindow.get_instance().create_pango_layout(null);
+                layout.set_markup("<span size=\"small\">%s</span>".printf(
+                    guarded_markup_escape_text(name)), -1);
+                int text_width, text_height;
+                layout.get_pixel_size(out text_width, out text_height);
+                double text_y = y + height + 3.0;
+                if (text_y + text_height > scaled_rect.y + scaled_rect.height)
+                    text_y = y + height - text_height - 3.0;
+                ctx.move_to(x, text_y);
+                Pango.cairo_show_layout(ctx, layout);
+            }
         }
         
         ctx.restore();
     }
     
+    private FaceDetectionRow? face_at_event(int x, int y) {
+        if (!has_photo())
+            return null;
+        
+        load_faces(get_photo());
+        Gdk.Rectangle rect = get_scaled_pixbuf_position();
+        if (rect.width <= 0 || rect.height <= 0)
+            return null;
+        
+        double nx = (double) (x - rect.x) / rect.width;
+        double ny = (double) (y - rect.y) / rect.height;
+        if (nx < 0.0 || nx > 1.0 || ny < 0.0 || ny > 1.0)
+            return null;
+        
+        foreach (FaceDetectionRow face in cached_faces) {
+            double bx, by, bw, bh;
+            if (!get_face_display_box(get_photo(), face, out bx, out by, out bw, out bh))
+                continue;
+            
+            if (nx >= bx && nx <= bx + bw && ny >= by && ny <= by + bh)
+                return face;
+        }
+        
+        return null;
+    }
+    
+    private bool get_face_display_box(Photo photo, FaceDetectionRow face,
+        out double x, out double y, out double width, out double height) {
+        x = y = width = height = 0.0;
+        
+        Dimensions raw = photo.get_raw_dimensions();
+        Dimensions master = photo.get_master_dimensions();
+        if (master.width <= 0 || master.height <= 0)
+            return false;
+        
+        int left = (int) Math.round(face.x * master.width);
+        int top = (int) Math.round(face.y * master.height);
+        int right = left + (int) Math.round(face.width * master.width) - 1;
+        int bottom = top + (int) Math.round(face.height * master.height) - 1;
+        Box master_box = new Box(left, top, right, bottom);
+        Box raw_box = photo.get_original_orientation().derotate_box(raw, master_box);
+        Box current_box = photo.get_orientation().rotate_box(raw, raw_box);
+        
+        Box crop;
+        if (photo.get_crop(out crop)) {
+            current_box = new Box(current_box.left - crop.left,
+                current_box.top - crop.top, current_box.right - crop.left,
+                current_box.bottom - crop.top);
+        }
+        
+        Dimensions displayed = photo.get_dimensions();
+        if (displayed.width <= 0 || displayed.height <= 0)
+            return false;
+        
+        double box_left = current_box.left.clamp(0, displayed.width - 1);
+        double box_top = current_box.top.clamp(0, displayed.height - 1);
+        double box_right = current_box.right.clamp(0, displayed.width - 1);
+        double box_bottom = current_box.bottom.clamp(0, displayed.height - 1);
+        
+        x = box_left / displayed.width;
+        y = box_top / displayed.height;
+        width = (box_right - box_left) / displayed.width;
+        height = (box_bottom - box_top) / displayed.height;
+        
+        return width > 0.0 && height > 0.0;
+    }
+    
     private void on_faces_indexed() {
         cached_face_photo_id = -1;
+        cached_face_names.clear();
         
         Gtk.Action? action = get_action("ShowFaceOverlay");
         if (action != null && has_photo()) {
@@ -1933,6 +2066,16 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         cached_face_photo_id = photo_id;
         cached_faces = FaceDetectionTable.get_instance().get_for_photo(photo.get_photo_id());
+        cached_face_names.clear();
+        foreach (FaceDetectionRow face in cached_faces) {
+            if (face.person_id < 0)
+                continue;
+            
+            PersonRow? person = PersonTable.get_instance().get_person(face.person_id);
+            if (person != null && !is_string_empty(person.name))
+                cached_face_names.set(face.id.to_string(), person.name);
+        }
+
     }
     
     protected void on_show_face_overlay(Gtk.Action action) {
@@ -1944,6 +2087,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
             return;
         
         show_face_overlay = active;
+        Config.get_instance().set_show_face_boxes(active);
         repaint();
     }
     
@@ -2701,9 +2845,10 @@ public class LibraryPhotoPage : EditingHostPage {
         toggle_actions += ocr_overlay;
         
         Gtk.ToggleActionEntry face_overlay = { "ShowFaceOverlay", null, TRANSLATABLE, null,
-            TRANSLATABLE, on_show_face_overlay, false };
-        face_overlay.label = _("Show _Face Boxes");
-        face_overlay.tooltip = _("Overlay the regions where faces were recognized");
+            TRANSLATABLE, on_show_face_overlay,
+            Config.get_instance().get_show_face_boxes() };
+        face_overlay.label = _("Show _Faces");
+        face_overlay.tooltip = _("Overlay detected faces and their names");
         toggle_actions += face_overlay;
         
         return toggle_actions;
