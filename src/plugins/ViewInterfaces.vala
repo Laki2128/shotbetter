@@ -19,7 +19,7 @@
  */
 namespace Spit.Views {
 
-public const int CURRENT_INTERFACE = 1;
+public const int CURRENT_INTERFACE = 2;
 
 /**
  * A lightweight person record for views.  The host owns the database and
@@ -39,8 +39,42 @@ public class PersonSummary : Object {
     }
 }
 
+
 /**
- * Host services offered to library views that present face data.
+ * One photo in a duplicate group.
+ */
+public class DuplicatePhoto : Object {
+    public int64 id { get; private set; }
+    public string? title { get; private set; }
+    public string path { get; private set; }
+    public int64 filesize { get; private set; }
+    public int64 time_created { get; private set; }
+    
+    public DuplicatePhoto(int64 id, string? title, string path, int64 filesize,
+        int64 time_created) {
+        this.id = id;
+        this.title = title;
+        this.path = path;
+        this.filesize = filesize;
+        this.time_created = time_created;
+    }
+}
+
+/**
+ * A group of photos with identical file-content hashes.
+ */
+public class DuplicateGroup : Object {
+    public string hash { get; private set; }
+    public DuplicatePhoto[] photos { get; private set; }
+    
+    public DuplicateGroup(string hash, DuplicatePhoto[] photos) {
+        this.hash = hash;
+        this.photos = photos;
+    }
+}
+
+/**
+ * Host services offered to library views that present library data.
  */
 public interface HostInterface : Spit.HostInterface {
     public abstract PersonSummary[] get_people();
@@ -51,6 +85,8 @@ public interface HostInterface : Spit.HostInterface {
     public abstract void merge_people(int64 target_person_id, int64 source_person_id);
     public abstract void delete_person(int64 person_id);
     public abstract void open_photo(int64 photo_id);
+    public abstract DuplicateGroup[] get_duplicate_groups();
+    public abstract void trash_photos(int64[] photo_ids);
     
     //
     // For future expansion.

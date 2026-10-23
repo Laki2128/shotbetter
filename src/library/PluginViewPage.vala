@@ -159,6 +159,56 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
     public void open_photo(int64 photo_id) {
         LibraryWindow.get_app().open_photo_by_id(photo_id);
     }
+    
+    public Spit.Views.DuplicateGroup[] get_duplicate_groups() {
+        Gee.HashMap<string, Gee.ArrayList<Spit.Views.DuplicatePhoto>> by_hash =
+            new Gee.HashMap<string, Gee.ArrayList<Spit.Views.DuplicatePhoto>>();
+        
+        foreach (PhotoRow? row in PhotoTable.get_instance().get_all()) {
+            if (row == null || is_string_empty(row.md5))
+                continue;
+            
+            LibraryPhoto photo = LibraryPhoto.global.fetch(row.photo_id);
+            if (photo == null || photo.is_trashed())
+                continue;
+            
+            Gee.ArrayList<Spit.Views.DuplicatePhoto>? photos = by_hash.get(row.md5);
+            if (photos == null) {
+                photos = new Gee.ArrayList<Spit.Views.DuplicatePhoto>();
+                by_hash.set(row.md5, photos);
+            }
+            
+            photos.add(new Spit.Views.DuplicatePhoto(row.photo_id.id,
+                is_string_empty(row.title) ? null : row.title,
+                row.master.filepath ?? "", row.master.filesize,
+                (int64) row.time_created));
+        }
+        
+        Gee.ArrayList<Spit.Views.DuplicateGroup> groups =
+            new Gee.ArrayList<Spit.Views.DuplicateGroup>();
+        foreach (string hash in by_hash.keys) {
+            Gee.ArrayList<Spit.Views.DuplicatePhoto> photos = by_hash.get(hash);
+            if (photos.size < 2)
+                continue;
+            
+            groups.add(new Spit.Views.DuplicateGroup(hash, photos.to_array()));
+        }
+        
+        return groups.to_array();
+    }
+    
+    public void trash_photos(int64[] photo_ids) {
+        Gee.ArrayList<MediaSource> sources = new Gee.ArrayList<MediaSource>();
+        foreach (int64 photo_id in photo_ids) {
+            LibraryPhoto photo = LibraryPhoto.global.fetch(PhotoID(photo_id));
+            if (photo != null && !photo.is_trashed())
+                sources.add(photo);
+        }
+        
+        if (sources.size > 0)
+            AppWindow.get_command_manager().execute(
+                new TrashUntrashPhotosCommand(sources, true));
+    }
 }
 
 public class PluginViewPage : Page, SearchablePage {

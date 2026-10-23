@@ -2,6 +2,7 @@
 PLUGINS := \
 	shotbetter-example \
 	shotbetter-face-analysis \
+	shotbetter-find-duplicates \
 	shotbetter-labels \
 	shotbetter-ocr \
 	shotbetter-transitions
