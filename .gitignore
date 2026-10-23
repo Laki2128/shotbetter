@@ -23,5 +23,6 @@
 /plugins/*/*.o
 /plugins/*/*.so
 /plugins/*/.stamp
-/plugins/shotbetter-face-detection/shotbetter-face-helper
+/faced/shotbetter-faced
+/faced/models/
 /plugins/shotbetter-plugin-dev-1.0.*

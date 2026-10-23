@@ -339,8 +339,9 @@ UNITIZE_STAMP := $(UNITIZE_DIR)/.unitized
 PLUGINS_DIR := plugins
 PLUGINS_SO := $(foreach plugin,$(PLUGINS),$(PLUGINS_DIR)/$(plugin)/$(plugin).so)
 EXTRA_PLUGINS_SO := $(foreach plugin,$(EXTRA_PLUGINS),$(PLUGINS_DIR)/$(plugin)/$(plugin).so)
-FACE_HELPER := $(PLUGINS_DIR)/shotbetter-face-detection/shotbetter-face-helper
-FACE_MODEL_DIR := $(PLUGINS_DIR)/shotbetter-face-detection/models
+FACED_BIN := faced/shotbetter-faced
+FACED_MODEL_DIR := faced/models
+FACED_FILES := faced/Makefile faced/README.md faced/shotbetter-faced.cpp
 PLUGINS_DIST_FILES := `$(MAKE) --directory=plugins --no-print-directory listfiles`
 
 THUMBNAILER_DIR := thumbnailer
@@ -373,7 +374,7 @@ DIST_FILES = Makefile configure chkver $(EXPANDED_DIST_SRC_FILES) $(EXPANDED_VAP
 	$(EXPANDED_SYS_INTEGRATION_FILES) $(EXPANDED_CORE_PO_FILES) $(EXPANDED_EXTRAS_PO_FILES) \
 	po/shotbetter-core/shotbetter.pot po/shotbetter-extras/shotbetter-extras.pot libraw-config \
 	$(EXPANDED_HELP_FILES) $(EXPANDED_HELP_IMAGES) apport/shotbetter.py $(UNIT_RESOURCES) $(UNIT_MKS) \
-	unitize.mk units.mk $(PC_INPUT) $(PLUGINS_DIST_FILES) \
+	unitize.mk units.mk $(PC_INPUT) $(PLUGINS_DIST_FILES) $(FACED_FILES) \
 	$(EXPANDED_THUMBNAILER_SRC_FILES)
 	
 
@@ -477,6 +478,7 @@ clean:
 	rm -f $(PLUGINS_SO)
 	rm -f $(EXTRA_PLUGINS_SO)
 	@$(MAKE) --directory=plugins clean
+	@$(MAKE) --directory=faced clean
 	rm -f $(PC_FILE)
 
 cleantemps:
@@ -564,10 +566,12 @@ endif
 ifndef DISABLE_PLUGINS_INSTALL
 	mkdir -p $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
 	$(INSTALL_PROGRAM) $(PLUGINS_SO) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
-ifneq ($(wildcard $(FACE_HELPER)),)
-	$(INSTALL_PROGRAM) $(FACE_HELPER) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
-	mkdir -p $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin/models
-	$(INSTALL_DATA) $(FACE_MODEL_DIR)/* $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin/models
+ifneq ($(wildcard $(FACED_BIN)),)
+	$(INSTALL_PROGRAM) $(FACED_BIN) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
+endif
+ifneq ($(wildcard $(FACED_MODEL_DIR)/*.onnx),)
+	mkdir -p $(DESTDIR)$(PREFIX)/share/shotbetter/models/faces
+	$(INSTALL_DATA) $(FACED_MODEL_DIR)/*.onnx $(DESTDIR)$(PREFIX)/share/shotbetter/models/faces
 endif
 ifneq ($(strip $(PLUGINS_RC)),)
 	$(INSTALL_DATA) $(PLUGINS_RC) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
