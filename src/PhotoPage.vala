@@ -419,7 +419,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private Gee.ArrayList<OcrLineRow> cached_ocr_lines = new Gee.ArrayList<OcrLineRow>();
     private bool show_face_overlay = false;
     private int64 cached_face_photo_id = -1;
-    private Gee.ArrayList<FaceRow> cached_faces = new Gee.ArrayList<FaceRow>();
+    private Gee.ArrayList<FaceDetectionRow> cached_faces =
+        new Gee.ArrayList<FaceDetectionRow>();
     
     public signal void ocr_overlay_changed(bool active);
     
@@ -1894,7 +1895,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         ctx.set_source_rgba(1.0, 0.65, 0.1, 0.9);
         ctx.set_line_width(2.0);
         
-        foreach (FaceRow face in cached_faces) {
+        foreach (FaceDetectionRow face in cached_faces) {
             int x = scaled_rect.x + (int) (face.x * scaled_rect.width);
             int y = scaled_rect.y + (int) (face.y * scaled_rect.height);
             int width = (int) (face.width * scaled_rect.width);
@@ -1915,7 +1916,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         Gtk.Action? action = get_action("ShowFaceOverlay");
         if (action != null && has_photo()) {
-            bool has_faces = FaceTable.get_instance().count_for_photo(
+            bool has_faces = FaceDetectionTable.get_instance().count_for_photo(
                 get_photo().get_photo_id()) > 0;
             action.set_visible(has_faces);
             action.set_sensitive(has_faces);
@@ -1931,7 +1932,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
             return;
         
         cached_face_photo_id = photo_id;
-        cached_faces = FaceTable.get_instance().get_for_photo(photo.get_photo_id());
+        cached_faces = FaceDetectionTable.get_instance().get_for_photo(photo.get_photo_id());
     }
     
     protected void on_show_face_overlay(Gtk.Action action) {
@@ -2768,7 +2769,7 @@ public class LibraryPhotoPage : EditingHostPage {
         set_action_sensitive("ShowOcrOverlay", has_recognized_text);
         
         bool has_faces = has_photo()
-            && FaceTable.get_instance().count_for_photo(get_photo().get_photo_id()) > 0;
+            && FaceDetectionTable.get_instance().count_for_photo(get_photo().get_photo_id()) > 0;
         set_action_visible("ShowFaceOverlay", has_faces);
         set_action_sensitive("ShowFaceOverlay", has_faces);
         
