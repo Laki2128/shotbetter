@@ -306,8 +306,9 @@ public abstract class CollectionPage : MediaPage {
         bool has_faces = (Analysis.get_capabilities()
             & Spit.MediaAnalysis.Capabilities.FACES) != 0;
         set_action_visible("DetectFaces", has_faces);
-        set_action_sensitive("DetectFaces", has_faces && (!selection_has_videos)
-            && has_selected);
+        // Videos in the selection are ignored by the handler; they should not
+        // disable face detection for the photos that are also selected.
+        set_action_sensitive("DetectFaces", has_faces && has_selected);
         
         LibraryPhoto? selected_photo = one_selected
             ? (get_view().get_selected_at(0).get_source() as LibraryPhoto) : null;
