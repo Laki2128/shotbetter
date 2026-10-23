@@ -155,6 +155,10 @@ public enum Rating {
 // transformations to be stored persistently elsewhere or in memory until they're commited en
 // masse to an image file.
 public abstract class Photo : PhotoSource, Dateable {
+    protected override string? get_additional_indexable_text() {
+        return PersonTable.get_instance().get_names_for_photo(get_photo_id().id);
+    }
+    
     // Need to use "thumb" rather than "photo" for historical reasons -- this name is used
     // directly to load thumbnails from disk by already-existing filenames
     public const string TYPENAME = "thumb";

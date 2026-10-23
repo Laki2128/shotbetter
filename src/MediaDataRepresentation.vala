@@ -89,6 +89,15 @@ public abstract class MediaSource : ThumbnailSource, Indexable {
         update_indexable_keywords();
     }
     
+    /**
+     * Rebuilds cached search keywords after person names or face assignments
+     * change and notifies views/search to re-evaluate them.
+     */
+    public void refresh_people_keywords() {
+        update_indexable_keywords();
+        notify_altered(new Alteration("indexable", "keywords"));
+    }
+    
     private void update_indexable_keywords() {
         string[] indexables = new string[0];
         string? title = get_title();

@@ -11,6 +11,7 @@ internal Icon people_open_icon;
 
 private ClusteringCoordinator? coordinator = null;
 private bool faces_finished_connected = false;
+private bool notifier_connected = false;
 
 
 public class Notifier : Object {
@@ -32,6 +33,8 @@ public void init() throws Error {
     
     Analysis.FaceIndexer.get_instance().finished.connect(on_face_indexing_finished);
     faces_finished_connected = true;
+    Notifier.get_instance().changed.connect(on_people_changed);
+    notifier_connected = true;
     
     // Settle faces written by an earlier build and print the startup summary.
     Idle.add(() => {
@@ -47,6 +50,11 @@ public void terminate() {
         faces_finished_connected = false;
     }
     
+    if (notifier_connected) {
+        Notifier.get_instance().changed.disconnect(on_people_changed);
+        notifier_connected = false;
+    }
+    
     coordinator = null;
     people_icon = null;
     people_open_icon = null;
@@ -54,6 +62,14 @@ public void terminate() {
 
 private void on_face_indexing_finished(int total) {
     ClusteringCoordinator.get_instance().schedule();
+}
+
+private void on_people_changed() {
+    foreach (DataObject object in LibraryPhoto.global.get_all()) {
+        LibraryPhoto? photo = object as LibraryPhoto;
+        if (photo != null)
+            photo.refresh_people_keywords();
+    }
 }
 
 private Gee.ArrayList<FaceDetectionRow> lowest_faces(

@@ -359,10 +359,10 @@ public class PersonTable : DatabaseTable {
             return ids;
         
         Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT DISTINCT f.photo_id FROM FaceTable f "
+        int res = db.prepare_v2("SELECT DISTINCT f.photo_id FROM FaceDetectionTable f "
             + "JOIN PersonTable p ON p.id=f.person_id "
-            + "WHERE p.name IS NOT NULL AND LOWER(p.name) LIKE ? ORDER BY f.photo_id",
-            -1, out stmt);
+            + "WHERE p.hidden=0 AND p.name IS NOT NULL AND p.name <> '' "
+            + "AND LOWER(p.name) LIKE ? ORDER BY f.photo_id", -1, out stmt);
         if (res != Sqlite.OK)
             return ids;
         
@@ -513,6 +513,33 @@ public class PersonTable : DatabaseTable {
         res = stmt.step();
         if (res != Sqlite.DONE)
             throw_error("PersonTable.restore_person", res);
+    }
+    
+    public string? get_names_for_photo(int64 photo_id) {
+        StringBuilder builder = new StringBuilder();
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT DISTINCT p.name FROM PersonTable p "
+            + "JOIN FaceDetectionTable f ON f.person_id=p.id "
+            + "WHERE f.photo_id=? AND p.hidden=0 AND p.name IS NOT NULL "
+            + "AND p.name <> '' ORDER BY p.name COLLATE NOCASE", -1, out stmt);
+        if (res != Sqlite.OK)
+            return null;
+        
+        res = stmt.bind_int64(1, photo_id);
+        if (res != Sqlite.OK)
+            return null;
+        
+        while (stmt.step() == Sqlite.ROW) {
+            string? name = stmt.column_text(0);
+            if (is_string_empty(name))
+                continue;
+            
+            if (builder.len > 0)
+                builder.append_c(' ');
+            builder.append(name);
+        }
+        
+        return (builder.len > 0) ? builder.str : null;
     }
     
     public int64[] get_face_ids(int64 person_id) {
