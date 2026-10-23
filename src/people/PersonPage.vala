@@ -43,8 +43,21 @@ public class PersonPage : CollectionPage {
     }
     
     ~PersonPage() {
-        if (connected)
-            People.Notifier.get_instance().changed.disconnect(on_people_changed);
+        disconnect_signals();
+    }
+    
+    public override void destroy() {
+        disconnect_signals();
+        
+        base.destroy();
+    }
+    
+    private void disconnect_signals() {
+        if (!connected)
+            return;
+        
+        People.Notifier.get_instance().changed.disconnect(on_people_changed);
+        connected = false;
     }
     
     public int64 get_person_id() {

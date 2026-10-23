@@ -21,7 +21,12 @@ public class DirectoryPage : CheckerboardPage {
     private Gtk.Button pause_button;
     private Gtk.Box empty_box;
     private Gtk.Label empty_label;
+    private Gtk.Label empty_hint;
     private Gtk.Button scan_button;
+    private Gtk.Box suggestion_box;
+    private Gtk.Label suggestion_label;
+    private Gtk.Button review_button;
+    private int64 suggestion_person_id = -1;
     private bool signals_connected = false;
     private bool reload_scheduled = false;
     private int64 drag_person_id = -1;
@@ -62,13 +67,25 @@ public class DirectoryPage : CheckerboardPage {
     }
     
     ~DirectoryPage() {
-        if (signals_connected) {
-            People.Notifier.get_instance().changed.disconnect(on_people_changed);
-            Analysis.FaceIndexer.get_instance().started.disconnect(on_scan_started);
-            Analysis.FaceIndexer.get_instance().progress.disconnect(on_scan_progress);
-            Analysis.FaceIndexer.get_instance().finished.disconnect(on_scan_finished);
-            Analysis.FaceIndexer.get_instance().paused_changed.disconnect(on_scan_paused);
-        }
+        disconnect_signals();
+    }
+    
+    public override void destroy() {
+        disconnect_signals();
+        
+        base.destroy();
+    }
+    
+    private void disconnect_signals() {
+        if (!signals_connected)
+            return;
+        
+        People.Notifier.get_instance().changed.disconnect(on_people_changed);
+        Analysis.FaceIndexer.get_instance().started.disconnect(on_scan_started);
+        Analysis.FaceIndexer.get_instance().progress.disconnect(on_scan_progress);
+        Analysis.FaceIndexer.get_instance().finished.disconnect(on_scan_finished);
+        Analysis.FaceIndexer.get_instance().paused_changed.disconnect(on_scan_paused);
+        signals_connected = false;
     }
     
     private void setup_drag_merge() {
@@ -138,6 +155,17 @@ public class DirectoryPage : CheckerboardPage {
         header_box = new Gtk.VBox(false, 4);
         header_box.set_border_width(8);
         
+        suggestion_box = new Gtk.HBox(false, 6);
+        suggestion_box.set_border_width(6);
+        suggestion_box.set_no_show_all(true);
+        suggestion_label = new Gtk.Label("");
+        suggestion_label.set_alignment(0, 0.5f);
+        review_button = new Gtk.Button.with_mnemonic(_("_Review"));
+        review_button.clicked.connect(on_review_suggestions);
+        suggestion_box.pack_start(suggestion_label, true, true, 0);
+        suggestion_box.pack_start(review_button, false, false, 0);
+        header_box.pack_start(suggestion_box, false, false, 0);
+        
         progress_row = new Gtk.HBox(false, 6);
         progress_row.set_no_show_all(true);
         progress_label = new Gtk.Label("");
@@ -152,14 +180,13 @@ public class DirectoryPage : CheckerboardPage {
         header_box.pack_start(progress_row, false, false, 0);
         
         empty_box = new Gtk.VBox(false, 6);
-        empty_box.set_no_show_all(true);
         empty_box.set_border_width(18);
         empty_label = new Gtk.Label(_("People will appear here after photos are scanned."));
         empty_label.set_alignment(0.5f, 0.5f);
         empty_label.set_line_wrap(true);
         empty_box.pack_start(empty_label, false, false, 0);
         
-        Gtk.Label empty_hint = new Gtk.Label(
+        empty_hint = new Gtk.Label(
             _("Face analysis runs locally on this computer.  Scan your library to get started."));
         empty_hint.set_alignment(0.5f, 0.5f);
         empty_hint.set_line_wrap(true);
@@ -271,6 +298,10 @@ public class DirectoryPage : CheckerboardPage {
         LibraryWindow.get_app().switch_to_person(person_item.person.id);
     }
     
+    protected override string get_view_empty_message() {
+        return "";
+    }
+    
     public override SearchViewFilter get_search_view_filter() {
         return new PersonSearchViewFilter();
     }
@@ -337,6 +368,61 @@ public class DirectoryPage : CheckerboardPage {
         }
         
         update_scan_ui();
+        update_suggestions();
+    }
+    
+    private void update_suggestions() {
+        Gee.ArrayList<FaceDetectionRow> suggestion_faces =
+            FaceDetectionTable.get_instance().get_suggestions();
+        Gee.HashMap<string, int> counts = new Gee.HashMap<string, int>();
+        foreach (FaceDetectionRow face in suggestion_faces) {
+            string key = face.suggested_person_id.to_string();
+            int count = counts.has_key(key) ? counts.get(key) : 0;
+            counts.set(key, count + 1);
+        }
+        
+        suggestion_person_id = -1;
+        int best_count = 0;
+        foreach (string key in counts.keys) {
+            int64 id;
+            if (!int64.try_parse(key, out id))
+                continue;
+            
+            PersonRow? person = PersonTable.get_instance().get_person(id);
+            if (person == null || person.hidden)
+                continue;
+            
+            int count = counts.get(key);
+            if (count > best_count) {
+                best_count = count;
+                suggestion_person_id = id;
+            }
+        }
+        
+        if (suggestion_person_id < 0) {
+            suggestion_box.hide();
+            
+            return;
+        }
+        
+        PersonRow? person = PersonTable.get_instance().get_person(suggestion_person_id);
+        string name = (person != null && !is_string_empty(person.name))
+            ? person.name : _("this person");
+        suggestion_label.set_text(ngettext("%d photo might be %s",
+            "%d photos might be %s", best_count).printf(best_count, name));
+        suggestion_label.show();
+        review_button.show();
+        suggestion_box.show();
+
+    }
+    
+    private void on_review_suggestions() {
+        if (suggestion_person_id < 0)
+            return;
+        
+        SuggestionReviewDialog dialog = new SuggestionReviewDialog(suggestion_person_id);
+        dialog.run();
+        schedule_reload();
     }
     
     private static FaceDetectionRow? choose_cover(PersonRow person,
@@ -440,10 +526,15 @@ public class DirectoryPage : CheckerboardPage {
         }
         
         bool empty = item_map.size == 0 && !active;
-        empty_box.set_visible(empty);
         if (empty) {
+            empty_label.show();
+            empty_hint.show();
+            scan_button.show();
+            empty_box.show();
             header_box.show();
             header_box.queue_resize();
+        } else {
+            empty_box.hide();
         }
         scan_button.set_sensitive((Analysis.get_capabilities()
             & Spit.MediaAnalysis.Capabilities.FACES) != 0);

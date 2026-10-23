@@ -314,6 +314,200 @@ public class RemoveFaceFromPersonCommand : PeopleCommand {
     }
 }
 
+public class ConfirmSuggestionCommand : PeopleCommand {
+    private int64 face_id;
+    private int64 person_id;
+    private int64 old_person_id;
+    private FaceState old_state;
+    private int64 old_suggestion_id;
+    private double old_suggestion_score;
+    
+    public ConfirmSuggestionCommand(int64 face_id, int64 person_id) {
+        base (_("Confirm Person"), _("Confirm that this face belongs to the person"));
+        
+        this.face_id = face_id;
+        this.person_id = person_id;
+        FaceDetectionRow? face = FaceDetectionTable.get_instance().get(face_id);
+        if (face != null) {
+            old_person_id = face.person_id;
+            old_state = face.state;
+            old_suggestion_id = face.suggested_person_id;
+            old_suggestion_score = face.suggestion_score;
+        }
+    }
+    
+    public override void execute() {
+        begin();
+        bool success = false;
+        try {
+            FaceDetectionTable.get_instance().set_person(face_id, person_id,
+                FaceState.CONFIRMED);
+            success = true;
+        } catch (DatabaseError err) {
+            warning("Unable to confirm person suggestion: %s", err.message);
+        } finally {
+            finish(success);
+        }
+    }
+    
+    public override void undo() {
+        begin();
+        bool success = false;
+        try {
+            FaceDetectionTable.get_instance().set_person(face_id, old_person_id,
+                old_state);
+            if (old_suggestion_id >= 0) {
+                FaceDetectionTable.get_instance().set_suggestion(face_id,
+                    old_suggestion_id, old_suggestion_score);
+            }
+            success = true;
+        } catch (DatabaseError err) {
+            warning("Unable to undo person suggestion: %s", err.message);
+        } finally {
+            finish(success);
+        }
+    }
+}
+
+public class RejectSuggestionCommand : PeopleCommand {
+    private int64 face_id;
+    private int64 person_id;
+    private int64 old_person_id;
+    private FaceState old_state;
+    private int64 old_suggestion_id;
+    private double old_suggestion_score;
+    private Gee.ArrayList<FacePair> added_not_same = new Gee.ArrayList<FacePair>();
+    private Gee.ArrayList<FacePair> removed_same = new Gee.ArrayList<FacePair>();
+    
+    public RejectSuggestionCommand(int64 face_id, int64 person_id) {
+        base (_("Reject Person Suggestion"), _("Mark that this face is not this person"));
+        
+        this.face_id = face_id;
+        this.person_id = person_id;
+        FaceDetectionRow? face = FaceDetectionTable.get_instance().get(face_id);
+        if (face != null) {
+            old_person_id = face.person_id;
+            old_state = face.state;
+            old_suggestion_id = face.suggested_person_id;
+            old_suggestion_score = face.suggestion_score;
+        }
+    }
+    
+    public override void execute() {
+        begin();
+        bool success = false;
+        try {
+            FaceDetectionTable.get_instance().set_person(face_id, -1, FaceState.AUTO);
+            
+            foreach (int64 person_face_id in
+                FaceDetectionTable.get_instance().get_face_ids_for_person(person_id)) {
+                if (FaceConstraintTable.get_instance().has(face_id, person_face_id,
+                    FaceConstraintKind.SAME_PERSON)) {
+                    FaceConstraintTable.get_instance().remove(face_id, person_face_id,
+                        FaceConstraintKind.SAME_PERSON);
+                    removed_same.add(new FacePair(face_id, person_face_id));
+                }
+                
+                if (FaceConstraintTable.get_instance().add(face_id, person_face_id,
+                    FaceConstraintKind.NOT_SAME_PERSON)) {
+                    added_not_same.add(new FacePair(face_id, person_face_id));
+                }
+            }
+            
+            success = true;
+        } catch (DatabaseError err) {
+            warning("Unable to reject person suggestion: %s", err.message);
+        } finally {
+            finish(success);
+        }
+    }
+    
+    public override void undo() {
+        begin();
+        bool success = false;
+        try {
+            foreach (FacePair pair in added_not_same)
+                FaceConstraintTable.get_instance().remove(pair.a, pair.b,
+                    FaceConstraintKind.NOT_SAME_PERSON);
+            
+            foreach (FacePair pair in removed_same)
+                FaceConstraintTable.get_instance().add(pair.a, pair.b,
+                    FaceConstraintKind.SAME_PERSON);
+            
+            FaceDetectionTable.get_instance().set_person(face_id, old_person_id,
+                old_state);
+            if (old_suggestion_id >= 0) {
+                FaceDetectionTable.get_instance().set_suggestion(face_id,
+                    old_suggestion_id, old_suggestion_score);
+            }
+            success = true;
+        } catch (DatabaseError err) {
+            warning("Unable to undo rejected suggestion: %s", err.message);
+        } finally {
+            finish(success);
+        }
+    }
+}
+
+public class FaceNamingCommand : PeopleCommand {
+    private int64 face_id;
+    private string? name;
+    private int64 old_person_id;
+    private FaceState old_state;
+    private int64 old_suggestion_id;
+    private double old_suggestion_score;
+    private int64 created_person_id = -1;
+    
+    public FaceNamingCommand(int64 face_id, string? name) {
+        base (_("Name Face"), _("Create a person for this face"));
+        
+        this.face_id = face_id;
+        this.name = name;
+        FaceDetectionRow? face = FaceDetectionTable.get_instance().get(face_id);
+        if (face != null) {
+            old_person_id = face.person_id;
+            old_state = face.state;
+            old_suggestion_id = face.suggested_person_id;
+            old_suggestion_score = face.suggestion_score;
+        }
+    }
+    
+    public override void execute() {
+        begin();
+        bool success = false;
+        try {
+            created_person_id = PersonTable.get_instance().create_person(name);
+            FaceDetectionTable.get_instance().set_person(face_id, created_person_id,
+                FaceState.CONFIRMED);
+            success = true;
+        } catch (DatabaseError err) {
+            warning("Unable to name face: %s", err.message);
+        } finally {
+            finish(success);
+        }
+    }
+    
+    public override void undo() {
+        begin();
+        bool success = false;
+        try {
+            FaceDetectionTable.get_instance().set_person(face_id, old_person_id,
+                old_state);
+            if (old_suggestion_id >= 0) {
+                FaceDetectionTable.get_instance().set_suggestion(face_id,
+                    old_suggestion_id, old_suggestion_score);
+            }
+            if (created_person_id >= 0)
+                PersonTable.get_instance().delete_person_row(created_person_id);
+            success = true;
+        } catch (DatabaseError err) {
+            warning("Unable to undo naming face: %s", err.message);
+        } finally {
+            finish(success);
+        }
+    }
+}
+
 public class HidePersonCommand : PeopleCommand {
     private int64 person_id;
     private bool old_hidden;

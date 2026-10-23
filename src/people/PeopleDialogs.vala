@@ -6,6 +6,191 @@
 
 namespace People {
 
+public class Ui : Object {
+    public static Gdk.Pixbuf? circle_pixbuf(Gdk.Pixbuf square) {
+        int size = square.get_width();
+        if (size != square.get_height() || size <= 0)
+            return null;
+        
+        Gdk.Pixbuf result = new Gdk.Pixbuf(Gdk.Colorspace.RGB, true, 8, size, size);
+        result.fill(0x00000000);
+        
+        int src_channels = square.get_n_channels();
+        int src_stride = square.get_rowstride();
+        int dst_stride = result.get_rowstride();
+        unowned uint8[] src = square.get_pixels();
+        unowned uint8[] dst = result.get_pixels();
+        double radius = size / 2.0;
+        double radius_squared = radius * radius;
+        
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                double dx = (x + 0.5) - radius;
+                double dy = (y + 0.5) - radius;
+                if ((dx * dx) + (dy * dy) > radius_squared)
+                    continue;
+                
+                int src_offset = (y * src_stride) + (x * src_channels);
+                int dst_offset = (y * dst_stride) + (x * 4);
+                dst[dst_offset] = src[src_offset];
+                dst[dst_offset + 1] = src[src_offset + 1];
+                dst[dst_offset + 2] = src[src_offset + 2];
+                dst[dst_offset + 3] = (src_channels >= 4) ? src[src_offset + 3] : 255;
+            }
+        }
+        
+        return result;
+    }
+    
+    public static Gdk.Pixbuf? face_pixbuf(int64 person_id, FaceDetectionRow? face, int size) {
+        if (face == null)
+            return null;
+        
+        try {
+            PersonSource source = new PersonSource(person_id, face);
+            Gdk.Pixbuf? pixbuf = source.get_thumbnail(size);
+            if (pixbuf == null)
+                return null;
+            
+            Gdk.Pixbuf? scaled = (pixbuf.width == size && pixbuf.height == size)
+                ? pixbuf : pixbuf.scale_simple(size, size, Gdk.InterpType.BILINEAR);
+            
+            return (scaled != null) ? circle_pixbuf(scaled) : null;
+        } catch (Error err) {
+            warning("Unable to load face thumbnail: %s", err.message);
+            return null;
+        }
+    }
+}
+
+public class SuggestionReviewDialog : Object {
+    private Gtk.Dialog dialog;
+    private Gtk.Image candidate_image;
+    private Gtk.Image person_image;
+    private Gtk.Label question;
+    private Gtk.Label person_label;
+    private Gtk.Label candidate_label;
+    private int64 person_id;
+    private Gee.ArrayList<FaceDetectionRow> suggestions = new Gee.ArrayList<FaceDetectionRow>();
+    private FaceDetectionRow? cover_face = null;
+    
+    public SuggestionReviewDialog(int64 person_id) {
+        this.person_id = person_id;
+        dialog = new Gtk.Dialog.with_buttons(_("Review Suggestions"),
+            AppWindow.get_instance(), Gtk.DialogFlags.MODAL,
+            _("_No"), Gtk.ResponseType.NO,
+            _("_Skip"), Gtk.ResponseType.APPLY,
+            _("_Yes"), Gtk.ResponseType.YES, null);
+        dialog.set_default_response(Gtk.ResponseType.YES);
+        
+        Gtk.VBox content = dialog.get_content_area() as Gtk.VBox;
+        content.set_spacing(8);
+        content.set_border_width(12);
+        
+        question = new Gtk.Label(_("Is this the same person?"));
+        question.set_markup("<b>%s</b>".printf(
+            guarded_markup_escape_text(_("Is this the same person?"))));
+        content.pack_start(question, false, false, 0);
+        
+        Gtk.HBox images = new Gtk.HBox(true, 18);
+        candidate_image = new Gtk.Image();
+        person_image = new Gtk.Image();
+        candidate_label = new Gtk.Label(_("Photo face"));
+        person_label = new Gtk.Label("");
+        
+        Gtk.VBox candidate_box = new Gtk.VBox(false, 4);
+        candidate_box.pack_start(candidate_image, false, false, 0);
+        candidate_box.pack_start(candidate_label, false, false, 0);
+        
+        Gtk.VBox person_box = new Gtk.VBox(false, 4);
+        person_box.pack_start(person_image, false, false, 0);
+        person_box.pack_start(person_label, false, false, 0);
+        
+        images.pack_start(candidate_box, true, true, 0);
+        images.pack_start(person_box, true, true, 0);
+        content.pack_start(images, false, false, 0);
+        
+        content.show_all();
+    }
+    
+    private bool load() {
+        PersonRow? person = PersonTable.get_instance().get_person(person_id);
+        if (person == null) {
+            AppWindow.error_message(_("This person no longer exists."));
+            return false;
+        }
+        
+        suggestions = FaceDetectionTable.get_instance().get_suggestions_for_person(
+            person_id);
+        if (suggestions.size == 0)
+            return false;
+        
+        Gee.ArrayList<FaceDetectionRow> faces =
+            FaceDetectionTable.get_instance().get_for_person(person_id);
+        cover_face = choose_cover(person, faces);
+        
+        string name = is_string_empty(person.name) ? _("this person") : person.name;
+        person_label.set_text(name);
+        
+        return true;
+    }
+    
+    public void run() {
+        if (!load()) {
+            dialog.destroy();
+            return;
+        }
+        
+        int index = 0;
+        while (index < suggestions.size) {
+            FaceDetectionRow candidate = suggestions[index];
+            candidate_image.set_from_pixbuf(Ui.face_pixbuf(person_id, candidate, 128));
+            person_image.set_from_pixbuf(Ui.face_pixbuf(person_id, cover_face, 128));
+            question.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(
+                _("Is this the same person?"))));
+            dialog.show_all();
+            
+            int response = dialog.run();
+            if (response == Gtk.ResponseType.YES) {
+                AppWindow.get_command_manager().execute(new ConfirmSuggestionCommand(
+                    candidate.id, person_id));
+                index++;
+            } else if (response == Gtk.ResponseType.NO) {
+                AppWindow.get_command_manager().execute(new RejectSuggestionCommand(
+                    candidate.id, person_id));
+                index++;
+            } else if (response == Gtk.ResponseType.APPLY) {
+                index++;
+            } else {
+                break;
+            }
+        }
+        
+        dialog.destroy();
+    }
+    
+    private static FaceDetectionRow? choose_cover(PersonRow person,
+        Gee.ArrayList<FaceDetectionRow> faces) {
+        if (faces.size == 0)
+            return null;
+        
+        if (person.cover_face_id >= 0) {
+            foreach (FaceDetectionRow face in faces) {
+                if (face.id == person.cover_face_id)
+                    return face;
+            }
+        }
+        
+        FaceDetectionRow best = faces[0];
+        foreach (FaceDetectionRow face in faces) {
+            if (face.confidence > best.confidence)
+                best = face;
+        }
+        
+        return best;
+    }
+}
+
 public class PersonNameDialog : TextEntryDialogMediator {
     public PersonNameDialog(string? initial_name = null) {
         base (_("Name Person"), _("_Name:"), initial_name);

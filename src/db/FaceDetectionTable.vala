@@ -126,6 +126,17 @@ public class FaceDetectionTable : DatabaseTable {
         return rows;
     }
     
+    public FaceDetectionRow? get(int64 face_id) {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT %s FROM FaceDetectionTable WHERE id=?".printf(
+            FACE_COLUMNS), -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, face_id);
+        assert(res == Sqlite.OK);
+        
+        return (stmt.step() == Sqlite.ROW) ? row_from_statement(stmt) : null;
+    }
+    
     public int count_for_photo(PhotoID photo_id) {
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT COUNT(*) FROM FaceDetectionTable WHERE photo_id=?",
@@ -168,6 +179,40 @@ public class FaceDetectionTable : DatabaseTable {
         int res = db.prepare_v2(query.printf(FACE_COLUMNS), -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_int(1, FaceState.AUTO);
+        assert(res == Sqlite.OK);
+        
+        while ((res = stmt.step()) == Sqlite.ROW)
+            rows.add(row_from_statement(stmt));
+        
+        return rows;
+    }
+    
+    public Gee.ArrayList<FaceDetectionRow> get_suggestions() {
+        Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
+        
+        string query = "SELECT %s FROM FaceDetectionTable "
+            + "WHERE suggested_person_id >= 0 AND person_id IS NULL "
+            + "ORDER BY suggested_person_id, suggestion_score DESC, id";
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2(query.printf(FACE_COLUMNS), -1, out stmt);
+        assert(res == Sqlite.OK);
+        
+        while ((res = stmt.step()) == Sqlite.ROW)
+            rows.add(row_from_statement(stmt));
+        
+        return rows;
+    }
+    
+    public Gee.ArrayList<FaceDetectionRow> get_suggestions_for_person(int64 person_id) {
+        Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
+        
+        string query = "SELECT %s FROM FaceDetectionTable "
+            + "WHERE suggested_person_id=? AND person_id IS NULL "
+            + "ORDER BY suggestion_score DESC, id";
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2(query.printf(FACE_COLUMNS), -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
         assert(res == Sqlite.OK);
         
         while ((res = stmt.step()) == Sqlite.ROW)
