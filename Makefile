@@ -121,6 +121,8 @@ RESOURCE_FILES = \
 	import.ui \
 	media.ui \
 	offline.ui \
+	people_directory.ui \
+	people_person.ui \
 	photo.ui \
 	plugin_view.ui \
 	savedsearch.ui \

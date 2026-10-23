@@ -1,0 +1,15 @@
+<ui>
+
+    <menubar name="MenuBar">
+        <menu name="PeopleMenu" action="PeopleMenu">
+            <menuitem name="NamePerson" action="NamePerson" />
+            <menuitem name="MergePerson" action="MergePerson" />
+            <menuitem name="HidePerson" action="HidePerson" />
+            <menuitem name="SetPersonCover" action="SetPersonCover" />
+            <menuitem name="RemoveFaceFromPerson" action="RemoveFaceFromPerson" />
+            <separator />
+            <menuitem name="DeletePerson" action="DeletePerson" />
+        </menu>
+    </menubar>
+
+</ui>

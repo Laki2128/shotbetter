@@ -245,6 +245,15 @@ public class Clustering : Object {
                     FaceDetectionTable.get_instance().clear_suggestion(face_id);
             }
             
+            // A forced rescan replaces auto faces, which can leave an unnamed,
+            // automatic person with no members.  Named people are never removed.
+            foreach (PersonRow person in PersonTable.get_instance().get_people(true)) {
+                if (is_string_empty(person.name) && !person.hidden
+                    && person.face_count == 0) {
+                    PersonTable.get_instance().delete_person_row(person.id);
+                }
+            }
+            
             DatabaseTable.commit_transaction();
         } catch (DatabaseError err) {
             try {

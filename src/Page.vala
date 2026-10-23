@@ -226,6 +226,13 @@ public abstract class Page : Gtk.ScrolledWindow {
         return toolbar;
     }
     
+    /**
+     * Optional widget shown above the page content, outside the scroll area.
+     */
+    public virtual Gtk.Widget? get_page_header() {
+        return null;
+    }
+    
     public virtual Gtk.Menu? get_page_context_menu() {
         return null;
     }

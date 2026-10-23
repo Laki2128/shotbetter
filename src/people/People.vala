@@ -6,10 +6,30 @@
 
 namespace People {
 
+internal Icon people_icon;
+internal Icon people_open_icon;
+
 private ClusteringCoordinator? coordinator = null;
 private bool faces_finished_connected = false;
 
+
+public class Notifier : Object {
+    private static Notifier? instance = null;
+    
+    public signal void changed();
+    
+    public static Notifier get_instance() {
+        if (instance == null)
+            instance = new Notifier();
+        
+        return instance;
+    }
+}
+
 public void init() throws Error {
+    people_icon = new ThemedIcon("system-users");
+    people_open_icon = new ThemedIcon("system-users");
+    
     Analysis.FaceIndexer.get_instance().finished.connect(on_face_indexing_finished);
     faces_finished_connected = true;
     
@@ -28,6 +48,8 @@ public void terminate() {
     }
     
     coordinator = null;
+    people_icon = null;
+    people_open_icon = null;
 }
 
 private void on_face_indexing_finished(int total) {
@@ -153,6 +175,7 @@ private class ClusteringCoordinator : Object {
             try {
                 Clustering.apply(job.plan);
                 Analysis.FaceIndexer.get_instance().changed();
+                Notifier.get_instance().changed();
             } catch (DatabaseError err) {
                 warning("Unable to store people clustering: %s", err.message);
             }

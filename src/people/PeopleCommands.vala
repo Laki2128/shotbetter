@@ -35,6 +35,7 @@ public abstract class PeopleCommand : Command {
         try {
             if (success) {
                 DatabaseTable.commit_transaction();
+                Notifier.get_instance().changed();
             } else {
                 DatabaseTable.rollback_transaction();
             }

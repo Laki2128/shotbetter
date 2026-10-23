@@ -48,6 +48,7 @@ public class LibraryWindow : AppWindow {
         IMPORT_QUEUE,
         SAVED_SEARCH,
         EVENTS,
+        PEOPLE,
         ALBUMS,
         TAGS,
         TRASH,
@@ -106,6 +107,12 @@ public class LibraryWindow : AppWindow {
             set_homogeneous(false);
             set_spacing(0);
             
+            Gtk.Widget? header = page.get_page_header();
+            if (header != null) {
+                header.show_all();
+                pack_start(header, false, false, 0);
+            }
+            
             pack_start(page, true, true, 0);
             pack_end(toolbar, false, false, 0);
         }
@@ -150,6 +157,10 @@ public class LibraryWindow : AppWindow {
     private Tags.Branch tags_branch = new Tags.Branch();
     private Library.TrashBranch trash_branch = new Library.TrashBranch();
     private Events.Branch events_branch = new Events.Branch();
+    private People.Branch people_branch = new People.Branch();
+    private bool people_branch_grafted = false;
+    private Gee.HashMap<int64?, People.PersonPage> person_pages =
+        new Gee.HashMap<int64?, People.PersonPage>();
     private Albums.Branch albums_branch = new Albums.Branch();
     private Library.OfflineBranch offline_branch = new Library.OfflineBranch();
     private Library.FavoritesBranch favorites_branch = new Library.FavoritesBranch();
@@ -218,6 +229,7 @@ public class LibraryWindow : AppWindow {
         
         Plugins.Notifier.get_instance().pluggable_activation.connect(on_pluggable_activation);
         update_plugin_views();
+        update_people_branch();
         
         ocr_panel.boxes_toggled.connect(on_ocr_boxes_toggled);
         
@@ -309,6 +321,23 @@ public class LibraryWindow : AppWindow {
     
     private void on_pluggable_activation(Spit.Pluggable pluggable, bool enabled) {
         update_plugin_views();
+        update_people_branch();
+    }
+    
+    private void update_people_branch() {
+        bool enabled = (Analysis.get_capabilities()
+            & Spit.MediaAnalysis.Capabilities.FACES) != 0;
+        
+        if (enabled && !people_branch_grafted) {
+            sidebar_tree.graft(people_branch, SidebarRootPosition.PEOPLE);
+            people_branch_grafted = true;
+        } else if (!enabled && people_branch_grafted) {
+            if (get_current_page() is People.PersonPage)
+                switch_to_page(library_branch.get_main_page());
+            
+            sidebar_tree.prune(people_branch);
+            people_branch_grafted = false;
+        }
     }
     
     // Add/remove plugin-provided sidebar views.  A view that declares required
@@ -1108,6 +1137,28 @@ public class LibraryWindow : AppWindow {
         Albums.SidebarEntry? entry = albums_branch.get_entry_for_album(album);
         if (entry != null)
             switch_to_page(entry.get_page());
+    }
+    
+    public void switch_to_people() {
+        switch_to_page(((People.MasterDirectoryEntry) people_branch.get_root()).get_page());
+    }
+    
+    public void switch_to_person(int64 person_id) {
+        if (PersonTable.get_instance().get_person(person_id) == null) {
+            switch_to_people();
+            
+            return;
+        }
+        
+        People.PersonPage? page = person_pages.get(person_id);
+        if (page == null) {
+            page = new People.PersonPage(person_id);
+            person_pages.set(person_id, page);
+            add_to_notebook(page);
+            spin_event_loop();
+        }
+        
+        switch_to_page(page);
     }
     
     public void switch_to_saved_search(SavedSearch search) {

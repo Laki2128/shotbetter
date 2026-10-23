@@ -799,6 +799,14 @@ public class Config {
         return set_bool(BOOL_SORT_EVENTS_ASCENDING, sort);
     }
 
+    public bool get_people_show_hidden() {
+        return get_bool("/apps/shotbetter/people/show_hidden", false);
+    }
+    
+    public bool set_people_show_hidden(bool show) {
+        return set_bool("/apps/shotbetter/people/show_hidden", show);
+    }
+    
     public bool get_albums_show_multiple_images() {
         return get_bool(BOOL_ALBUMS_SHOW_MULTIPLE_IMAGES, true);
     }
