@@ -352,45 +352,21 @@ public class VideoTable : DatabaseTable {
         return video_ids;
     }
     
-    private Sqlite.Statement get_duplicate_stmt(File? file, string? md5) {
-        assert(file != null || md5 != null);
-        
-        string sql = "SELECT id FROM VideoTable WHERE";
-        bool first = true;
-        
-        if (file != null) {
-            sql += " filename=?";
-            first = false;
-        }
-        
-        if (md5 != null) {
-            if (!first)
-                sql += " OR ";
-            
-            sql += " md5=?";
-        }
+    private Sqlite.Statement get_duplicate_stmt(string? md5) {
+        assert(md5 != null);
         
         Sqlite.Statement stmt;
-        int res = db.prepare_v2(sql, -1, out stmt);
+        int res = db.prepare_v2("SELECT id FROM VideoTable WHERE md5=?", -1, out stmt);
         assert(res == Sqlite.OK);
         
-        int col = 1;
-        
-        if (file != null) {
-            res = stmt.bind_text(col++, file.get_path());
-            assert(res == Sqlite.OK);
-        }
-               
-        if (md5 != null) {
-            res = stmt.bind_text(col++, md5);
-            assert(res == Sqlite.OK);
-        }
+        res = stmt.bind_text(1, md5);
+        assert(res == Sqlite.OK);
         
         return stmt;
     }
-
-    public bool has_duplicate(File? file, string? md5) {
-        Sqlite.Statement stmt = get_duplicate_stmt(file, md5);
+    
+    public bool has_duplicate(string? md5) {
+        Sqlite.Statement stmt = get_duplicate_stmt(md5);
         int res = stmt.step();
         
         if (res == Sqlite.DONE) {
@@ -406,8 +382,8 @@ public class VideoTable : DatabaseTable {
         return false;
     }
     
-    public VideoID[] get_duplicate_ids(File? file, string? md5) {
-        Sqlite.Statement stmt = get_duplicate_stmt(file, md5);
+    public VideoID[] get_duplicate_ids(string? md5) {
+        Sqlite.Statement stmt = get_duplicate_stmt(md5);
         
         VideoID[] ids = new VideoID[0];
 

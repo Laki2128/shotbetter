@@ -780,7 +780,7 @@ public class BatchImport : Object {
             
             // now check if the file is a duplicate
             
-            if (prepared_file.is_video && Video.is_duplicate(prepared_file.file, prepared_file.full_md5)) {
+            if (prepared_file.is_video && Video.is_duplicate(prepared_file.full_md5)) {
                 import_result = new BatchImportResult(prepared_file.job, prepared_file.file, 
                     prepared_file.file.get_path(), prepared_file.file.get_path(), 
                     ImportResult.PHOTO_EXISTS);
@@ -792,7 +792,7 @@ public class BatchImport : Object {
                 import_result = new BatchImportResult(prepared_file.job, prepared_file.file,
                     prepared_file.file.get_path(), prepared_file.file.get_path(), 
                     ImportResult.PHOTO_EXISTS);
-            } else if (Photo.is_duplicate(prepared_file.file, null, prepared_file.full_md5,
+            } else if (Photo.is_duplicate(null, prepared_file.full_md5,
                 prepared_file.file_format)) {
                 if (untrash_duplicates) {
                     // If a file is being linked and has a dupe in the trash, we take it out of the trash

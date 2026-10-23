@@ -1140,22 +1140,21 @@ public abstract class Photo : PhotoSource, Dateable {
         return false;
     }
     
-    // This is not thread-safe.  Obviously, at least one field must be non-null for this to be
-    // effective, although there is no guarantee that any one will be sufficient.  file_format
+    // This is not thread-safe.  At least one hash must be supplied.  file_format
     // should be UNKNOWN if not to require matching file formats.
-    public static bool is_duplicate(File? file, string? thumbnail_md5, string? full_md5,
+    public static bool is_duplicate(string? thumbnail_md5, string? full_md5,
         PhotoFileFormat file_format) {
 #if !NO_DUPE_DETECTION
-        return PhotoTable.get_instance().has_duplicate(file, thumbnail_md5, full_md5, file_format);
+        return PhotoTable.get_instance().has_duplicate(thumbnail_md5, full_md5, file_format);
 #else
         return false;
 #endif
     }
     
-    protected static PhotoID[]? get_duplicate_ids(File? file, string? thumbnail_md5, string? full_md5,
+    protected static PhotoID[]? get_duplicate_ids(string? thumbnail_md5, string? full_md5,
         PhotoFileFormat file_format) {
 #if !NO_DUPE_DETECTION
-        return PhotoTable.get_instance().get_duplicate_ids(file, thumbnail_md5, full_md5, file_format);
+        return PhotoTable.get_instance().get_duplicate_ids(thumbnail_md5, full_md5, file_format);
 #else
         return null;
 #endif
@@ -3704,15 +3703,6 @@ public class LibraryPhotoSourceCollection : MediaSourceCollection {
             compare_backing((LibraryPhoto) media, info, matches_master, matches_editable);
     }
     
-    public bool has_basename_filesize_duplicate(string basename, int64 filesize) {
-        foreach (LibraryPhoto photo in filesize_to_photo.get(filesize)) {
-            if (utf8_ci_compare(photo.get_master_file().get_basename(), basename) == 0)
-                return true;
-        }
-        
-        return false;
-    }
-    
     public LibraryPhoto? get_trashed_by_file(File file) {
         return (LibraryPhoto?) get_trashcan().fetch_by_master_file(file);
     }
@@ -4099,9 +4089,9 @@ public class LibraryPhoto : Photo, Flaggable, Monitorable {
         base.destroy();
     }
     
-    public static bool has_nontrash_duplicate(File? file, string? thumbnail_md5, string? full_md5,
+    public static bool has_nontrash_duplicate(string? thumbnail_md5, string? full_md5,
         PhotoFileFormat file_format) {
-        PhotoID[]? ids = get_duplicate_ids(file, thumbnail_md5, full_md5, file_format);
+        PhotoID[]? ids = get_duplicate_ids(thumbnail_md5, full_md5, file_format);
         
         if (ids == null || ids.length == 0)
             return false;

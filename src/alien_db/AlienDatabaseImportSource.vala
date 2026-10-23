@@ -105,7 +105,7 @@ public class AlienDatabaseImportSource {
     public bool is_already_imported() {
 		// ignore trashed duplicates
         return (preview_md5 != null) 
-            ? LibraryPhoto.has_nontrash_duplicate(null, preview_md5, null, get_file_format())
+            ? LibraryPhoto.has_nontrash_duplicate(preview_md5, null, get_file_format())
             : false;
     }
 }

@@ -100,6 +100,10 @@ them where they are. Leaving them in place is useful if you already have a
 folder structure you like. If you move or rename a file later, Shotbetter will
 mark it as missing the next time it scans the library.
 
+Duplicate detection uses file-content hashes, not names. Two different photos
+with the same filename in different folders are imported normally; only an
+identical file is treated as a duplicate.
+
 RAW files are not supported in this build. Shotbetter skips them during import
 and ignores RAW entries left over from older libraries. JPEG, PNG and TIFF
 files are imported normally.

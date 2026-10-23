@@ -474,10 +474,10 @@ public class Video : VideoSource, Flaggable, Monitorable, Dateable {
         }
     }
 
-    public static bool is_duplicate(File? file, string? full_md5) {
-        assert(file != null || full_md5 != null);
+    public static bool is_duplicate(string? full_md5) {
+        assert(full_md5 != null);
 #if !NO_DUPE_DETECTION
-        return VideoTable.get_instance().has_duplicate(file, full_md5);
+        return VideoTable.get_instance().has_duplicate(full_md5);
 #else
         return false;
 #endif
@@ -955,8 +955,6 @@ public class VideoSourceCollection : MediaSourceCollection {
     }
     
     private TransactionController _transaction_controller = null;
-    private Gee.MultiMap<uint64?, Video> filesize_to_video =
-        new Gee.TreeMultiMap<uint64?, Video>(uint64_compare);
     
     public VideoSourceCollection() {
         base("VideoSourceCollection", get_video_key);
@@ -1072,33 +1070,4 @@ public class VideoSourceCollection : MediaSourceCollection {
             compare_backing((Video) media, info, matching_master);
     }
     
-    protected override void notify_contents_altered(Gee.Iterable<DataObject>? added,
-        Gee.Iterable<DataObject>? removed) {
-        if (added != null) {
-            foreach (DataObject object in added) {
-                Video video = (Video) object;
-                
-                filesize_to_video.set(video.get_master_filesize(), video);
-            }
-        }
-        
-        if (removed != null) {
-            foreach (DataObject object in removed) {
-                Video video = (Video) object;
-                
-                filesize_to_video.remove(video.get_master_filesize(), video);
-            }
-        }
-        
-        base.notify_contents_altered(added, removed);
-    }
-    
-    public bool has_basename_filesize_duplicate(string basename, uint64 filesize) {
-        foreach (Video video in filesize_to_video.get(filesize)) {
-            if (utf8_ci_compare(video.get_master_file().get_basename(), basename) == 0)
-                return true;
-        }
-        
-        return false;
-    }
 }

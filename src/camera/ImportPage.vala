@@ -287,40 +287,19 @@ class ImportPreview : MediaSourceItem {
             
             // ignore trashed duplicates
             if (!is_string_empty(preview_md5)
-                && LibraryPhoto.has_nontrash_duplicate(null, preview_md5, null, file_format)) {
+                && LibraryPhoto.has_nontrash_duplicate(preview_md5, null, file_format)) {
                 return true;
             }
             
-            // Because gPhoto doesn't reliably return thumbnails for RAW files, and because we want
-            // to avoid downloading huge RAW files during an "import all" only to determine they're
-            // duplicates, use the image's basename and filesize to do duplicate detection
-            if (file_format == PhotoFileFormat.RAW) {
-                uint64 filesize = get_import_source().get_filesize();
-                // unlikely to be a problem, but what the hay
-                if (filesize <= int64.MAX) {
-                    if (LibraryPhoto.global.has_basename_filesize_duplicate(
-                        get_import_source().get_filename(), (int64) filesize)) {
-                        return true;
-                    }
-                }
-            }
-            
+            // Duplicate detection is hash-only.  When a camera source has no
+            // usable preview hash, defer the decision to the full-file hash
+            // performed during import rather than guessing from the filename.
             return false;
         }
         
-        VideoImportSource video_import_source = get_import_source() as VideoImportSource;
-        if (video_import_source != null) {
-            // Unlike photos, if a video does have a thumbnail (i.e. gphoto2 can retrieve one from
-            // a sidebar file), it will be unavailable to Shotbetter during the import process, so
-            // no comparison is available.  Instead, like RAW files, use name and filesize to
-            // do a less-reliable but better-than-nothing comparison
-            if (Video.global.has_basename_filesize_duplicate(video_import_source.get_filename(),
-                video_import_source.get_filesize())) {
-                return true;
-            }
-            
-            return false;
-        }
+        // Video duplicate detection is deferred to the full-file hash performed
+        // during import; a filename is never treated as an identifier.
+        
         
         return false;
     }

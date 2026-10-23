@@ -896,76 +896,49 @@ public class PhotoTable : DatabaseTable {
         return update_text_by_id(photo_id.id, "transformations", "");
     }
     
-    // Use PhotoFileFormat.UNKNOWN if not to search for matching file format; it's only used if
-    // searching for MD5 duplicates.
-    private Sqlite.Statement get_duplicate_stmt(File? file, string? thumbnail_md5, string? md5,
+    // Duplicate detection is hash-only.  Filenames are intentionally ignored:
+    // two different photos may legitimately have the same basename in different
+    // folders.  Use PhotoFileFormat.UNKNOWN when the format need not match.
+    private Sqlite.Statement get_duplicate_stmt(string? thumbnail_md5, string? md5,
         PhotoFileFormat file_format) {
-        assert(file != null || thumbnail_md5 != null || md5 != null);
+        assert(thumbnail_md5 != null || md5 != null);
         
-        string sql = "SELECT id FROM PhotoTable WHERE";
-        bool first = true;
-        
-        if (file != null) {
-            sql += " filename=?";
-            first = false;
+        string sql = "SELECT id FROM PhotoTable WHERE ";
+        if (thumbnail_md5 != null && md5 != null) {
+            sql += "(thumbnail_md5=? OR md5=?)";
+        } else if (thumbnail_md5 != null) {
+            sql += "thumbnail_md5=?";
+        } else {
+            sql += "md5=?";
         }
         
-        if (thumbnail_md5 != null || md5 != null) {
-            if (first)
-                sql += " ((";
-            else
-                sql += " OR ((";
-            first = false;
-            
-            if (thumbnail_md5 != null)
-                sql += " thumbnail_md5=?";
-            
-            if (md5 != null) {
-                if (thumbnail_md5 == null)
-                    sql += " md5=?";
-                else
-                    sql += " OR md5=?";
-            }
-            
-            sql += ")";
-            
-            if (file_format != PhotoFileFormat.UNKNOWN)
-                sql += " AND file_format=?";
-            
-            sql += ")";
-        }
+        if (file_format != PhotoFileFormat.UNKNOWN)
+            sql += " AND file_format=?";
         
         Sqlite.Statement stmt;
         int res = db.prepare_v2(sql, -1, out stmt);
         assert(res == Sqlite.OK);
         
         int col = 1;
-        
-        if (file != null) {
-            res = stmt.bind_text(col++, file.get_path());
-            assert(res == Sqlite.OK);
-        }
-        
         if (thumbnail_md5 != null) {
             res = stmt.bind_text(col++, thumbnail_md5);
             assert(res == Sqlite.OK);
         }
-        
         if (md5 != null) {
             res = stmt.bind_text(col++, md5);
             assert(res == Sqlite.OK);
         }
-        
-        if ((thumbnail_md5 != null || md5 != null) && file_format != PhotoFileFormat.UNKNOWN) {
+        if (file_format != PhotoFileFormat.UNKNOWN) {
             res = stmt.bind_int(col++, file_format.serialize());
             assert(res == Sqlite.OK);
         }
-
+        
         return stmt;
     }
-
-    public bool has_duplicate(File? file, string? thumbnail_md5, string? md5, PhotoFileFormat file_format) {
-        Sqlite.Statement stmt = get_duplicate_stmt(file, thumbnail_md5, md5, file_format);
+    
+    public bool has_duplicate(string? thumbnail_md5, string? md5,
+        PhotoFileFormat file_format) {
+        Sqlite.Statement stmt = get_duplicate_stmt(thumbnail_md5, md5, file_format);
         int res = stmt.step();
         
         if (res == Sqlite.DONE) {
@@ -981,9 +954,9 @@ public class PhotoTable : DatabaseTable {
         }
     }
     
-    public PhotoID[] get_duplicate_ids(File? file, string? thumbnail_md5, string? md5,
+    public PhotoID[] get_duplicate_ids(string? thumbnail_md5, string? md5,
         PhotoFileFormat file_format) {
-        Sqlite.Statement stmt = get_duplicate_stmt(file, thumbnail_md5, md5, file_format);
+        Sqlite.Statement stmt = get_duplicate_stmt(thumbnail_md5, md5, file_format);
         
         PhotoID[] ids = new PhotoID[0];
 

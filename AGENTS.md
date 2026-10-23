@@ -106,6 +106,9 @@ entry units.
   `add_column`.
 - New tables can be created on demand in their table constructor; still note
   the change in `upgrade_database`.
+- Import duplicate detection is hash-only (`md5` / `thumbnail_md5`). Never use
+  a filename or basename as an identity: different photos can legitimately have
+  the same name in different folders.
 - `PhotoTable` rows are loaded into the immutable-ish `PhotoRow` struct. If
   you add a column, update all of `get_row`, `get_all`, `add`, `duplicate`,
   and `reimport` as appropriate, plus the `Photo` accessors that lock `row`.
