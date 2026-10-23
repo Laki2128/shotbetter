@@ -248,6 +248,21 @@ private VerifyResult upgrade_database(int version) {
 
     version = 14;
 
+    //
+    // Version 15:
+    // * PersonTable gained cover_face_id and created_at.
+    // * FaceDetectionTable gained suggestion columns for the People stage.
+    // * Added FaceConstraintTable for same-person and not-same-person facts.
+    // The table constructors create the new columns/tables on demand; the
+    // existing PersonTable.created_at values are backfilled from time_created.
+    //
+
+    PersonTable.get_instance();
+    FaceDetectionTable.get_instance();
+    FaceConstraintTable.get_instance();
+
+    version = 15;
+
     assert(version == DatabaseTable.SCHEMA_VERSION);
     VersionTable.get_instance().update_version(version, Resources.APP_VERSION);
     

@@ -8,8 +8,9 @@ public class PersonRow : Object {
     public int64 id = 0;
     public string? name = null;
     public int face_count = 0;
-    public int64 cover_face_id = 0;
+    public int64 cover_face_id = -1;
     public bool hidden = false;
+    public time_t created_at = 0;
     public double[] centroid = new double[0];
     public time_t time_created = 0;
     public time_t time_updated = 0;
@@ -51,6 +52,21 @@ public class PersonTable : DatabaseTable {
         if (!ensure_column("PersonTable", "hidden", "INTEGER DEFAULT 0",
             "PersonTable migration: adding hidden"))
             fatal("migrate PersonTable.hidden", 0);
+        if (!ensure_column("PersonTable", "cover_face_id", "INTEGER",
+            "PersonTable migration: adding cover_face_id"))
+            fatal("migrate PersonTable.cover_face_id", 0);
+        if (!ensure_column("PersonTable", "created_at", "INTEGER",
+            "PersonTable migration: adding created_at"))
+            fatal("migrate PersonTable.created_at", 0);
+        
+        // Older rows only had time_created.  Backfill once so new code can use
+        // created_at consistently.
+        db.exec("UPDATE PersonTable SET created_at=time_created "
+            + "WHERE created_at IS NULL AND time_created IS NOT NULL");
+        
+        // Make sure the new face tables exist before any People query runs.
+        FaceDetectionTable.get_instance();
+        FaceConstraintTable.get_instance();
     }
     
     public static PersonTable get_instance() {
@@ -358,6 +374,163 @@ public class PersonTable : DatabaseTable {
             ids += stmt.column_int64(0);
         
         return ids;
+    }
+    
+    private const string PEOPLE_COLUMNS = "p.id, p.name, p.hidden, "
+        + "p.cover_face_id, COALESCE(p.created_at, p.time_created), "
+        + "(SELECT COUNT(*) FROM FaceDetectionTable f WHERE f.person_id=p.id)";
+    
+    public Gee.ArrayList<PersonRow> get_people(bool include_hidden = false) {
+        Gee.ArrayList<PersonRow> people = new Gee.ArrayList<PersonRow>();
+        
+        string query = "SELECT %s FROM PersonTable p".printf(PEOPLE_COLUMNS);
+        if (!include_hidden)
+            query += " WHERE p.hidden=0";
+        query += " ORDER BY p.name IS NULL, p.name COLLATE NOCASE, p.id";
+        
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2(query, -1, out stmt);
+        assert(res == Sqlite.OK);
+        
+        while ((res = stmt.step()) == Sqlite.ROW)
+            people.add(people_row_from_statement(stmt));
+        
+        return people;
+    }
+    
+    public PersonRow? get_person(int64 person_id) {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT %s FROM PersonTable p WHERE p.id=?".printf(
+            PEOPLE_COLUMNS), -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        
+        return (stmt.step() == Sqlite.ROW) ? people_row_from_statement(stmt) : null;
+    }
+    
+    public int64 create_person(string? name) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("INSERT INTO PersonTable "
+            + "(name, hidden, cover_face_id, created_at, time_created, time_updated) "
+            + "VALUES (?, 0, NULL, ?, ?, ?)", -1, out stmt);
+        assert(res == Sqlite.OK);
+        if (name != null)
+            res = stmt.bind_text(1, name);
+        else
+            res = stmt.bind_null(1);
+        assert(res == Sqlite.OK);
+        int64 now = (int64) now_sec();
+        res = stmt.bind_int64(2, now);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(3, now);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(4, now);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PersonTable.create_person", res);
+        
+        return db.last_insert_rowid();
+    }
+    
+    public void set_name(int64 person_id, string? name) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE PersonTable SET name=?, time_updated=? "
+            + "WHERE id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        if (name != null)
+            res = stmt.bind_text(1, name);
+        else
+            res = stmt.bind_null(1);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(2, (int64) now_sec());
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(3, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PersonTable.set_name", res);
+    }
+    
+    public void set_cover(int64 person_id, int64 face_id) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE PersonTable SET cover_face_id=?, "
+            + "time_updated=? WHERE id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        if (face_id >= 0)
+            res = stmt.bind_int64(1, face_id);
+        else
+            res = stmt.bind_null(1);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(2, (int64) now_sec());
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(3, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PersonTable.set_cover", res);
+    }
+    
+    public void delete_person_row(int64 person_id) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("DELETE FROM PersonTable WHERE id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PersonTable.delete_person_row", res);
+    }
+    
+    public void restore_person(int64 person_id, string? name, bool hidden,
+        int64 cover_face_id, time_t created_at) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("INSERT OR REPLACE INTO PersonTable "
+            + "(id, name, hidden, cover_face_id, created_at, time_created, time_updated) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?)", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        if (name != null)
+            res = stmt.bind_text(2, name);
+        else
+            res = stmt.bind_null(2);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(3, hidden ? 1 : 0);
+        assert(res == Sqlite.OK);
+        if (cover_face_id >= 0)
+            res = stmt.bind_int64(4, cover_face_id);
+        else
+            res = stmt.bind_null(4);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(5, (int64) created_at);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(6, (int64) created_at);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(7, (int64) now_sec());
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PersonTable.restore_person", res);
+    }
+    
+    public int64[] get_face_ids(int64 person_id) {
+        return FaceDetectionTable.get_instance().get_face_ids_for_person(person_id);
+    }
+    
+    private static PersonRow people_row_from_statement(Sqlite.Statement stmt) {
+        PersonRow person = new PersonRow();
+        person.id = stmt.column_int64(0);
+        person.name = stmt.column_text(1);
+        person.hidden = stmt.column_int(2) != 0;
+        person.cover_face_id = stmt.column_type(3) == Sqlite.NULL
+            ? -1 : stmt.column_int64(3);
+        person.created_at = (time_t) stmt.column_int64(4);
+        person.time_created = person.created_at;
+        person.face_count = stmt.column_int(5);
+        
+        return person;
     }
     
     private void update_centroid(int64 person_id, int count, double[] centroid)

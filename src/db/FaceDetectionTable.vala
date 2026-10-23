@@ -30,6 +30,8 @@ public class FaceDetectionRow : Object {
     public FaceState state = FaceState.AUTO;
     public string model_id = "";
     public time_t created_at = 0;
+    public int64 suggested_person_id = -1;
+    public double suggestion_score = 0.0;
     
     public bool is_auto() {
         return state == FaceState.AUTO;
@@ -46,6 +48,9 @@ public class FaceDetectionRow : Object {
  */
 public class FaceDetectionTable : DatabaseTable {
     private static FaceDetectionTable? instance = null;
+    private const string FACE_COLUMNS = "id, photo_id, x, y, w, h, confidence, "
+        + "landmarks, embedding, person_id, state, model_id, created_at, "
+        + "suggested_person_id, suggestion_score";
     
     private FaceDetectionTable() {
         set_table_name("FaceDetectionTable");
@@ -87,6 +92,13 @@ public class FaceDetectionTable : DatabaseTable {
         assert(res == Sqlite.OK);
         if (stmt.step() != Sqlite.DONE)
             fatal("create FaceDetectionStateIndex", res);
+        
+        if (!ensure_column("FaceDetectionTable", "suggested_person_id",
+            "INTEGER DEFAULT -1", "FaceDetectionTable migration: adding suggested_person_id"))
+            fatal("migrate FaceDetectionTable.suggested_person_id", 0);
+        if (!ensure_column("FaceDetectionTable", "suggestion_score",
+            "REAL DEFAULT 0", "FaceDetectionTable migration: adding suggestion_score"))
+            fatal("migrate FaceDetectionTable.suggestion_score", 0);
     }
     
     public static FaceDetectionTable get_instance() {
@@ -101,7 +113,8 @@ public class FaceDetectionTable : DatabaseTable {
         
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT id, photo_id, x, y, w, h, confidence, "
-            + "landmarks, embedding, person_id, state, model_id, created_at "
+            + "landmarks, embedding, person_id, state, model_id, created_at, "
+            + "suggested_person_id, suggestion_score "
             + "FROM FaceDetectionTable WHERE photo_id=? ORDER BY id", -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(1, photo_id.id);
@@ -132,14 +145,225 @@ public class FaceDetectionTable : DatabaseTable {
         return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
     }
     
+    public Gee.ArrayList<FaceDetectionRow> get_all() {
+        Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
+        
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT %s FROM FaceDetectionTable ORDER BY id".printf(
+            FACE_COLUMNS), -1, out stmt);
+        assert(res == Sqlite.OK);
+        
+        while ((res = stmt.step()) == Sqlite.ROW)
+            rows.add(row_from_statement(stmt));
+        
+        return rows;
+    }
+    
+    public Gee.ArrayList<FaceDetectionRow> get_unassigned_auto() {
+        Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
+        
+        Sqlite.Statement stmt;
+        string query = "SELECT %s FROM FaceDetectionTable "
+            + "WHERE person_id IS NULL AND state=? ORDER BY id";
+        int res = db.prepare_v2(query.printf(FACE_COLUMNS), -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(1, FaceState.AUTO);
+        assert(res == Sqlite.OK);
+        
+        while ((res = stmt.step()) == Sqlite.ROW)
+            rows.add(row_from_statement(stmt));
+        
+        return rows;
+    }
+    
+    public Gee.ArrayList<FaceDetectionRow> get_for_person(int64 person_id) {
+        Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
+        
+        Sqlite.Statement stmt;
+        string query = "SELECT %s FROM FaceDetectionTable "
+            + "WHERE person_id=? ORDER BY id";
+        int res = db.prepare_v2(query.printf(FACE_COLUMNS), -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        
+        while ((res = stmt.step()) == Sqlite.ROW)
+            rows.add(row_from_statement(stmt));
+        
+        return rows;
+    }
+    
+    public int count_for_person(int64 person_id) {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT COUNT(*) FROM FaceDetectionTable "
+            + "WHERE person_id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        
+        return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
+    }
+    
+    public int count_unassigned() {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT COUNT(*) FROM FaceDetectionTable "
+            + "WHERE person_id IS NULL", -1, out stmt);
+        assert(res == Sqlite.OK);
+        
+        return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
+    }
+    
+    public int64[] get_face_ids_for_person(int64 person_id) {
+        int64[] ids = new int64[0];
+        
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT id FROM FaceDetectionTable "
+            + "WHERE person_id=? ORDER BY id", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        
+        while ((res = stmt.step()) == Sqlite.ROW)
+            ids += stmt.column_int64(0);
+        
+        return ids;
+    }
+    
+    public void assign_person(int64 face_id, int64 person_id) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceDetectionTable SET person_id=?, "
+            + "suggested_person_id=-1, suggestion_score=0 WHERE id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(2, face_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("FaceDetectionTable.assign_person", res);
+    }
+    
+    public void unassign_face(int64 face_id) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceDetectionTable SET person_id=NULL, "
+            + "suggested_person_id=-1, suggestion_score=0 WHERE id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, face_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("FaceDetectionTable.unassign_face", res);
+    }
+    
+    public void set_person(int64 face_id, int64 person_id, FaceState state)
+        throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceDetectionTable SET person_id=?, state=?, "
+            + "suggested_person_id=-1, suggestion_score=0 WHERE id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        if (person_id >= 0)
+            res = stmt.bind_int64(1, person_id);
+        else
+            res = stmt.bind_null(1);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(2, state);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(3, face_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("FaceDetectionTable.set_person", res);
+    }
+    
+    public void set_state(int64 face_id, FaceState state) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceDetectionTable SET state=? WHERE id=?",
+            -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(1, state);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(2, face_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("FaceDetectionTable.set_state", res);
+    }
+    
+    public void set_state_for_person(int64 person_id, FaceState state)
+        throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceDetectionTable SET state=? WHERE person_id=?",
+            -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(1, state);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(2, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("FaceDetectionTable.set_state_for_person", res);
+    }
+    
+    public void clear_suggestion(int64 face_id) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceDetectionTable SET suggested_person_id=-1, "
+            + "suggestion_score=0 WHERE id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, face_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("FaceDetectionTable.clear_suggestion", res);
+    }
+    
+    public void set_suggestion(int64 face_id, int64 person_id, double score)
+        throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceDetectionTable SET suggested_person_id=?, "
+            + "suggestion_score=? WHERE id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_double(2, score);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(3, face_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("FaceDetectionTable.set_suggestion", res);
+    }
+    
+    public void clear_suggestions_for_person(int64 person_id) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceDetectionTable SET suggested_person_id=-1, "
+            + "suggestion_score=0 WHERE suggested_person_id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("FaceDetectionTable.clear_suggestions_for_person", res);
+    }
+    
     /**
      * Removes automatic detections for a photo and stores the new scan results.
      * Confirmed and rejected faces are user corrections and are left untouched.
      */
     public void replace_auto_for_photo(PhotoID photo_id, Gee.List<FaceDetectionRow> rows)
         throws DatabaseError {
+        Sqlite.Statement ids;
+        int res = db.prepare_v2("SELECT id FROM FaceDetectionTable "
+            + "WHERE photo_id=? AND state=?", -1, out ids);
+        assert(res == Sqlite.OK);
+        res = ids.bind_int64(1, photo_id.id);
+        assert(res == Sqlite.OK);
+        res = ids.bind_int(2, FaceState.AUTO);
+        assert(res == Sqlite.OK);
+        while ((res = ids.step()) == Sqlite.ROW)
+            FaceConstraintTable.get_instance().remove_for_face(ids.column_int64(0));
+        
         Sqlite.Statement stmt;
-        int res = db.prepare_v2("DELETE FROM FaceDetectionTable "
+        res = db.prepare_v2("DELETE FROM FaceDetectionTable "
             + "WHERE photo_id=? AND state=?", -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(1, photo_id.id);
@@ -201,8 +425,17 @@ public class FaceDetectionTable : DatabaseTable {
     }
     
     public void remove(PhotoID photo_id) throws DatabaseError {
+        Sqlite.Statement ids;
+        int res = db.prepare_v2("SELECT id FROM FaceDetectionTable WHERE photo_id=?",
+            -1, out ids);
+        assert(res == Sqlite.OK);
+        res = ids.bind_int64(1, photo_id.id);
+        assert(res == Sqlite.OK);
+        while ((res = ids.step()) == Sqlite.ROW)
+            FaceConstraintTable.get_instance().remove_for_face(ids.column_int64(0));
+        
         Sqlite.Statement stmt;
-        int res = db.prepare_v2("DELETE FROM FaceDetectionTable WHERE photo_id=?",
+        res = db.prepare_v2("DELETE FROM FaceDetectionTable WHERE photo_id=?",
             -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(1, photo_id.id);
@@ -228,6 +461,7 @@ public class FaceDetectionTable : DatabaseTable {
     public void remove_all_face_data() throws DatabaseError {
         delete_table_rows("FaceDetectionTable");
         delete_table_rows("FaceScanTable");
+        delete_table_rows("FaceConstraintTable");
         delete_table_rows("FaceTable");
         delete_table_rows("PersonTable");
     }
@@ -247,6 +481,8 @@ public class FaceDetectionTable : DatabaseTable {
         row.state = (FaceState) stmt.column_int(10);
         row.model_id = stmt.column_text(11) ?? "";
         row.created_at = (time_t) stmt.column_int64(12);
+        row.suggested_person_id = stmt.column_int64(13);
+        row.suggestion_score = stmt.column_double(14);
         
         return row;
     }

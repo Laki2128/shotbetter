@@ -16,6 +16,7 @@ UNIT_FILES := \
     OcrLineTable.vala \
     FaceDetectionTable.vala \
     FaceScanTable.vala \
+    FaceConstraintTable.vala \
     FaceTable.vala \
     PersonTable.vala \
     EventTable.vala \

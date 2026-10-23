@@ -21,7 +21,7 @@ public abstract class DatabaseTable {
      * tables are created on demand and tables and columns are easily ignored when already present.
      * However, the change should be noted in upgrade_database() as a comment.
      ***/
-    public const int SCHEMA_VERSION = 14;
+    public const int SCHEMA_VERSION = 15;
     
     protected static Sqlite.Database db;
     
@@ -379,6 +379,17 @@ public abstract class DatabaseTable {
         int res = db.exec("COMMIT TRANSACTION");
         if (res != Sqlite.DONE)
             throw_error("commit_transaction", res);
+    }
+    
+    // This is not thread-safe.
+    public static void rollback_transaction() throws DatabaseError {
+        assert(in_transaction > 0);
+        if (--in_transaction != 0)
+            return;
+        
+        int res = db.exec("ROLLBACK TRANSACTION");
+        if (res != Sqlite.DONE)
+            throw_error("rollback_transaction", res);
     }
 }
 
