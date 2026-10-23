@@ -237,6 +237,24 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   assigned/unassigned faces and the three lowest-similarity members per person.
   `FaceTable`/`PersonTable` legacy methods and `FaceClusterer` remain for old
   code paths but the new pipeline does not call the legacy clusterer.
+- `src/people/Branch.vala` supplies the **People** sidebar entry. LibraryWindow
+  grafts it only while an enabled analyzer supplies `FACES`, and prunes it when
+  the provider is disabled. The root entry opens `DirectoryPage`.
+- `DirectoryPage` mirrors the Albums overview with circular face-crop tiles,
+  named-first/photo-count sorting, hidden dimming, an empty-state Scan Library
+  button and an in-page scan progress row with Pause/Resume. The overview uses
+  the existing `ThumbnailCache` through `PersonSource`, keyed by person/face ID.
+  Right-click actions are Name, Merge, Hide/Unhide, Set Key Photo and Delete;
+  drag one tile onto another to merge.
+- `PersonPage` is a `CollectionPage` of the person's photos with a circular key
+  face and editable name header. Its photo context menu includes **This Is Not
+  <name>** and **Set Key Photo**. All person actions go through the commands in
+  `PeopleCommands.vala`, so Undo/Redo works. `Page.get_page_header()` lets the
+  page put a fixed header above its scrollable checkerboard; use it for new
+  header UI rather than wrapping the ScrolledWindow child.
+- Hidden people are remembered in `/apps/shotbetter/people/show_hidden` through
+  `Config.get_people_show_hidden()`. Empty unnamed people left behind by a
+  forced rescan are cleaned up when clustering applies.
 - `sqlite` face data is biometric data: keep processing local, keep automatic
   indexing opt-in, and provide the delete-all action. Do not upload images or
   embeddings.

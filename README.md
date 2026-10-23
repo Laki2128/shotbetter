@@ -126,9 +126,11 @@ or delete tags from the right-click menu.
 change its cover photo, or merge two events by selecting photos from both and
 using **Events > Merge Events**.
 
-**People** is supplied by the People view plugin. It is only shown while a
-face-detection plugin is enabled, and is currently an empty placeholder for
-future clustering; no photos are grouped by person yet.
+**People** is only shown while face analysis is enabled. Shotbetter groups
+detected faces into people; open a person to see their photos, rename them,
+merge two people, hide someone, or mark a photo as not being that person. All
+recognition runs locally, and the Faces section of Preferences can scan the
+library or delete all face data.
 
 **Albums** are manual collections, separate from events and tags. Click
 **Albums** in the sidebar to see all albums as tiles. Each tile shows a single
@@ -170,21 +172,18 @@ language or enable automatic OCR, select **Tesseract OCR** under **Edit >
 Preferences > Plugins** and click **Settings**.
 
 Shotbetter can also find faces and group photos by person. Enable **Face
-Recognition** under **Edit > Preferences > Plugins**, then select photos and
-choose **Photos > Recognize Faces**. The detector finds faces locally with
+Analysis** under **Edit > Preferences > Plugins**, then use **Photos > Detect
+Faces** or the **Faces** preferences tab. The detector finds faces locally with
 OpenCV and YuNet, and a local SFace model produces an embedding for each face.
-Shotbetter clusters similar faces into unnamed people; a new person is only
-created after at least two matching faces by default, so a single stray face
-does not clutter the list. Name them, merge clusters or forget a person from
-the **People** sidebar view. Naming and merging protect those faces from later
-automatic regrouping. Automatic face indexing on import is opt-in in the
-plugin settings. Recognition runs entirely
-on your computer: images and face embeddings never leave the machine. Face
-data lives in the library database. **Forget** removes only the person from the
-People list; the photos and their face detections stay in the library. Opening a
-photo from People and then double-clicking it returns to the same People view
-you left. **View > Show Face Boxes** outlines detected faces in the single-photo
-view. Facially grouped photos are also searchable by person name.
+Similar faces are grouped into the **People** sidebar view. Open a person to
+see their photos, rename them, merge two people, hide someone, or use **This Is
+Not ...** on a photo. A new unnamed person is only created after at least three
+matching faces, so a single stray face does not clutter the list. User
+corrections are stored as facts and are not overridden by later automatic
+runs. Recognition runs entirely on your computer: images and face embeddings
+never leave the machine. Face data lives in the library database; the Faces
+preferences tab can delete it without touching your photos. **View > Show Face
+Boxes** outlines detected faces in the single-photo view.
 
 ## Viewing and editing
 
