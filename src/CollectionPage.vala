@@ -116,7 +116,7 @@ public abstract class CollectionPage : MediaPage {
         InjectionGroup group = new InjectionGroup("/MenuBar/PhotosMenu/PhotosExtrasExternalsPlaceholder");
         
         group.add_menu_item("RecognizeText");
-        group.add_menu_item("RecognizeFaces");
+        group.add_menu_item("DetectFaces");
         group.add_menu_item("ShowRecognizedText");
         group.add_separator();
         group.add_menu_item("ExternalEdit");
@@ -202,11 +202,11 @@ public abstract class CollectionPage : MediaPage {
         recognize_text.tooltip = _("Extract searchable text from the selected photos using OCR");
         actions += recognize_text;
         
-        Gtk.ActionEntry recognize_faces = { "RecognizeFaces", null, TRANSLATABLE, null,
-            TRANSLATABLE, on_recognize_faces };
-        recognize_faces.label = _("Recognize _Faces");
-        recognize_faces.tooltip = _("Find faces and group the selected photos by person");
-        actions += recognize_faces;
+        Gtk.ActionEntry detect_faces = { "DetectFaces", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_detect_faces };
+        detect_faces.label = _("Detect _Faces");
+        detect_faces.tooltip = _("Find faces in the selected photos");
+        actions += detect_faces;
         
         Gtk.ActionEntry show_recognized_text = { "ShowRecognizedText", null, TRANSLATABLE, null,
             TRANSLATABLE, on_show_recognized_text };
@@ -305,8 +305,8 @@ public abstract class CollectionPage : MediaPage {
         
         bool has_faces = (Analysis.get_capabilities()
             & Spit.MediaAnalysis.Capabilities.FACES) != 0;
-        set_action_visible("RecognizeFaces", has_faces);
-        set_action_sensitive("RecognizeFaces", has_faces && (!selection_has_videos)
+        set_action_visible("DetectFaces", has_faces);
+        set_action_sensitive("DetectFaces", has_faces && (!selection_has_videos)
             && has_selected);
         
         LibraryPhoto? selected_photo = one_selected
@@ -658,7 +658,7 @@ public abstract class CollectionPage : MediaPage {
             Analysis.OcrIndexer.get_instance().index_photos(photos, true, true);
     }
     
-    private void on_recognize_faces() {
+    private void on_detect_faces() {
         Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
         foreach (DataSource source in get_view().get_selected_sources()) {
             if (source is LibraryPhoto)

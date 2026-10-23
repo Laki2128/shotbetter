@@ -1448,11 +1448,11 @@ public class LibraryWindow : AppWindow {
     }
     
     private void on_face_started(int total) {
-        start_pulse_background_progress_bar(_("Recognizing faces..."), FACE_PROGRESS_PRIORITY);
+        start_pulse_background_progress_bar(_("Detecting faces..."), FACE_PROGRESS_PRIORITY);
     }
     
     private void on_face_progress(int completed, int total) {
-        update_background_progress_bar(_("Recognizing faces..."), FACE_PROGRESS_PRIORITY,
+        update_background_progress_bar(_("Detecting faces..."), FACE_PROGRESS_PRIORITY,
             completed, total);
     }
     
