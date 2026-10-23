@@ -33,12 +33,19 @@ public abstract class PeopleCommand : Command {
     
     protected void finish(bool success) {
         try {
-            if (success)
+            if (success) {
                 DatabaseTable.commit_transaction();
-            else
+            } else {
                 DatabaseTable.rollback_transaction();
+            }
         } catch (DatabaseError err) {
             warning("Unable to complete people command: %s", err.message);
+            
+            try {
+                DatabaseTable.rollback_transaction();
+            } catch (DatabaseError rollback_err) {
+                warning("Unable to roll back people command: %s", rollback_err.message);
+            }
         }
     }
 }

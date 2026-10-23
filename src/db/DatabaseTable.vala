@@ -373,12 +373,17 @@ public abstract class DatabaseTable {
     // This is not thread-safe.
     public static void commit_transaction() throws DatabaseError {
         assert(in_transaction > 0);
-        if (--in_transaction != 0)
+        if (in_transaction > 1) {
+            in_transaction--;
+            
             return;
+        }
         
         int res = db.exec("COMMIT TRANSACTION");
         if (res != Sqlite.DONE)
             throw_error("commit_transaction", res);
+        
+        in_transaction = 0;
     }
     
     // This is not thread-safe.
