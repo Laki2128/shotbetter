@@ -120,13 +120,20 @@ public class Result : Object {
     public double box_y { get; private set; }
     public double box_width { get; private set; }
     public double box_height { get; private set; }
+    // Optional face landmarks as normalized x/y pairs (five points in the order
+    // left eye, right eye, nose, left mouth corner, right mouth corner).
+    public double[]? landmarks { get; private set; }
+    // The model that produced an embedding or face result.  Embeddings from
+    // different models must never be compared.
+    public string? model_id { get; private set; }
     // Filled in by the host with the ID of the provider that produced it.
     public string? provider_id { get; set; default = null; }
 
     public Result(ResultKind kind, string? value = null, double confidence = 0.0,
         string? language = null, double[]? embedding = null,
         double box_x = -1.0, double box_y = -1.0, double box_width = -1.0,
-        double box_height = -1.0) {
+        double box_height = -1.0, double[]? landmarks = null,
+        string? model_id = null) {
         this.kind = kind;
         this.value = value;
         this.confidence = confidence;
@@ -136,6 +143,8 @@ public class Result : Object {
         this.box_y = box_y;
         this.box_width = box_width;
         this.box_height = box_height;
+        this.landmarks = landmarks;
+        this.model_id = model_id;
     }
 
     public bool has_box() {
@@ -169,6 +178,12 @@ public class Result : Object {
 
     public static Result vector(double[] embedding) {
         return new Result(ResultKind.EMBEDDING, null, 0.0, null, embedding);
+    }
+
+    public static Result face(double x, double y, double width, double height,
+        double confidence, double[]? landmarks, double[]? embedding, string? model_id) {
+        return new Result(ResultKind.FACE, null, confidence, null, embedding, x, y,
+            width, height, landmarks, model_id);
     }
 }
 

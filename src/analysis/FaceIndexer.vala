@@ -29,7 +29,7 @@ public class FaceIndexer : Object {
     public signal void status_changed(int64 photo_id, FaceStatus status);
     public signal void changed();
     
-    private const string FACE_PLUGIN_ID = "org.laki.shotbetter.face-detection.detector";
+    private const string FACE_PLUGIN_ID = "org.laki.shotbetter.face-analysis.detector";
     private const string AUTO_IMPORT_KEY = "auto_import";
     
     private static FaceIndexer? instance = null;
@@ -268,7 +268,9 @@ private class FaceJob : BackgroundJob {
                 row.height = result.box_height;
                 row.confidence = result.confidence;
                 row.embedding = result.embedding;
-                row.model_id = result.provider_id ?? "face";
+                // Prefer the model ID reported with the result so embeddings from
+                // different versions are never mixed during clustering.
+                row.model_id = result.model_id ?? result.provider_id ?? "face";
                 faces.add(row);
             }
         } catch (Error err) {

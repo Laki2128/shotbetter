@@ -19,6 +19,8 @@ namespace Analysis {
 private const string TESSERACT_OCR_PLUGIN_ID = "org.laki.shotbetter.ocr.tesseract";
 
 public void init() throws Error {
+    // Face Analysis is bundled but deliberately omitted here: a core ID is
+    // enabled by default, and face recognition is opt-in.
     string[] core_ids = { TESSERACT_OCR_PLUGIN_ID };
     Plugins.register_extension_point(typeof(Spit.MediaAnalysis.Descriptor), _("Media Analysis"),
         "system-search", core_ids,

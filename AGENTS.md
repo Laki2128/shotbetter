@@ -37,9 +37,13 @@ The build uses the self-contained legacy toolchain in the sibling directory
 
 ```sh
 ./build.sh              # build the application
-./build.sh all          # application + bundled plugins
+./build.sh all          # application + bundled plugins + shotbetter-faced (if OpenCV is installed)
 ./build.sh clean        # clean
 ```
+
+`shotbetter-faced` is built from `faced/` when OpenCV 4.5.4 or newer is
+available through `pkg-config opencv4`. The Vala build does not depend on it;
+when OpenCV is missing the build prints a skip message.
 
 To run a development build without touching a real library:
 
@@ -165,32 +169,30 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 
 ## Current feature templates
 
-- `plugins/shotbetter-face-detection/` is a working local face detector and
-  recognizer. See the face recognition section below.
+- `plugins/shotbetter-face-analysis/` is the bundled FACES provider. It is
+  disabled by default so face analysis stays opt-in. It runs the
+  `faced/shotbetter-faced` helper out of process; see the face recognition
+  section below.
 - `plugins/shotbetter-labels/` advertises `OBJECT_LABELS | SCENE_LABELS` and
   returns no results. It is disabled by default.
-- `plugins/shotbetter-people/` supplies the **People** sidebar view through
-  the `Spit.Views` extension point. It is enabled by default but declares
-  `FACES` as a required capability, so the host only adds it to the sidebar
-  while face detection is enabled. Its `SearchCapabilities.TEXT` request gives
-  the overview a text-only search bar; a future person detail view can request
-  the full filter set.
-- The People view is no longer a placeholder. It reads people, face crops and
-  photo IDs through `Spit.Views.HostInterface` and supports rename, merge,
-  forget, and opening a photo.
+- The old `shotbetter-face-detection` and `shotbetter-people` template plugins
+  have been removed. The People view is being rebuilt in core in later stages.
 
 ## Current face recognition integration
 
-- `plugins/shotbetter-face-detection/` is disabled by default. It requires
-  OpenCV 4 development files to build the helper. If OpenCV is absent the Vala
-  plugin still builds, but face analysis reports no results.
+- `plugins/shotbetter-face-analysis/` is disabled by default. It requires the
+  `shotbetter-faced` helper, which is built when OpenCV 4.5.4 development files
+  are available. If the helper or models are absent, face analysis reports
+  itself unavailable and the rest of the application works normally.
 - The helper is deliberately out of process. It applies EXIF orientation,
-  downscales large images for detection, filters tiny faces, aligns each face,
-  extracts an L2-normalized SFace embedding, and returns a line-oriented
-  protocol over stdin/stdout. A crash or missing model cannot take down the
-  GTK host.
-- Models are bundled under `plugins/shotbetter-face-detection/models/`:
-  YuNet (MIT) and SFace (Apache-2.0). Keep their license files with the models.
+  downscales large images to a 1280 px long edge, filters faces below 0.7
+  confidence or 40 px on the original, aligns each face, extracts an
+  L2-normalized 128-value SFace embedding, and prints one JSON object on stdout.
+  A crash or missing model cannot take down the GTK host.
+- Model files are **not** committed. The helper searches `--models`,
+  `$SHOTBETTER_FACE_MODELS`, `~/.local/share/shotbetter/models/faces/`, and
+  `/usr/share/shotbetter/models/faces/` for YuNet (MIT) and SFace
+  (Apache-2.0). Keep their license files with the models.
 - `src/analysis/FaceIndexer.vala` is the host-side queue and persistence
   pipeline. It runs on one worker, writes results on the GTK loop, and emits
   `started`, `progress`, `finished`, `status_changed` and `changed`.

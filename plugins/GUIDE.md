@@ -101,10 +101,9 @@ Register it in `plugins/plugins.mk`:
 ```make
 PLUGINS := \
 	shotbetter-example \
-	shotbetter-face-detection \
+	shotbetter-face-analysis \
 	shotbetter-labels \
 	shotbetter-ocr \
-	shotbetter-people \
 	shotbetter-transitions
 ```
 
@@ -177,11 +176,11 @@ and returns one `Result.text`. Its pluggable ID is registered as a core ID in
 when no OCR provider is available. It also implements `Spit.Configurable` to
 expose a language setting.
 
-`plugins/shotbetter-face-detection/` implements `FACES` with a local
-OpenCV helper process. It is disabled by default, bundles YuNet and SFace
-models, and returns normalized face boxes plus embeddings. The host owns
-persistence and clustering in `FaceTable` / `PersonTable`; the People view
-reads them through `Spit.Views.HostInterface`.
+`plugins/shotbetter-face-analysis/` implements `FACES` with the local
+`shotbetter-faced` helper (`faced/` at the repository root). It is bundled but
+disabled by default, so face analysis stays opt-in. The helper uses YuNet and
+SFace models supplied by the user and returns normalized face boxes, five
+landmarks, confidence and an L2-normalized embedding, plus the model ID.
 
 `plugins/shotbetter-labels/` is still a disabled scaffolding provider for
 `OBJECT_LABELS | SCENE_LABELS`. It loads and appears in Preferences but
@@ -370,6 +369,8 @@ namespace Spit.MediaAnalysis {
         public double confidence { get; private set; }
         public string? language { get; private set; }
         public double[]? embedding { get; private set; }
+        public double[]? landmarks { get; private set; }
+        public string? model_id { get; private set; }
         public string? provider_id { get; set; }
     }
 
@@ -414,7 +415,14 @@ Spit.MediaAnalysis.Result.scene_label("beach", 0.74);
 Spit.MediaAnalysis.Result.caption("A dog on a beach at sunset", 0.61);
 Spit.MediaAnalysis.Result.quality(0.83);
 Spit.MediaAnalysis.Result.vector(embedding_values);
+Spit.MediaAnalysis.Result.face(0.1, 0.2, 0.3, 0.4, 0.97, landmarks, embedding,
+    "yunet-2023mar+sface-2021dec");
 ```
+
+A face result carries a normalized box, `confidence`, five normalized
+landmarks in `landmarks` (x/y pairs), an L2-normalized `embedding`, and the
+`model_id` that produced it. Embeddings from different models must never be
+compared.
 
 #### OCR example
 
@@ -495,12 +503,11 @@ namespace Spit.Views {
 The host wraps `create_view_widget(host)` in a Page and adds one sidebar entry
 per view plugin. A view is only shown while all capabilities returned by
 `get_required_capabilities()` are supplied by an enabled media analyzer. For
-example, `plugins/shotbetter-people/` requires `FACES`, so enabling face
-detection adds the People view and disabling it removes the view again. The
-People plugin uses the host interface to fetch clusters, thumbnails and photo
-IDs without importing application-only namespaces. `delete_person()` in the
-People view forgets the cluster (clears the person assignment) without deleting
-photos or their face rows.
+example, a People view plugin can require `FACES`, so enabling face analysis
+adds the view and disabling it removes the view again. Such a view can fetch
+clusters, thumbnails and photo IDs through the host interface without importing
+application-only namespaces. `delete_person()` forgets a cluster (clears the
+person assignment) without deleting photos or their face rows.
 
 `get_search_capabilities()` controls the shared search toolbar. Returning
 `SearchCapabilities.TEXT` shows only the search box, like the Events directory;

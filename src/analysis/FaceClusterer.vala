@@ -24,7 +24,7 @@ namespace Analysis {
  */
 public class FaceClusterer : Object {
     private const string FACE_PLUGIN_ID =
-        "org.laki.shotbetter.face-detection.detector";
+        "org.laki.shotbetter.face-analysis.detector";
     private const string THRESHOLD_KEY = "cluster_threshold";
     private const string SUGGESTION_THRESHOLD_KEY = "suggestion_threshold";
     private const string MIN_GROUP_KEY = "min_cluster_size";
