@@ -200,34 +200,29 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   `/usr/share/shotbetter/models/faces/` for YuNet (MIT) and SFace
   (Apache-2.0). Keep their license files with the models.
 - `src/analysis/FaceIndexer.vala` is the host-side queue and persistence
-  pipeline. It runs on one worker, writes results on the GTK loop, and emits
-  `started`, `progress`, `finished`, `status_changed` and `changed`.
-- `FaceTable` stores normalized boxes, confidence, quality, embedding text,
-  model ID and person ID, plus `confirmed`, `ignored`,
-  `suggested_person_id` and `suggestion_score`. `PersonTable` stores cluster
-  centroids, names and a `hidden` flag. These optional tables are created and
-  migrated in place with `DatabaseTable.ensure_column`, so no database-wide
-  schema bump is needed. Photo deletion, duplication and reimport maintain the
-  rows.
-- `src/analysis/FaceClusterer.vala` owns grouping. Confirmed faces are never
-  moved; ignored faces are never reconsidered. New faces join an existing
-  person above `cluster_threshold` (default 0.45). Medium matches in
-  `[suggestion_threshold, cluster_threshold)` are stored as suggestions.
-  Remaining faces are grouped greedily by centroid, and a new person is
-  persisted only when its group has at least `min_cluster_size` faces
-  (default 2). It runs at the end of an indexing batch and when the People view
-  is opened, which also settles leftovers from an interrupted scan.
-- **Rename** marks that person's faces confirmed. **Merge** moves the faces,
-  marks them confirmed and removes the source person. **Forget** marks the
-  faces ignored, unassigns them and removes the person; the photos and face
-  rows stay in the library.
-- `PersonTable.search_photos()` feeds person-name matches into `SearchFilter`,
-  analogous to OCR line search. A photo matches if any named person in it
-  matches the word.
-- The photo view's **View → Show Face Boxes** toggle draws face boxes.
-  **Photos → Recognize Faces** is hidden unless a `FACES` provider is enabled.
+  pipeline. It runs one worker, writes results on the GTK loop, and emits
+  `started`, `progress`, `finished`, `paused_changed`, `status_changed` and
+  `changed`. It supports pause/resume and can scan the existing library.
+- `FaceDetectionTable` (schema version 14) stores normalized boxes, confidence,
+  five landmarks, a float32 embedding BLOB, nullable `person_id`, a `state`
+  (`AUTO`/`CONFIRMED`/`REJECTED`) and the model ID. `FaceScanTable` records
+  `(photo_id, model_id, scanned_at)` so zero-face photos are not rescanned.
+  Confirmed and rejected rows survive a forced rescan; only auto rows are
+  replaced.
+- Automatic indexing runs at import whenever a `FACES` provider is enabled.
+  **Photos → Detect Faces** forces the selected photos; the **Faces** section of
+  Preferences can scan unscanned photos, pause/resume the queue, and delete all
+  face/person data after confirmation. Both actions are hidden or disabled
+  when no `FACES` provider is enabled.
+- Photo removal and reimport delete the photo's `FaceDetectionTable` and
+  `FaceScanTable` rows. The photo view's **View → Show Face Boxes** toggle draws
+  stored boxes.
+- Clustering and the People page are deliberately not part of schema version
+  14. `FaceTable`, `PersonTable` and `FaceClusterer` remain legacy code from
+  the earlier build; the new indexer does not call them. The People stage will
+  replace them with the new detection rows.
 - `sqlite` face data is biometric data: keep processing local, keep automatic
-  indexing opt-in, and provide the Forget action. Do not upload images or
+  indexing opt-in, and provide the delete-all action. Do not upload images or
   embeddings.
 
 ## Current OCR integration

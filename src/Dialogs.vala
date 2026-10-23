@@ -44,6 +44,14 @@ public bool confirm_delete_saved_search(SavedSearch search) {
         Resources.DELETE_SAVED_SEARCH_DIALOG_TITLE);
 }
 
+public bool confirm_delete_face_data() {
+    string msg = _("This will delete all detected faces and people.  " +
+        "Your photos and their metadata are not changed.  Continue?");
+    
+    return AppWindow.negate_affirm_question(msg, _("_Cancel"), _("_Delete"),
+        _("Delete Face Data"));
+}
+
 }
 
 namespace ExportUI {
@@ -1785,6 +1793,12 @@ public class PreferencesDialog {
     private Gtk.TreeView blocked_folders_view;
     private Gtk.Button blocked_folders_remove;
     private Plugins.ManifestWidgetMediator plugins_mediator = new Plugins.ManifestWidgetMediator();
+    private Gtk.Notebook notebook;
+    private Gtk.ProgressBar face_progress;
+    private Gtk.Label face_status;
+    private Gtk.Button face_scan_button;
+    private Gtk.Button face_pause_button;
+    private Gtk.Button face_delete_button;
 
     private PreferencesDialog() {
         builder = AppWindow.create_builder();
@@ -1851,6 +1865,9 @@ public class PreferencesDialog {
         Gtk.Bin plugin_manifest_container = builder.get_object("plugin-manifest-bin") as Gtk.Bin;
         plugin_manifest_container.add(plugins_mediator.widget);
         
+        notebook = builder.get_object("notebook1") as Gtk.Notebook;
+        setup_faces_section();
+        
         setup_blocked_folders();
         populate_preference_options();
 
@@ -1866,6 +1883,138 @@ public class PreferencesDialog {
         dialog.map_event.connect(map_event);
     }
     
+    private void setup_faces_section() {
+        Gtk.VBox page = new Gtk.VBox(false, 8);
+        page.set_border_width(12);
+        
+        Gtk.Label heading = new Gtk.Label(null);
+        heading.set_markup("<b>%s</b>".printf(_("Faces")));
+        heading.set_alignment(0, 0.5f);
+        page.pack_start(heading, false, false, 0);
+        
+        Gtk.Label note = new Gtk.Label(
+            _("Face detection runs locally on this computer.  Photos, face boxes and " +
+            "embeddings are never uploaded.  Enabling Face Analysis in Plugins is optional."));
+        note.set_line_wrap(true);
+        note.set_alignment(0, 0.5f);
+        page.pack_start(note, false, false, 0);
+        
+        face_scan_button = new Gtk.Button.with_mnemonic(_("_Scan Existing Library"));
+        face_scan_button.clicked.connect(on_scan_existing_faces);
+        page.pack_start(face_scan_button, false, false, 4);
+        
+        Gtk.Label progress_heading = new Gtk.Label(_("Scan progress"));
+        progress_heading.set_alignment(0, 0.5f);
+        page.pack_start(progress_heading, false, false, 8);
+        
+        Gtk.HBox progress_row = new Gtk.HBox(false, 6);
+        face_progress = new Gtk.ProgressBar();
+        face_progress.set_fraction(0.0);
+        progress_row.pack_start(face_progress, true, true, 0);
+        
+        face_pause_button = new Gtk.Button.with_mnemonic(_("_Pause"));
+        face_pause_button.clicked.connect(on_toggle_face_pause);
+        progress_row.pack_start(face_pause_button, false, false, 0);
+        page.pack_start(progress_row, false, false, 0);
+        
+        face_status = new Gtk.Label(_("No face scan running."));
+        face_status.set_alignment(0, 0.5f);
+        page.pack_start(face_status, false, false, 0);
+        
+        face_delete_button = new Gtk.Button.with_mnemonic(_("Delete All Face _Data"));
+        face_delete_button.clicked.connect(on_delete_face_data);
+        page.pack_start(face_delete_button, false, false, 12);
+        
+        notebook.append_page(page, new Gtk.Label(_("Faces")));
+        
+        Analysis.FaceIndexer indexer = Analysis.FaceIndexer.get_instance();
+        indexer.started.connect(on_face_scan_started);
+        indexer.progress.connect(on_face_scan_progress);
+        indexer.finished.connect(on_face_scan_finished);
+        indexer.paused_changed.connect(on_face_scan_paused_changed);
+        Plugins.Notifier.get_instance().pluggable_activation.connect(
+            on_face_pluggable_activation);
+        
+        page.show_all();
+        update_face_controls();
+    }
+    
+    private void update_face_controls() {
+        if (face_scan_button == null)
+            return;
+        
+        bool has_faces = (Analysis.get_capabilities()
+            & Spit.MediaAnalysis.Capabilities.FACES) != 0;
+        Analysis.FaceIndexer indexer = Analysis.FaceIndexer.get_instance();
+        bool active = indexer.is_active();
+        
+        face_scan_button.set_sensitive(has_faces);
+        face_scan_button.set_tooltip_text(has_faces ? null
+            : _("Enable Face Analysis in Plugins to scan photos."));
+        face_pause_button.set_sensitive(active);
+        face_pause_button.set_label(indexer.is_paused() ? _("_Resume") : _("_Pause"));
+        
+        if (!active && face_progress.get_fraction() <= 0.0)
+            face_status.set_text(_("No face scan running."));
+    }
+    
+    private void on_face_pluggable_activation(Spit.Pluggable pluggable, bool enabled) {
+        update_face_controls();
+    }
+    
+    private void on_scan_existing_faces() {
+        Analysis.FaceIndexer.get_instance().scan_existing_library();
+        update_face_controls();
+    }
+    
+    private void on_toggle_face_pause() {
+        Analysis.FaceIndexer indexer = Analysis.FaceIndexer.get_instance();
+        if (indexer.is_paused())
+            indexer.resume();
+        else
+            indexer.pause();
+        
+        update_face_controls();
+    }
+    
+    private void on_delete_face_data() {
+        if (!Dialogs.confirm_delete_face_data())
+            return;
+        
+        Analysis.FaceIndexer.get_instance().delete_all_face_data();
+        face_progress.set_fraction(0.0);
+        face_status.set_text(_("Face data deleted."));
+        update_face_controls();
+    }
+    
+    private void on_face_scan_started(int total) {
+        face_progress.set_fraction(0.0);
+        face_status.set_text(ngettext("Analysing %d photo...", "Analysing %d photos...",
+            total).printf(total));
+        update_face_controls();
+    }
+    
+    private void on_face_scan_progress(int completed, int total) {
+        if (total > 0)
+            face_progress.set_fraction((double) completed / (double) total);
+        face_status.set_text(ngettext("Analysed %d of %d photo.",
+            "Analysed %d of %d photos.", total).printf(completed, total));
+        update_face_controls();
+    }
+    
+    private void on_face_scan_finished(int total) {
+        face_progress.set_fraction(1.0);
+        face_status.set_text(_("Face analysis finished."));
+        update_face_controls();
+    }
+    
+    private void on_face_scan_paused_changed(bool paused) {
+        update_face_controls();
+        
+        if (paused)
+            face_status.set_text(_("Face analysis paused."));
+    }
+    
     public void populate_preference_options() {
         populate_app_combo_box(photo_editor_combo, PhotoFileFormat.get_editable_mime_types(), 
             Config.get_instance().get_external_photo_app(), out external_photo_apps);
@@ -1878,6 +2027,7 @@ public class PreferencesDialog {
         lowercase.set_active(Config.get_instance().get_use_lowercase_filenames());
         
         populate_blocked_folders();
+        update_face_controls();
     }
     
     private void setup_blocked_folders() {
