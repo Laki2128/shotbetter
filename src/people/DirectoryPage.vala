@@ -470,8 +470,11 @@ public class DirectoryPage : CheckerboardPage {
         });
     }
     
-    private void on_scan_action(Gtk.Action action) {
+    private void on_scan_action(Gtk.Action? action) {
         Analysis.FaceIndexer.get_instance().scan_existing_library();
+        // If every photo is already in FaceScanTable, nothing is queued.  Still
+        // run grouping so Scan Library can turn existing detections into people.
+        People.recluster();
         update_scan_ui();
     }
     
@@ -527,6 +530,10 @@ public class DirectoryPage : CheckerboardPage {
         
         bool empty = item_map.size == 0 && !active;
         if (empty) {
+            bool has_faces = FaceDetectionTable.get_instance().count() > 0;
+            empty_label.set_text(has_faces
+                ? _("Faces are detected. People will appear once they are grouped.")
+                : _("People will appear here after photos are scanned."));
             empty_label.show();
             empty_hint.show();
             scan_button.show();

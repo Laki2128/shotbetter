@@ -108,7 +108,11 @@ public class FaceIndexer : Object {
                 photos.add(photo);
         }
         
-        index_photos(photos, false, false, false);
+        // If the library has no face rows at all, earlier scans may have run
+        // while the helper or models were unavailable (those zero-face scans
+        // are otherwise skipped forever).  Treat that case as a full rescan.
+        bool force = FaceDetectionTable.get_instance().count() == 0;
+        index_photos(photos, force, false, false);
     }
     
     /**

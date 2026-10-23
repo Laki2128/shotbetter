@@ -39,6 +39,8 @@ public void init() throws Error {
     // Settle faces written by an earlier build and print the startup summary.
     Idle.add(() => {
         log_debug_summary();
+        if (FaceDetectionTable.get_instance().get_unassigned_auto().size > 0)
+            recluster();
         
         return false;
     });
@@ -61,6 +63,15 @@ public void terminate() {
 }
 
 private void on_face_indexing_finished(int total) {
+    ClusteringCoordinator.get_instance().schedule();
+}
+
+/**
+ * Schedules clustering for existing unassigned faces.  The People overview
+ * calls this after Scan Library even when every photo is already scanned, so
+ * already-detected faces still get grouped.
+ */
+public void recluster() {
     ClusteringCoordinator.get_instance().schedule();
 }
 
