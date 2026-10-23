@@ -75,6 +75,10 @@ std::vector<std::string> model_dirs(const std::string &explicit_dir) {
     add_model_dir(dirs, home_models_dir());
     add_model_dir(dirs, "/usr/share/shotbetter/models/faces");
     add_model_dir(dirs, "/usr/local/share/shotbetter/models/faces");
+    // Older installed builds placed the models next to the plugin binary.
+    add_model_dir(dirs, "/usr/lib/shotbetter/plugins/builtin/models");
+    add_model_dir(dirs, "/usr/local/lib/shotbetter/plugins/builtin/models");
+    add_model_dir(dirs, "/usr/lib/shotbetter/models/faces");
 
     return dirs;
 }
