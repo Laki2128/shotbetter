@@ -85,6 +85,7 @@ src/                      Valve/Vala sources, one directory per unit
   db/                     SQLite tables and schema migrations
   photos/                 file-format readers, metadata, sniffing
   analysis/               host side of the media-analysis extension point
+  people/                 people clustering and undoable person commands
   plugins/                SPIT interfaces and plugin host
   library/                main window and library pages
   events/ tags/ albums/   sidebar branches and pages
@@ -203,12 +204,12 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   pipeline. It runs one worker, writes results on the GTK loop, and emits
   `started`, `progress`, `finished`, `paused_changed`, `status_changed` and
   `changed`. It supports pause/resume and can scan the existing library.
-- `FaceDetectionTable` (schema version 14) stores normalized boxes, confidence,
+- `FaceDetectionTable` (schema version 15) stores normalized boxes, confidence,
   five landmarks, a float32 embedding BLOB, nullable `person_id`, a `state`
-  (`AUTO`/`CONFIRMED`/`REJECTED`) and the model ID. `FaceScanTable` records
-  `(photo_id, model_id, scanned_at)` so zero-face photos are not rescanned.
-  Confirmed and rejected rows survive a forced rescan; only auto rows are
-  replaced.
+  (`AUTO`/`CONFIRMED`/`REJECTED`), the model ID and suggestion columns.
+  `FaceScanTable` records `(photo_id, model_id, scanned_at)` so zero-face photos
+  are not rescanned. Confirmed and rejected rows survive a forced rescan; only
+  auto rows are replaced.
 - Automatic indexing runs at import whenever a `FACES` provider is enabled.
   **Photos → Detect Faces** forces the selected photos; the **Faces** section of
   Preferences can scan unscanned photos, pause/resume the queue, and delete all
@@ -217,10 +218,25 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - Photo removal and reimport delete the photo's `FaceDetectionTable` and
   `FaceScanTable` rows. The photo view's **View → Show Face Boxes** toggle draws
   stored boxes.
-- Clustering and the People page are deliberately not part of schema version
-  14. `FaceTable`, `PersonTable` and `FaceClusterer` remain legacy code from
-  the earlier build; the new indexer does not call them. The People stage will
-  replace them with the new detection rows.
+- `src/people/` owns automatic grouping and user corrections. `Clustering`
+  uses only unassigned `AUTO` faces, computes person centroids from confirmed
+  faces when available, assigns above `ASSIGN_THRESHOLD` (0.45), stores
+  suggestions in `0.36..0.45`, and batch-clusters leftovers with
+  average-linkage only when at least three faces remain. Thresholds are named
+  constants in `Clustering.vala`.
+- `PersonTable` stores name, hidden, nullable cover face and creation time.
+  `FaceConstraintTable` stores same-person and not-same-person pairs; pair
+  constraints are used instead of person-ID exclusions so facts survive person
+  deletion. Confirmed faces are never moved, not-same pairs are never merged,
+  and clustering never deletes a person.
+- Person actions are transactional undoable commands in
+  `src/people/PeopleCommands.vala`: rename, merge, remove face, hide/unhide,
+  delete person and set cover. Each command restores the previous state on undo.
+- Clustering runs as a background job after `FaceIndexer.finished` and is
+  applied on the GTK loop. Set `SHOTBETTER_DEBUG_PEOPLE=1` to log people count,
+  assigned/unassigned faces and the three lowest-similarity members per person.
+  `FaceTable`/`PersonTable` legacy methods and `FaceClusterer` remain for old
+  code paths but the new pipeline does not call the legacy clusterer.
 - `sqlite` face data is biometric data: keep processing local, keep automatic
   indexing opt-in, and provide the delete-all action. Do not upload images or
   embeddings.
