@@ -324,6 +324,14 @@ public class PhotoTable : DatabaseTable {
         } catch (DatabaseError err) {
             GLib.warning("Unable to remove faces for reimported photo: %s", err.message);
         }
+        
+        try {
+            FaceDetectionTable.get_instance().remove(row.photo_id);
+            FaceScanTable.get_instance().remove_for_photo(row.photo_id);
+        } catch (DatabaseError err) {
+            GLib.warning("Unable to remove face detections for reimported photo: %s",
+                err.message);
+        }
     }
 
     public bool master_exif_updated(PhotoID photoID, int64 filesize, long timestamp, 
@@ -582,6 +590,8 @@ public class PhotoTable : DatabaseTable {
             
             try {
                 FaceTable.get_instance().remove(photo_id);
+                FaceDetectionTable.get_instance().remove(photo_id);
+                FaceScanTable.get_instance().remove_for_photo(photo_id);
             } catch (DatabaseError err) {
                 GLib.warning("Unable to remove faces for %s: %s", file.get_path(),
                     err.message);
@@ -608,6 +618,8 @@ public class PhotoTable : DatabaseTable {
     public void remove(PhotoID photo_id) throws DatabaseError {
         OcrLineTable.get_instance().remove(photo_id);
         FaceTable.get_instance().remove(photo_id);
+        FaceDetectionTable.get_instance().remove(photo_id);
+        FaceScanTable.get_instance().remove_for_photo(photo_id);
         delete_by_id(photo_id.id);
     }
     
