@@ -14,6 +14,10 @@ public const double ASSIGN_THRESHOLD = 0.45;
 public const double SUGGESTION_THRESHOLD = 0.36;
 public const double BATCH_MERGE_THRESHOLD = 0.45;
 public const int MIN_BATCH_GROUP_SIZE = 3;
+// Exact average-linkage is O(n^3) in the simple implementation below.  Use it
+// for small leftovers, but switch to a centroid pass for large libraries so a
+// first scan of thousands of faces does not stall for hours.
+private const int EXACT_BATCH_LIMIT = 96;
 
 public class PersonAssignment : Object {
     public int64 person_id;
@@ -58,14 +62,22 @@ public class ClusteringPlan : Object {
 private class FaceCluster : Object {
     public string model_id;
     public Gee.ArrayList<FaceDetectionRow> faces = new Gee.ArrayList<FaceDetectionRow>();
+    public double[] centroid;
     
     public FaceCluster(FaceDetectionRow face) {
         model_id = face.model_id;
         faces.add(face);
+        centroid = face.embedding;
+    }
+    
+    public void add(FaceDetectionRow face) {
+        faces.add(face);
+        centroid = Clustering.centroid_for(faces);
     }
     
     public void merge(FaceCluster other) {
         faces.add_all(other.faces);
+        centroid = Clustering.centroid_for(faces);
     }
 }
 
@@ -155,35 +167,40 @@ public class Clustering : Object {
         }
         
         if (leftovers.size >= MIN_BATCH_GROUP_SIZE) {
-            Gee.ArrayList<FaceCluster> clusters = new Gee.ArrayList<FaceCluster>();
-            foreach (FaceDetectionRow face in leftovers)
-                clusters.add(new FaceCluster(face));
-            
-            while (true) {
-                int best_a = -1;
-                int best_b = -1;
-                double best_score = -2.0;
+            Gee.ArrayList<FaceCluster> clusters;
+            if (leftovers.size <= EXACT_BATCH_LIMIT) {
+                clusters = new Gee.ArrayList<FaceCluster>();
+                foreach (FaceDetectionRow face in leftovers)
+                    clusters.add(new FaceCluster(face));
                 
-                for (int a = 0; a < clusters.size; a++) {
-                    for (int b = a + 1; b < clusters.size; b++) {
-                        if (clusters[a].model_id != clusters[b].model_id)
-                            continue;
-                        
-                        double score = cluster_similarity(clusters[a], clusters[b],
-                            same_links, not_same_links);
-                        if (score > best_score) {
-                            best_score = score;
-                            best_a = a;
-                            best_b = b;
+                while (true) {
+                    int best_a = -1;
+                    int best_b = -1;
+                    double best_score = -2.0;
+                    
+                    for (int a = 0; a < clusters.size; a++) {
+                        for (int b = a + 1; b < clusters.size; b++) {
+                            if (clusters[a].model_id != clusters[b].model_id)
+                                continue;
+                            
+                            double score = cluster_similarity(clusters[a], clusters[b],
+                                same_links, not_same_links);
+                            if (score > best_score) {
+                                best_score = score;
+                                best_a = a;
+                                best_b = b;
+                            }
                         }
                     }
+                    
+                    if (best_a < 0 || best_score < BATCH_MERGE_THRESHOLD)
+                        break;
+                    
+                    clusters[best_a].merge(clusters[best_b]);
+                    clusters.remove_at(best_b);
                 }
-                
-                if (best_a < 0 || best_score < BATCH_MERGE_THRESHOLD)
-                    break;
-                
-                clusters[best_a].merge(clusters[best_b]);
-                clusters.remove_at(best_b);
+            } else {
+                clusters = cluster_greedy(leftovers, same_links, not_same_links);
             }
             
             Gee.HashSet<int64?> grouped = new Gee.HashSet<int64?>();
@@ -342,6 +359,39 @@ public class Clustering : Object {
         double[] centroid = centroid_for(source);
         
         return dot(face.embedding, centroid);
+    }
+    
+    private static Gee.ArrayList<FaceCluster> cluster_greedy(
+        Gee.ArrayList<FaceDetectionRow> faces,
+        Gee.HashMap<int64?, Gee.HashSet<int64?>> same_links,
+        Gee.HashMap<int64?, Gee.HashSet<int64?>> not_same_links) {
+        Gee.ArrayList<FaceCluster> clusters = new Gee.ArrayList<FaceCluster>();
+        
+        foreach (FaceDetectionRow face in faces) {
+            FaceCluster? best = null;
+            double best_score = -2.0;
+            
+            foreach (FaceCluster cluster in clusters) {
+                if (cluster.model_id != face.model_id)
+                    continue;
+                if (has_constraint(not_same_links, face.id, cluster.faces))
+                    continue;
+                
+                bool forced = has_constraint(same_links, face.id, cluster.faces);
+                double score = forced ? 1.0 : dot(face.embedding, cluster.centroid);
+                if (score > best_score) {
+                    best_score = score;
+                    best = cluster;
+                }
+            }
+            
+            if (best != null && best_score >= BATCH_MERGE_THRESHOLD)
+                best.add(face);
+            else
+                clusters.add(new FaceCluster(face));
+        }
+        
+        return clusters;
     }
     
     private static double cluster_similarity(FaceCluster a, FaceCluster b,
