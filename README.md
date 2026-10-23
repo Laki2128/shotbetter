@@ -182,8 +182,16 @@ matching faces, so a single stray face does not clutter the list. User
 corrections are stored as facts and are not overridden by later automatic
 runs. Recognition runs entirely on your computer: images and face embeddings
 never leave the machine. Face data lives in the library database; the Faces
-preferences tab can delete it without touching your photos. **View > Show Face
-Boxes** outlines detected faces in the single-photo view.
+preferences tab can delete it without touching your photos. **View > Show
+Faces** outlines detected faces and labels known names in the single-photo view.
+
+Face models are not bundled. Install OpenCV Zoo's
+`face_detection_yunet_2023mar.onnx` (MIT) and
+`face_recognition_sface_2021dec.onnx` (Apache-2.0) in
+`~/.local/share/shotbetter/models/faces/` or
+`/usr/share/shotbetter/models/faces/`, or point `SHOTBETTER_FACE_MODELS` at
+their directory. The **Face Analysis** plugin must also be enabled under
+**Edit > Preferences > Plugins**.
 
 ## Viewing and editing
 

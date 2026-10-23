@@ -73,17 +73,18 @@ Mostly plumbing and UI, high visible impact.
       caption, keywords, and GPS, with XMP round-tripping. `MetadataWriter`
       already handles keyword writes.
 
+      duplicate detection using hashing
+
 ## 2. Smart library
 
 Local-first intelligence, opt-in and private by default.
 
-- [ ] **Face detection and People view** *(L)* — run face detection and
-      embeddings locally (ONNX Runtime, dlib, or OpenCV DNN via a helper
-      process), cluster into people, allow naming and merging, then expose a
-      `People` sidebar branch and a search facet. The most recognisable
-      Apple/Google Photos feature. *Scaffolding exists: a disabled
-      `shotbetter-face-detection` template plugin and a `shotbetter-people`
-      view plugin that only appears while face detection is enabled.*
+- [x] **Face detection and People view** *(L)* — local YuNet/SFace face
+      detection and embeddings through the `shotbetter-faced` helper, clustered
+      into people with naming, merging, hidden people, per-person pages,
+      suggestions, search integration, face overlays and undoable corrections.
+      **Remaining:** configurable model tiers and body/person matching beyond
+      faces.
 - [ ] **Object and scene labels** *(L)* — local image classifier for places,
       food, pets, documents, and landscapes, stored as searchable tags that
       feed search suggestions and smart albums. *Scaffolding exists: a
@@ -92,6 +93,7 @@ Local-first intelligence, opt-in and private by default.
       on import, **Photos → Recognize Text** re-indexes a selection, and the
       text is searchable alongside titles, filenames, events, and tags. The
       index is still in-memory rather than SQLite FTS.
+- ocr copy button>
 - [ ] **Natural-language-ish search UI** *(M)* — one search box that suggests
       people, places, labels, and dates as you type, with chips for active
       filters.
@@ -110,8 +112,10 @@ Local-first intelligence, opt-in and private by default.
 
 - [ ] **Map browsing** *(L)* — clustered pins, place albums, "photos near
       here", and geotagged timeline scrubbing.
-- [ ] **People and pets pages** *(L)* — face clusters with cover thumbnails,
-      merge/split, hide-from-surfacing, and per-person photo counts.
+- [x] **People page** *(L)* — face clusters with circular cover thumbnails,
+      merge, hide-from-surfacing, suggestions and per-person photo counts.
+- [ ] **Pets pages** *(M)* — extend the People data model to animals; body
+      matching and model tiers remain future work.
 - [ ] **Albums with sharing semantics** *(M)* — albums, shared albums,
       collaborative albums, cover photos, custom sort, and drag-to-album.
       Reuse the existing tag drag-target interaction.
@@ -197,8 +201,8 @@ Local-first intelligence, opt-in and private by default.
 
 What's missing compared with Apple/Google Photos:
 1. Intelligent organization (biggest gap)
-- Automatic face detection — find faces without the user drawing boxes (the FaceTable/FaceLocationTable schema already exists).
-- Face recognition and clustering — group the same person across photos, suggest names, merge/split people, hide false positives.
+- ~~Automatic face detection~~ — implemented with the local `shotbetter-faced` helper.
+- ~~Face recognition and clustering~~ — implemented with people, suggestions, merge, hide and undoable corrections. Model tiers and body matching remain.
 - Scene/object auto-labeling — "beach", "dog", "food", "receipt", "screenshot".
 - Natural-language semantic search — "photos of Mom at the lake last summer", not just filename/tag matching. Today search only scans title/tags/events/faces via get_indexable_keywords().
 - OCR / text-in-image search — find screenshots, documents, signs, whiteboards.

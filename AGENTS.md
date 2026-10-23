@@ -255,6 +255,21 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - Hidden people are remembered in `/apps/shotbetter/people/show_hidden` through
   `Config.get_people_show_hidden()`. Empty unnamed people left behind by a
   forced rescan are cleaned up when clustering applies.
+- Borderline faces use `FaceDetectionTable.suggested_person_id`/`suggestion_score`.
+  The overview shows a suggestion card and `SuggestionReviewDialog` offers
+  Yes/No/Skip. Yes and No use `ConfirmSuggestionCommand` and
+  `RejectSuggestionCommand`; both are undoable.
+- Named, non-hidden people contribute their names through
+  `Photo.get_additional_indexable_text()`/`PersonTable.get_names_for_photo()`.
+  `People.Notifier.changed` refreshes every photo's keyword cache and emits
+  `indexable:keywords` after rename, merge, hide, delete or face changes.
+  `PersonTable.search_photos()` also queries `FaceDetectionTable`.
+- The photo view's **View → Show Faces** toggle is stored in
+  `/apps/shotbetter/preferences/ui/show_face_boxes`. `PhotoPage` maps normalized
+  boxes from the EXIF-corrected/master space through the current orientation and
+  crop, draws thin rounded boxes with known names, and opens the naming dialog
+  when an unnamed face is clicked. `FaceNamingCommand` creates the person and is
+  undoable.
 - `sqlite` face data is biometric data: keep processing local, keep automatic
   indexing opt-in, and provide the delete-all action. Do not upload images or
   embeddings.
