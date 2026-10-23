@@ -165,9 +165,12 @@ Shotbetter can also find faces and group photos by person. Enable **Face
 Recognition** under **Edit > Preferences > Plugins**, then select photos and
 choose **Photos > Recognize Faces**. The detector finds faces locally with
 OpenCV and YuNet, and a local SFace model produces an embedding for each face.
-Shotbetter clusters similar faces into unnamed people; name them, merge
-clusters or forget a person from the **People** sidebar view. Automatic face
-indexing on import is opt-in in the plugin settings. Recognition runs entirely
+Shotbetter clusters similar faces into unnamed people; a new person is only
+created after at least two matching faces by default, so a single stray face
+does not clutter the list. Name them, merge clusters or forget a person from
+the **People** sidebar view. Naming and merging protect those faces from later
+automatic regrouping. Automatic face indexing on import is opt-in in the
+plugin settings. Recognition runs entirely
 on your computer: images and face embeddings never leave the machine. Face
 data lives in the library database. **Forget** removes only the person from the
 People list; the photos and their face detections stay in the library. Opening a

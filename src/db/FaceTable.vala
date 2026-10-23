@@ -17,6 +17,10 @@ public class FaceRow : Object {
     public double[] embedding = new double[0];
     public string model_id = "";
     public int64 person_id = -1;
+    public bool confirmed = false;
+    public bool ignored = false;
+    public int64 suggested_person_id = -1;
+    public double suggestion_score = 0.0;
 }
 
 /**
@@ -66,6 +70,22 @@ public class FaceTable : DatabaseTable {
         assert(res == Sqlite.OK);
         if (stmt.step() != Sqlite.DONE)
             fatal("create FacePersonIndex", res);
+        
+        // These columns were added after the first face-recognition release.
+        // FaceTable is an optional on-demand table, so migrate it in place
+        // rather than forcing a database-wide schema bump.
+        if (!ensure_column("FaceTable", "confirmed", "INTEGER DEFAULT 0",
+            "FaceTable migration: adding confirmed"))
+            fatal("migrate FaceTable.confirmed", 0);
+        if (!ensure_column("FaceTable", "ignored", "INTEGER DEFAULT 0",
+            "FaceTable migration: adding ignored"))
+            fatal("migrate FaceTable.ignored", 0);
+        if (!ensure_column("FaceTable", "suggested_person_id", "INTEGER DEFAULT -1",
+            "FaceTable migration: adding suggested_person_id"))
+            fatal("migrate FaceTable.suggested_person_id", 0);
+        if (!ensure_column("FaceTable", "suggestion_score", "REAL DEFAULT 0",
+            "FaceTable migration: adding suggestion_score"))
+            fatal("migrate FaceTable.suggestion_score", 0);
     }
     
     public static FaceTable get_instance() {
@@ -80,7 +100,8 @@ public class FaceTable : DatabaseTable {
         
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT id, photo_id, face_index, x, y, width, height, "
-            + "confidence, quality, embedding, embedding_dim, model_id, person_id "
+            + "confidence, quality, embedding, embedding_dim, model_id, person_id, "
+            + "confirmed, ignored, suggested_person_id, suggestion_score "
             + "FROM FaceTable WHERE photo_id=? ORDER BY face_index", -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(1, photo_id.id);
@@ -95,7 +116,8 @@ public class FaceTable : DatabaseTable {
     public FaceRow? get(int64 face_id) {
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT id, photo_id, face_index, x, y, width, height, "
-            + "confidence, quality, embedding, embedding_dim, model_id, person_id "
+            + "confidence, quality, embedding, embedding_dim, model_id, person_id, "
+            + "confirmed, ignored, suggested_person_id, suggestion_score "
             + "FROM FaceTable WHERE id=?", -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(1, face_id);
@@ -211,6 +233,82 @@ public class FaceTable : DatabaseTable {
             throw_error("FaceTable.set_person", res);
     }
     
+    public void assign_person(int64 face_id, int64 person_id, bool confirmed)
+        throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceTable SET person_id=?, confirmed=?, "
+            + "ignored=0, suggested_person_id=-1, suggestion_score=0 WHERE id=?",
+            -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(2, confirmed ? 1 : 0);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(3, face_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("FaceTable.assign_person", res);
+    }
+    
+    public void mark_person_confirmed(int64 person_id) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceTable SET confirmed=1 WHERE person_id=?",
+            -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("FaceTable.mark_person_confirmed", res);
+    }
+    
+    public void ignore_for_person(int64 person_id) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceTable SET person_id=-1, confirmed=0, "
+            + "ignored=1 WHERE person_id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("FaceTable.ignore_for_person", res);
+    }
+    
+    public void set_suggestion(int64 face_id, int64 person_id, double score)
+        throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE FaceTable SET suggested_person_id=?, "
+            + "suggestion_score=? WHERE id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_double(2, score);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(3, face_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("FaceTable.set_suggestion", res);
+    }
+    
+    public Gee.ArrayList<FaceRow> get_unassigned() {
+        Gee.ArrayList<FaceRow> rows = new Gee.ArrayList<FaceRow>();
+        
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT id, photo_id, face_index, x, y, width, height, "
+            + "confidence, quality, embedding, embedding_dim, model_id, person_id, "
+            + "confirmed, ignored, suggested_person_id, suggestion_score "
+            + "FROM FaceTable WHERE person_id < 0 AND ignored=0 AND confirmed=0 "
+            + "ORDER BY photo_id, face_index", -1, out stmt);
+        assert(res == Sqlite.OK);
+        
+        while ((res = stmt.step()) == Sqlite.ROW)
+            rows.add(row_from_statement(stmt));
+        
+        return rows;
+    }
+    
     public void clear_person(int64 person_id) throws DatabaseError {
         Sqlite.Statement stmt;
         int res = db.prepare_v2("UPDATE FaceTable SET person_id=-1 WHERE person_id=?",
@@ -313,6 +411,10 @@ public class FaceTable : DatabaseTable {
         row.embedding = decode_embedding(stmt.column_text(9));
         row.model_id = stmt.column_text(11) ?? "";
         row.person_id = stmt.column_int64(12);
+        row.confirmed = stmt.column_int(13) != 0;
+        row.ignored = stmt.column_int(14) != 0;
+        row.suggested_person_id = stmt.column_int64(15);
+        row.suggestion_score = stmt.column_double(16);
         
         return row;
     }

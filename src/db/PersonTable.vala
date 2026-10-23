@@ -9,6 +9,7 @@ public class PersonRow : Object {
     public string? name = null;
     public int face_count = 0;
     public int64 cover_face_id = 0;
+    public bool hidden = false;
     public double[] centroid = new double[0];
     public time_t time_created = 0;
     public time_t time_updated = 0;
@@ -46,6 +47,10 @@ public class PersonTable : DatabaseTable {
         assert(res == Sqlite.OK);
         if (stmt.step() != Sqlite.DONE)
             fatal("create PersonTable", res);
+        
+        if (!ensure_column("PersonTable", "hidden", "INTEGER DEFAULT 0",
+            "PersonTable migration: adding hidden"))
+            fatal("migrate PersonTable.hidden", 0);
     }
     
     public static PersonTable get_instance() {
@@ -55,17 +60,21 @@ public class PersonTable : DatabaseTable {
         return instance;
     }
     
-    public Gee.ArrayList<PersonRow> get_all() {
+    public Gee.ArrayList<PersonRow> get_all(bool include_hidden = false) {
         Gee.ArrayList<PersonRow> people = new Gee.ArrayList<PersonRow>();
         
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT p.id, p.name, p.face_count, p.centroid, "
+        string query = "SELECT p.id, p.name, p.face_count, p.centroid, "
             + "p.time_created, p.time_updated, "
             + "(SELECT COUNT(*) FROM FaceTable f WHERE f.person_id=p.id), "
             + "(SELECT f.id FROM FaceTable f WHERE f.person_id=p.id "
-            + " ORDER BY f.quality DESC, f.confidence DESC, f.id LIMIT 1) "
-            + "FROM PersonTable p ORDER BY p.name IS NULL, p.name COLLATE NOCASE, p.id",
-            -1, out stmt);
+            + " ORDER BY f.quality DESC, f.confidence DESC, f.id LIMIT 1), "
+            + "p.hidden FROM PersonTable p";
+        if (!include_hidden)
+            query += " WHERE p.hidden=0";
+        query += " ORDER BY p.name IS NULL, p.name COLLATE NOCASE, p.id";
+        
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2(query, -1, out stmt);
         assert(res == Sqlite.OK);
         
         while ((res = stmt.step()) == Sqlite.ROW)
@@ -80,8 +89,8 @@ public class PersonTable : DatabaseTable {
             + "p.time_created, p.time_updated, "
             + "(SELECT COUNT(*) FROM FaceTable f WHERE f.person_id=p.id), "
             + "(SELECT f.id FROM FaceTable f WHERE f.person_id=p.id "
-            + " ORDER BY f.quality DESC, f.confidence DESC, f.id LIMIT 1) "
-            + "FROM PersonTable p WHERE p.id=?", -1, out stmt);
+            + " ORDER BY f.quality DESC, f.confidence DESC, f.id LIMIT 1), "
+            + "p.hidden FROM PersonTable p WHERE p.id=?", -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(1, person_id);
         assert(res == Sqlite.OK);
@@ -100,7 +109,7 @@ public class PersonTable : DatabaseTable {
         
         PersonRow? best = null;
         double best_score = -2.0;
-        foreach (PersonRow person in get_all()) {
+        foreach (PersonRow person in get_all(true)) {
             if (person.centroid.length != embedding.length || person.face_count <= 0)
                 continue;
             
@@ -149,6 +158,36 @@ public class PersonTable : DatabaseTable {
         res = stmt.step();
         if (res != Sqlite.DONE)
             throw_error("PersonTable.create", res);
+        
+        return db.last_insert_rowid();
+    }
+    
+    public int64 create_group(string? name, double[] centroid, int face_count)
+        throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("INSERT INTO PersonTable "
+            + "(name, face_count, centroid, time_created, time_updated) "
+            + "VALUES (?, ?, ?, ?, ?)", -1, out stmt);
+        assert(res == Sqlite.OK);
+        
+        if (name != null)
+            res = stmt.bind_text(1, name);
+        else
+            res = stmt.bind_null(1);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(2, face_count);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(3, FaceTable.encode_embedding(normalize(centroid)));
+        assert(res == Sqlite.OK);
+        time_t now = (time_t) now_sec();
+        res = stmt.bind_int64(4, (int64) now);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(5, (int64) now);
+        assert(res == Sqlite.OK);
+        
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PersonTable.create_group", res);
         
         return db.last_insert_rowid();
     }
@@ -216,6 +255,9 @@ public class PersonTable : DatabaseTable {
         res = stmt.step();
         if (res != Sqlite.DONE)
             throw_error("PersonTable.rename", res);
+        
+        if (name != null && name.strip() != "")
+            FaceTable.get_instance().mark_person_confirmed(person_id);
     }
     
     public void merge(int64 target_id, int64 source_id) throws DatabaseError {
@@ -254,19 +296,36 @@ public class PersonTable : DatabaseTable {
             rename(target_id, source.name);
         
         update_centroid(target_id, count, normalize(sum));
+        FaceTable.get_instance().mark_person_confirmed(target_id);
         delete_person(source_id, false);
+    }
+    
+    public void set_hidden(int64 person_id, bool hidden) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("UPDATE PersonTable SET hidden=?, time_updated=? "
+            + "WHERE id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(1, hidden ? 1 : 0);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(2, (int64) now_sec());
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(3, person_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PersonTable.set_hidden", res);
     }
     
     /**
      * Deletes a person.  When delete_faces is true its detected faces are
-     * removed as well; otherwise they are left unassigned for a future pass.
+     * removed as well; otherwise they are left ignored for a future pass.
      */
     public void delete_person(int64 person_id, bool delete_faces = true)
         throws DatabaseError {
         if (delete_faces)
             FaceTable.get_instance().remove_for_person(person_id);
         else
-            FaceTable.get_instance().clear_person(person_id);
+            FaceTable.get_instance().ignore_for_person(person_id);
         
         Sqlite.Statement stmt;
         int res = db.prepare_v2("DELETE FROM PersonTable WHERE id=?", -1, out stmt);
@@ -326,6 +385,7 @@ public class PersonTable : DatabaseTable {
         person.name = stmt.column_text(1);
         person.face_count = stmt.column_int(6);
         person.cover_face_id = stmt.column_int64(7);
+        person.hidden = stmt.column_int(8) != 0;
         person.centroid = FaceTable.decode_embedding(stmt.column_text(3));
         person.time_created = (time_t) stmt.column_int64(4);
         person.time_updated = (time_t) stmt.column_int64(5);

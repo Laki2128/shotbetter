@@ -31,7 +31,6 @@ public class FaceIndexer : Object {
     
     private const string FACE_PLUGIN_ID = "org.laki.shotbetter.face-detection.detector";
     private const string AUTO_IMPORT_KEY = "auto_import";
-    private const string CLUSTER_THRESHOLD_KEY = "cluster_threshold";
     
     private static FaceIndexer? instance = null;
     
@@ -58,11 +57,6 @@ public class FaceIndexer : Object {
     public bool is_auto_enabled() {
         return Config.get_instance().get_plugin_bool("analysis", FACE_PLUGIN_ID,
             AUTO_IMPORT_KEY, false);
-    }
-    
-    public double get_cluster_threshold() {
-        return Config.get_instance().get_plugin_double("analysis", FACE_PLUGIN_ID,
-            CLUSTER_THRESHOLD_KEY, 0.45);
     }
     
     public void index_imported_photos(Gee.Collection<LibraryPhoto> photos) {
@@ -157,15 +151,8 @@ public class FaceIndexer : Object {
         
         if (!background_job.is_cancelled()) {
             try {
-                int64[] face_ids =
-                    FaceTable.get_instance().replace_for_photo(job.photo.get_photo_id(),
-                        job.faces);
-                
-                double threshold = get_cluster_threshold();
-                for (int ctr = 0; ctr < job.faces.size && ctr < face_ids.length; ctr++) {
-                    PersonTable.get_instance().assign_face(face_ids[ctr],
-                        job.faces[ctr].embedding, threshold);
-                }
+                FaceTable.get_instance().replace_for_photo(job.photo.get_photo_id(),
+                    job.faces);
                 
                 changed();
                 
@@ -209,6 +196,14 @@ public class FaceIndexer : Object {
             int total = batch_total;
             batch_total = 0;
             batch_completed = 0;
+            
+            try {
+                FaceClusterer.recluster();
+                changed();
+            } catch (DatabaseError err) {
+                warning("Unable to cluster faces: %s", err.message);
+            }
+            
             finished(total);
             debug("Face indexing finished");
         }

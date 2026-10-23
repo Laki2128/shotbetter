@@ -183,6 +183,37 @@ private class FaceDetectorDescriptor : Object, Spit.Pluggable,
         threshold_box.pack_start(threshold, false, false, 0);
         box.pack_start(threshold_box, false, false, 0);
         
+        Gtk.HBox suggestion_box = new Gtk.HBox(false, 6);
+        Gtk.Label suggestion_label = new Gtk.Label(
+            "Similarity threshold for review suggestions:");
+        suggestion_label.set_alignment(0, 0.5f);
+        suggestion_box.pack_start(suggestion_label, false, false, 0);
+        
+        Gtk.Adjustment suggestion_adjustment = new Gtk.Adjustment(
+            host.get_config_double("suggestion_threshold", 0.35),
+            0.10, 0.90, 0.01, 0.05, 0.0);
+        Gtk.SpinButton suggestion = new Gtk.SpinButton(suggestion_adjustment, 0.01, 2);
+        suggestion.value_changed.connect(() => {
+            host.set_config_double("suggestion_threshold", suggestion.value);
+        });
+        suggestion_box.pack_start(suggestion, false, false, 0);
+        box.pack_start(suggestion_box, false, false, 0);
+        
+        Gtk.HBox group_box = new Gtk.HBox(false, 6);
+        Gtk.Label group_label = new Gtk.Label(
+            "Minimum matching faces before creating a new person:");
+        group_label.set_alignment(0, 0.5f);
+        group_box.pack_start(group_label, false, false, 0);
+        
+        Gtk.Adjustment group_adjustment = new Gtk.Adjustment(
+            host.get_config_int("min_cluster_size", 2), 1, 10, 1, 1, 0);
+        Gtk.SpinButton group_size = new Gtk.SpinButton(group_adjustment, 1, 0);
+        group_size.value_changed.connect(() => {
+            host.set_config_int("min_cluster_size", (int) group_size.value);
+        });
+        group_box.pack_start(group_size, false, false, 0);
+        box.pack_start(group_box, false, false, 0);
+        
         Gtk.Label note = new Gtk.Label(
             "All processing is local. Disabling this plugin hides the People view; "
             + "existing face data is kept in the library database.");

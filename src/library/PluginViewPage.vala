@@ -39,6 +39,14 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
         Gee.ArrayList<Spit.Views.PersonSummary> people =
             new Gee.ArrayList<Spit.Views.PersonSummary>();
         
+        // Process any leftovers from an interrupted scan or a previous
+        // version.  This is a no-op when every face is already settled.
+        try {
+            Analysis.FaceClusterer.recluster();
+        } catch (DatabaseError err) {
+            warning("Unable to cluster faces: %s", err.message);
+        }
+        
         foreach (PersonRow person in PersonTable.get_instance().get_all()) {
             if (person.face_count <= 0)
                 continue;

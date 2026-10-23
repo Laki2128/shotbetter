@@ -192,15 +192,24 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   pipeline. It runs on one worker, writes results on the GTK loop, and emits
   `started`, `progress`, `finished`, `status_changed` and `changed`.
 - `FaceTable` stores normalized boxes, confidence, quality, embedding text,
-  model ID and person ID. `PersonTable` stores cluster centroids and names.
-  Both are created on demand; the schema version does not need to change for
-  these new tables. Photo deletion, duplication and reimport maintain the rows.
-  Rename and merge keep them; **Forget** clears the person assignment but keeps
-  the face rows and the photos.
-- Clustering is conservative online centroid matching: a new face joins an
-  existing person only when cosine similarity meets the plugin's
-  `cluster_threshold` setting (default 0.45); otherwise it creates an unnamed
-  person. Users merge or split clusters manually. Never invent a person name.
+  model ID and person ID, plus `confirmed`, `ignored`,
+  `suggested_person_id` and `suggestion_score`. `PersonTable` stores cluster
+  centroids, names and a `hidden` flag. These optional tables are created and
+  migrated in place with `DatabaseTable.ensure_column`, so no database-wide
+  schema bump is needed. Photo deletion, duplication and reimport maintain the
+  rows.
+- `src/analysis/FaceClusterer.vala` owns grouping. Confirmed faces are never
+  moved; ignored faces are never reconsidered. New faces join an existing
+  person above `cluster_threshold` (default 0.45). Medium matches in
+  `[suggestion_threshold, cluster_threshold)` are stored as suggestions.
+  Remaining faces are grouped greedily by centroid, and a new person is
+  persisted only when its group has at least `min_cluster_size` faces
+  (default 2). It runs at the end of an indexing batch and when the People view
+  is opened, which also settles leftovers from an interrupted scan.
+- **Rename** marks that person's faces confirmed. **Merge** moves the faces,
+  marks them confirmed and removes the source person. **Forget** marks the
+  faces ignored, unassigns them and removes the person; the photos and face
+  rows stay in the library.
 - `PersonTable.search_photos()` feeds person-name matches into `SearchFilter`,
   analogous to OCR line search. A photo matches if any named person in it
   matches the word.
