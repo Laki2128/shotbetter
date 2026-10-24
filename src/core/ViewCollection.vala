@@ -571,8 +571,12 @@ public class ViewCollection : DataCollection {
         foreach (DataObject object in removed) {
             DataView view = (DataView) object;
 
-            bool is_removed = source_map.unset(view.get_source());
-            assert(is_removed);
+            DataSource source = view.get_source();
+            if (source_map.get(source) == view)
+                source_map.unset(source);
+            else
+                warning("notify_items_removed: %s is not mapped to %s", source.to_string(),
+                    view.to_string());
             
             if (view.is_selected()) {
                 // hidden items may be selected, but they won't be in the selected pool
@@ -587,7 +591,7 @@ public class ViewCollection : DataCollection {
             }
             
             if (view.is_visible() && visible != null) {
-                is_removed = visible.remove(view);
+                bool is_removed = visible.remove(view);
                 assert(is_removed);
             }
         }

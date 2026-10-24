@@ -311,7 +311,10 @@ public class PersonPage : CollectionPage {
     private void load_photos() {
         get_view().clear();
         
-        Gee.HashSet<int64?> photo_ids = new Gee.HashSet<int64?>();
+        // Boxed int64 keys need value hashing; the default identity hash makes
+        // contains() fail, which used to add one view per face instead of one
+        // per photo and left duplicate sources in the ViewCollection.
+        Gee.HashSet<int64?> photo_ids = new Gee.HashSet<int64?>(int64_hash, int64_equal);
         foreach (FaceDetectionRow face in
             FaceDetectionTable.get_instance().get_for_person(person_id)) {
             if (!photo_ids.contains(face.photo_id))
