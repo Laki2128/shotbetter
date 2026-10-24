@@ -86,7 +86,7 @@ The left side is the sidebar. **Library** shows everything in your catalogue.
 well, and **Wastebasket** holds deleted photos until you empty it.
 
 The main area shows thumbnails or a single photo. The toolbar at the bottom
-changes depending on what you have selected. To the right of the zoom slider it
+changes depending on what you have selected. To the left of the zoom slider it
 shows the date range of the thumbnails currently on screen, and updates as you
 scroll. The status bar at the bottom-left shows the title, date, size and
 exposure information for the current selection.

@@ -51,12 +51,13 @@ public abstract class CollectionPage : MediaPage {
         
         get_toolbar().insert(drawn_separator, -1);
         
+        // date range of the visible thumbnails, kept immediately left of the zoom slider
+        setup_timeline();
+        
         // zoom slider assembly
         MediaPage.ZoomSliderAssembly zoom_slider_assembly = create_zoom_slider_assembly();
         connect_slider(zoom_slider_assembly);
         get_toolbar().insert(zoom_slider_assembly, -1);
-        
-        setup_timeline();
         
         show_all();
 
@@ -65,13 +66,10 @@ public abstract class CollectionPage : MediaPage {
     }
     
     private void setup_timeline() {
-        Gtk.SeparatorToolItem timeline_separator = new Gtk.SeparatorToolItem();
-        timeline_separator.set_draw(true);
-        get_toolbar().insert(timeline_separator, -1);
-        
         Gtk.ToolItem timeline_item = new Gtk.ToolItem();
         timeline_label = new Gtk.Label("");
-        timeline_label.set_size_request(210, -1);
+        timeline_label.set_alignment(1.0f, 0.5f);
+        timeline_label.set_max_width_chars(28);
         timeline_label.set_ellipsize(Pango.EllipsizeMode.END);
         timeline_label.set_tooltip_text(_("Date of the photos on screen"));
         timeline_item.add(timeline_label);
@@ -147,17 +145,26 @@ public abstract class CollectionPage : MediaPage {
         
         Time earliest_time = Time.local(earliest);
         Time latest_time = Time.local(latest);
-        string text;
-        if (earliest_time.year == latest_time.year
-            && earliest_time.month == latest_time.month
-            && earliest_time.day == latest_time.day) {
-            text = format_local_date(earliest_time);
-        } else {
-            text = format_local_datespan(earliest_time, latest_time);
-        }
+        string text = format_timeline_dates(earliest_time, latest_time);
         
         timeline_label.set_text(text);
         timeline_label.set_tooltip_text(text);
+    }
+    
+    private static string format_timeline_dates(Time start, Time end) {
+        if (start.year == end.year && start.month == end.month && start.day == end.day) {
+            return String.strip_leading_zeroes(start.format(_("%b %d, %Y")));
+        }
+        
+        if (start.year == end.year) {
+            return "%s - %s".printf(
+                String.strip_leading_zeroes(start.format(_("%b %d"))),
+                String.strip_leading_zeroes(end.format(_("%b %d, %Y"))));
+        }
+        
+        return "%s - %s".printf(
+            String.strip_leading_zeroes(start.format(_("%b %d, %Y"))),
+            String.strip_leading_zeroes(end.format(_("%b %d, %Y"))));
     }
     
     public override void switched_to() {
