@@ -16,7 +16,14 @@ UNIT_FILES := \
 	PhotoFileSniffer.vala \
 	PhotoMetadata.vala \
 	GRaw.vala \
+	GdkFormatSupport.vala \
 	GdkSupport.vala \
+	AvifSupport.vala \
+	BmpSupport.vala \
+	GifSupport.vala \
+	HeifSupport.vala \
+	JpegXLSupport.vala \
+	WebpSupport.vala \
 	JfifSupport.vala \
 	RawSupport.vala \
 	PngSupport.vala \

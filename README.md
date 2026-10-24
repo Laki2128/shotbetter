@@ -109,8 +109,9 @@ embedded image preview, which also catches copies whose metadata changed. Mark
 the copy to keep and move the rest to the Shotbetter trash.
 
 RAW files are not supported in this build. Shotbetter skips them during import
-and ignores RAW entries left over from older libraries. JPEG, PNG and TIFF
-files are imported normally.
+and ignores RAW entries left over from older libraries. JPEG, PNG, TIFF, BMP,
+GIF, WebP, AVIF, HEIF and JPEG XL files are imported when the corresponding
+GdkPixbuf loader is installed on the system.
 
 The old F-Spot import is still available under **File > Import From F-Spot**.
 It only works with an F-Spot database that is still present on the machine.

@@ -66,9 +66,12 @@ Mostly plumbing and UI, high visible impact.
 - [ ] **Timeline polish** *(M)* — month/year section headers (its a preference that can be set to be on/off and is remembered after program restart), a draggable
       year scrubber, density control, and a proper chronological "All photos"
       view. Builds on `CollectionPage` and `CheckerboardLayout`.
-- [ ] **Modern formats** *(M)* — HEIC, AVIF, and WebP import, and re-enable
-      RAW via libraw (the code exists but is disabled in this build). Both
-      Apple and Google Photos accept these by default.
+- [x] **Modern formats** *(M)* — BMP, GIF, WebP, AVIF, HEIF and JPEG XL
+      import through the system GdkPixbuf loaders. Both Apple and Google
+      Photos accept these by default.
+- [ ] **Re-enable RAW** *(L)* — restore the disabled libraw path so RAW files
+      can be imported and developed. The code exists but is not built into
+      `PhotoFileFormat.get_supported()`.
 - [ ] **Metadata editing** *(M)* — capture date/time, timezone, title,
       caption, keywords, and GPS, with XMP round-tripping. `MetadataWriter`
       already handles keyword writes.

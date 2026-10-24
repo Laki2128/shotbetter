@@ -47,6 +47,55 @@ public abstract class PhotoFileSniffer {
     }
     
     public abstract DetectedPhotoInformation? sniff() throws Error;
+
+    // Reads and compares the leading bytes of a file.  Used by the format
+    // sniffers to reject files quickly without involving GdkPixbuf.
+    protected static bool has_magic(File file, uint8[] magic) throws Error {
+        FileInputStream instream = file.read(null);
+
+        uint8[] buffer = new uint8[magic.length];
+        size_t bytes_read = instream.read(buffer, null);
+        instream.close(null);
+
+        if (bytes_read < magic.length)
+            return false;
+
+        for (int i = 0; i < magic.length; i++) {
+            if (buffer[i] != magic[i])
+                return false;
+        }
+
+        return true;
+    }
+
+    // Checks the ISO base media file brand in a BMFF header.  HEIF, AVIF and
+    // JPEG XL can all use this container.
+    protected static bool is_supported_bmff_with_variants(File file,
+        string[] variants) throws Error {
+        FileInputStream instream = file.read(null);
+
+        uint8[] header = new uint8[12];
+        size_t bytes_read = instream.read(header, null);
+        instream.close(null);
+
+        if (bytes_read < header.length)
+            return false;
+
+        // Bytes 4..7 are the box type, which must be "ftyp".
+        if (header[4] != 'f' || header[5] != 't' || header[6] != 'y' || header[7] != 'p')
+            return false;
+
+        StringBuilder brand = new StringBuilder();
+        for (int i = 8; i < 12; i++)
+            brand.append_c((char) header[i]);
+
+        foreach (string variant in variants) {
+            if (brand.str == variant)
+                return true;
+        }
+
+        return false;
+    }
 }
 
 //

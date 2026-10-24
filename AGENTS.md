@@ -26,9 +26,10 @@ Key feature areas already present:
 - SPIT plugins with slideshow-transition and media-analysis extension points
 - basic video, export, printing, sharing, and desktop-background integration
 
-Deliberately absent or limited: RAW import is disabled, modern formats
-(HEIC/AVIF/WebP) are not supported, the GTK2 UI is intentional, and there is
-no cloud or online service.
+Deliberately absent or limited: RAW import is disabled, the GTK2 UI is
+intentional, and there is no cloud or online service. BMP, GIF, WebP, AVIF,
+HEIF and JPEG XL are read through the GdkPixbuf loaders installed on the
+system; formats whose loader is missing are not advertised as supported.
 
 ## Build, run, and verify
 
@@ -122,6 +123,25 @@ entry units.
   the worker thread.
 - Never destroy a user's library to work around a schema mistake. Add a
   migration or an `ensure_column` call.
+
+## Image format rules
+
+- `PhotoFileFormat.get_supported()` lists JPEG, PNG and TIFF unconditionally.
+  BMP, GIF, WebP, AVIF, HEIF and JPEG XL are appended only when the matching
+  GdkPixbuf loader is installed. Keep this runtime check when adding formats so
+  import does not claim support for files it cannot decode.
+- New formats use the shared `GdkReader` and `GdkSniffer` classes in
+  `src/photos/`. A sniffer must reject files quickly using its magic bytes,
+  then let `GdkSniffer` fill in dimensions, metadata and the pixbuf format.
+- All format enum values are persisted in the database. Append new values and
+  serialization integers; never renumber existing ones. RAW remains value 1
+  and is not included in `get_supported()`.
+- Read-only formats return `null` from `create_writer()` and should set
+  `can_write_image()` to false. BMP, WebP and AVIF writing depends on whether
+  the installed GdkPixbuf loader advertises write support.
+- A format's default thumbnail writer is selected from `can_write_image()`.
+  Keep `create_writer()` safe for the formats that report write support, or
+  thumbnails for those formats will fail.
 
 ## Search rules
 

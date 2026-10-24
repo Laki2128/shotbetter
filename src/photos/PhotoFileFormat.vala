@@ -13,11 +13,44 @@ public errordomain PhotoFormatError {
 //
 
 namespace PhotoFileFormatData {
+    private static PhotoFileFormat[] supported = null;
     private static PhotoFileFormat[] writeable = null;
     private static PhotoFileFormat[] image_writeable = null;
     private static PhotoFileFormat[] metadata_writeable = null;
     
     private delegate bool ApplicableTest(PhotoFileFormat format);
+
+    // The additional formats rely on GdkPixbuf loaders that may not be
+    // installed.  Only advertise a format when its loader is available so
+    // that import does not claim to support files it cannot read.
+    public static PhotoFileFormat[] get_supported() {
+        if (supported == null) {
+            PhotoFileFormat[] formats = { PhotoFileFormat.JFIF, PhotoFileFormat.PNG,
+                PhotoFileFormat.TIFF };
+
+            if (Photos.is_pixbuf_format_available({ "bmp" }))
+                formats += PhotoFileFormat.BMP;
+
+            if (Photos.is_pixbuf_format_available({ "gif" }))
+                formats += PhotoFileFormat.GIF;
+
+            if (Photos.is_pixbuf_format_available({ "webp" }))
+                formats += PhotoFileFormat.WEBP;
+
+            if (Photos.is_pixbuf_format_available({ "avif", "heif/avif" }))
+                formats += PhotoFileFormat.AVIF;
+
+            if (Photos.is_pixbuf_format_available({ "heif", "heic", "heif/avif" }))
+                formats += PhotoFileFormat.HEIF;
+
+            if (Photos.is_pixbuf_format_available({ "jxl" }))
+                formats += PhotoFileFormat.JPEGXL;
+
+            supported = formats;
+        }
+
+        return supported;
+    }
     
     private PhotoFileFormat[] find_applicable(ApplicableTest test) {
         PhotoFileFormat[] applicable = new PhotoFileFormat[0];
@@ -56,6 +89,12 @@ public enum PhotoFileFormat {
     RAW,
     PNG,
     TIFF,
+    BMP,
+    GIF,
+    WEBP,
+    AVIF,
+    HEIF,
+    JPEGXL,
     UNKNOWN;
     
     // This is currently listed in the order of detection, that is, the file is examined from
@@ -63,7 +102,7 @@ public enum PhotoFileFormat {
     public static PhotoFileFormat[] get_supported() {
         // RAW support is disabled.  The old LibRaw bindings are unreliable on
         // current systems, so RAW files are ignored during import and scanning.
-        return { JFIF, PNG, TIFF };
+        return PhotoFileFormatData.get_supported();
     }
     
     public static PhotoFileFormat[] get_writeable() {
@@ -135,6 +174,24 @@ public enum PhotoFileFormat {
             
             case TIFF:
                 return 3;
+
+            case BMP:
+                return 4;
+
+            case GIF:
+                return 5;
+
+            case WEBP:
+                return 6;
+
+            case AVIF:
+                return 7;
+
+            case HEIF:
+                return 8;
+
+            case JPEGXL:
+                return 9;
             
             case UNKNOWN:
             default:
@@ -156,6 +213,24 @@ public enum PhotoFileFormat {
             
             case 3:
                 return TIFF;
+
+            case 4:
+                return BMP;
+
+            case 5:
+                return GIF;
+
+            case 6:
+                return WEBP;
+
+            case 7:
+                return AVIF;
+
+            case 8:
+                return HEIF;
+
+            case 9:
+                return JPEGXL;
             
             default:
                 return UNKNOWN;
@@ -177,6 +252,9 @@ public enum PhotoFileFormat {
             
             case GPhoto.MIME.TIFF:
                 return PhotoFileFormat.TIFF;
+
+            case GPhoto.MIME.BMP:
+                return PhotoFileFormat.BMP;
             
             default:
                 // check file extension against those we support
@@ -195,6 +273,26 @@ public enum PhotoFileFormat {
             
             case "tiff":
                 return PhotoFileFormat.TIFF;
+
+            case "bmp":
+                return PhotoFileFormat.BMP;
+
+            case "gif":
+                return PhotoFileFormat.GIF;
+
+            case "webp":
+                return PhotoFileFormat.WEBP;
+
+            case "avif":
+            case "heif/avif":
+                return PhotoFileFormat.AVIF;
+
+            case "heif":
+            case "heic":
+                return PhotoFileFormat.HEIF;
+
+            case "jxl":
+                return PhotoFileFormat.JPEGXL;
             
             default:
                 return PhotoFileFormat.UNKNOWN;
@@ -214,6 +312,24 @@ public enum PhotoFileFormat {
             
             case TIFF:
                 return Photos.TiffFileFormatDriver.get_instance();
+
+            case BMP:
+                return Photos.BmpFileFormatDriver.get_instance();
+
+            case GIF:
+                return Photos.GifFileFormatDriver.get_instance();
+
+            case WEBP:
+                return Photos.WebpFileFormatDriver.get_instance();
+
+            case AVIF:
+                return Photos.AvifFileFormatDriver.get_instance();
+
+            case HEIF:
+                return Photos.HeifFileFormatDriver.get_instance();
+
+            case JPEGXL:
+                return Photos.JpegXLFileFormatDriver.get_instance();
             
             default:
                 error("Unsupported file format %s", this.to_string());
