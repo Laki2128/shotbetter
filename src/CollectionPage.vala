@@ -75,6 +75,19 @@ public abstract class CollectionPage : MediaPage {
         timeline_item.add(timeline_label);
         get_toolbar().insert(timeline_item, -1);
         
+        // Separate the date from the zoom slider, with a little breathing room.
+        Gtk.ToolItem left_spacer = new Gtk.ToolItem();
+        left_spacer.set_size_request(4, -1);
+        get_toolbar().insert(left_spacer, -1);
+        
+        Gtk.SeparatorToolItem timeline_separator = new Gtk.SeparatorToolItem();
+        timeline_separator.set_draw(true);
+        get_toolbar().insert(timeline_separator, -1);
+        
+        Gtk.ToolItem right_spacer = new Gtk.ToolItem();
+        right_spacer.set_size_request(4, -1);
+        get_toolbar().insert(right_spacer, -1);
+        
         // Keep the date in step with scrolling, resizing, sorting and contents.
         get_vadjustment().value_changed.connect(on_timeline_changed);
         get_hadjustment().value_changed.connect(on_timeline_changed);
