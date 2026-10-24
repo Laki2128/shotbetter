@@ -28,6 +28,8 @@ public abstract class CollectionPage : MediaPage {
     
     private ExporterUI exporter = null;
     private CollectionSearchViewFilter search_filter = new CollectionSearchViewFilter();
+    private Gtk.Label? timeline_label = null;
+    private bool timeline_update_scheduled = false;
     
     protected CollectionPage(string page_name) {
         base (page_name);
@@ -54,10 +56,118 @@ public abstract class CollectionPage : MediaPage {
         connect_slider(zoom_slider_assembly);
         get_toolbar().insert(zoom_slider_assembly, -1);
         
+        setup_timeline();
+        
         show_all();
 
         // watch for updates to the external app settings
         Config.get_instance().external_app_changed.connect(on_external_app_changed);
+    }
+    
+    private void setup_timeline() {
+        Gtk.SeparatorToolItem timeline_separator = new Gtk.SeparatorToolItem();
+        timeline_separator.set_draw(true);
+        get_toolbar().insert(timeline_separator, -1);
+        
+        Gtk.ToolItem timeline_item = new Gtk.ToolItem();
+        timeline_label = new Gtk.Label("");
+        timeline_label.set_size_request(210, -1);
+        timeline_label.set_ellipsize(Pango.EllipsizeMode.END);
+        timeline_label.set_tooltip_text(_("Date of the photos on screen"));
+        timeline_item.add(timeline_label);
+        get_toolbar().insert(timeline_item, -1);
+        
+        // Keep the date in step with scrolling, resizing, sorting and contents.
+        get_vadjustment().value_changed.connect(on_timeline_changed);
+        get_hadjustment().value_changed.connect(on_timeline_changed);
+        get_view().contents_altered.connect(on_timeline_contents_changed);
+        get_view().ordering_changed.connect(on_timeline_changed);
+        get_view().geometries_altered.connect(on_timeline_changed);
+        get_view().items_visibility_changed.connect(on_timeline_changed);
+        get_checkerboard_layout().size_allocate.connect(on_timeline_changed);
+        
+        schedule_timeline_update();
+    }
+    
+    private void on_timeline_changed() {
+        schedule_timeline_update();
+    }
+    
+    private void on_timeline_contents_changed(Gee.Iterable<DataObject>? added,
+        Gee.Iterable<DataObject>? removed) {
+        schedule_timeline_update();
+    }
+    
+    private void schedule_timeline_update() {
+        if (timeline_update_scheduled)
+            return;
+        
+        timeline_update_scheduled = true;
+        Idle.add(() => {
+            timeline_update_scheduled = false;
+            update_timeline();
+            
+            return false;
+        });
+    }
+    
+    private void update_timeline() {
+        if (timeline_label == null)
+            return;
+        
+        time_t earliest = 0;
+        time_t latest = 0;
+        bool have_date = false;
+        foreach (CheckerboardItem item in get_checkerboard_layout().get_visible_items()) {
+            Thumbnail? thumbnail = item as Thumbnail;
+            if (thumbnail == null)
+                continue;
+            
+            MediaSource source = thumbnail.get_media_source();
+            if (!(source is Dateable))
+                continue;
+            
+            time_t when = ((Dateable) source).get_exposure_time();
+            if (when <= 0)
+                continue;
+            
+            if (!have_date || when < earliest)
+                earliest = when;
+            if (!have_date || when > latest)
+                latest = when;
+            have_date = true;
+        }
+        
+        if (!have_date) {
+            timeline_label.set_text("");
+            timeline_label.set_tooltip_text(null);
+            
+            return;
+        }
+        
+        Time earliest_time = Time.local(earliest);
+        Time latest_time = Time.local(latest);
+        string text;
+        if (earliest_time.year == latest_time.year
+            && earliest_time.month == latest_time.month
+            && earliest_time.day == latest_time.day) {
+            text = format_local_date(earliest_time);
+        } else {
+            text = format_local_datespan(earliest_time, latest_time);
+        }
+        
+        timeline_label.set_text(text);
+        timeline_label.set_tooltip_text(text);
+    }
+    
+    public override void switched_to() {
+        base.switched_to();
+        schedule_timeline_update();
+    }
+    
+    public override void destroy() {
+        timeline_label = null;
+        base.destroy();
     }
 
     private static InjectionGroup create_file_menu_injectables() {

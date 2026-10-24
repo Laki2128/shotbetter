@@ -989,6 +989,9 @@ public class CheckerboardLayout : Gtk.DrawingArea {
     public Gee.List<CheckerboardItem> intersection(Gdk.Rectangle area) {
         Gee.ArrayList<CheckerboardItem> intersects = new Gee.ArrayList<CheckerboardItem>();
         
+        if (item_rows == null)
+            return intersects;
+        
         Gdk.Rectangle bitbucket = Gdk.Rectangle();
         foreach (LayoutRow row in item_rows) {
             if (row == null)
