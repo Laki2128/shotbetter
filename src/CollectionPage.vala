@@ -45,11 +45,7 @@ public abstract class CollectionPage : MediaPage {
         separator.set_draw(false);
         get_toolbar().insert(separator, -1);
 
-        Gtk.SeparatorToolItem drawn_separator = new Gtk.SeparatorToolItem();
-        drawn_separator.set_expand(false);
-        drawn_separator.set_draw(true);
-        
-        get_toolbar().insert(drawn_separator, -1);
+        get_toolbar().insert(separator, -1);
         
         // date range of the visible thumbnails, kept immediately left of the zoom slider
         setup_timeline();
