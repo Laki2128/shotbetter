@@ -5,19 +5,8 @@
  */
 
 public class FullscreenWindow : PageWindow {
-    public const int TOOLBAR_INVOCATION_MSEC = 250;
-    public const int TOOLBAR_DISMISSAL_SEC = 2;
-    public const int TOOLBAR_CHECK_DISMISSAL_MSEC = 500;
-    
-    private Gtk.Window toolbar_window = new Gtk.Window(Gtk.WindowType.POPUP);
     private Gtk.UIManager ui = new Gtk.UIManager();
-    private Gtk.ToolButton close_button = new Gtk.ToolButton.from_stock(Gtk.Stock.LEAVE_FULLSCREEN);
-    private Gtk.ToggleToolButton pin_button = new Gtk.ToggleToolButton.from_stock(Resources.PIN_TOOLBAR);
-    private bool is_toolbar_shown = false;
-    private bool waiting_for_invoke = false;
-    private time_t left_toolbar_time = 0;
     private bool switched_to = false;
-    private bool is_toolbar_dismissal_enabled = true;
 
     public FullscreenWindow(Page page) {
         set_current_page(page);
@@ -54,35 +43,8 @@ public class FullscreenWindow : PageWindow {
         
         set_border_width(0);
         
-        pin_button.set_label(_("Pin Toolbar"));
-        pin_button.set_tooltip_text(_("Pin the toolbar open"));
-        pin_button.clicked.connect(update_toolbar_dismissal);
-        
-        close_button.set_tooltip_text(_("Leave fullscreen"));
-        close_button.clicked.connect(on_close);
-        
-        Gtk.Toolbar toolbar = page.get_toolbar();
-        toolbar.set_show_arrow(false);
-
-        if (page is SlideshowPage) {
-            // slideshow page doesn't own toolbar to hide it, subscribe to signal instead
-            ((SlideshowPage) page).hide_toolbar.connect(hide_toolbar);
-        } else {
-            // only non-slideshow pages should have pin button
-            toolbar.insert(pin_button, -1); 
-        }
-
-        page.set_cursor_hide_time(TOOLBAR_DISMISSAL_SEC * 1000);
+        page.set_cursor_hide_time(2000);
         page.start_cursor_hiding();
-
-        toolbar.insert(close_button, -1);
-        
-        // set up toolbar along bottom of screen
-        toolbar_window.set_screen(get_screen());
-        toolbar_window.set_border_width(0);
-        toolbar_window.add(toolbar);
-        
-        toolbar_window.realize.connect(on_toolbar_realized);
         
         add(page);
 
@@ -94,20 +56,6 @@ public class FullscreenWindow : PageWindow {
         // need to create a Gdk.Window to set masks
         fullscreen();
         show_all();
-
-        // capture motion events to show the toolbar
-        add_events(Gdk.EventMask.POINTER_MOTION_MASK);
-        
-        // start off with toolbar invoked, as a clue for the user
-        invoke_toolbar();
-    }
-
-    public void disable_toolbar_dismissal() {
-        is_toolbar_dismissal_enabled = false;
-    }
-    
-    public void update_toolbar_dismissal() {
-        is_toolbar_dismissal_enabled = !pin_button.get_active();
     }
 
     private Gdk.Rectangle get_monitor_geometry() {
@@ -155,9 +103,6 @@ public class FullscreenWindow : PageWindow {
     }
     
     private void on_close() {
-        hide_toolbar();
-        toolbar_window = null;
-        
         AppWindow.get_instance().end_fullscreen();
     }
     
@@ -180,108 +125,6 @@ public class FullscreenWindow : PageWindow {
         return true;
     }
     
-    public override bool motion_notify_event(Gdk.EventMotion event) {
-        if (!is_toolbar_shown) {
-            // if pointer is in toolbar height range without the mouse down (i.e. in the middle of
-            // an edit operation) and it stays there the necessary amount of time, invoke the
-            // toolbar
-            if (!waiting_for_invoke && is_pointer_in_toolbar()) {
-                Timeout.add(TOOLBAR_INVOCATION_MSEC, on_check_toolbar_invocation);
-                waiting_for_invoke = true;
-            }
-        }
-        
-        return (base.motion_notify_event != null) ? base.motion_notify_event(event) : false;
-    }
-    
-    private bool is_pointer_in_toolbar() {
-        int py, wy;
-        get_display().get_pointer(null, null, out py, null);
-        toolbar_window.window.get_geometry(null, out wy, null, null, null);
-        return (py >= wy);
-    }
-    
-    private bool on_check_toolbar_invocation() {
-        waiting_for_invoke = false;
-        
-        if (is_toolbar_shown)
-            return false;
-        
-        if (!is_pointer_in_toolbar())
-            return false;
-        
-        invoke_toolbar();
-        
-        return false;
-    }
-    
-    private void on_toolbar_realized() {
-        Gtk.Requisition req;
-        toolbar_window.size_request(out req);
-        
-        // place the toolbar in the center of the monitor along the bottom edge
-        Gdk.Rectangle monitor = get_monitor_geometry();
-        int tx = monitor.x + (monitor.width - req.width) / 2;
-        if (tx < 0)
-            tx = 0;
-
-        int ty = monitor.y + monitor.height - req.height;
-        if (ty < 0)
-            ty = 0;
-            
-        toolbar_window.move(tx, ty);
-        toolbar_window.set_opacity(Resources.TRANSIENT_WINDOW_OPACITY);
-    }
-
-    private void invoke_toolbar() {
-        toolbar_window.show_all();
-
-        is_toolbar_shown = true;
-        
-        Timeout.add(TOOLBAR_CHECK_DISMISSAL_MSEC, on_check_toolbar_dismissal);
-    }
-    
-    private bool on_check_toolbar_dismissal() {
-        if (!is_toolbar_shown)
-            return false;
-        
-        if (toolbar_window == null)
-            return false;
-        
-        // if dismissal is disabled, keep open but keep checking
-        if ((!is_toolbar_dismissal_enabled))
-            return true;
-        
-        // if the pointer is in toolbar range, keep it alive, but keep checking
-        if (is_pointer_in_toolbar()) {
-            left_toolbar_time = 0;
-
-            return true;
-        }
-        
-        // if this is the first time noticed, start the timer and keep checking
-        if (left_toolbar_time == 0) {
-            left_toolbar_time = time_t();
-            
-            return true;
-        }
-        
-        // see if enough time has elapsed
-        time_t now = time_t();
-        assert(now >= left_toolbar_time);
-
-        if (now - left_toolbar_time < TOOLBAR_DISMISSAL_SEC)
-            return true;
-        
-        hide_toolbar();
-        
-        return false;
-    }
-    
-    private void hide_toolbar() {
-        toolbar_window.hide();
-        is_toolbar_shown = false;
-    }
 }
 
 // PageWindow is a Gtk.Window with essential functions for hosting a Page.  There may be more than
