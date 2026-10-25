@@ -72,28 +72,6 @@ public class LibraryWindow : AppWindow {
     // Max brightness value to trigger SIDEBAR_STANDARD_BG_COLOR 
     public const uint16 STANDARD_COMPONENT_MINIMUM = 0xe000;
     
-    // In fullscreen mode, want to use LibraryPhotoPage, but fullscreen has different requirements,
-    // esp. regarding when the widget is realized and when it should first try and throw them image
-    // on the page.  This handles this without introducing lots of special cases in
-    // LibraryPhotoPage.
-    private class FullscreenPhotoPage : LibraryPhotoPage {
-        private CollectionPage collection;
-        private Photo start;
-        private ViewCollection? view;
-        
-        public FullscreenPhotoPage(CollectionPage collection, Photo start, ViewCollection? view) {
-            this.collection = collection;
-            this.start = start;
-            this.view = view;
-        }
-        
-        public override void switched_to() {
-            display_for_collection(collection, start, view);
-            
-            base.switched_to();
-        }
-    }
-    
     private class PageLayout : Gtk.VBox {
         private string page_name;
         private Gtk.Toolbar toolbar;
@@ -537,9 +515,9 @@ public class LibraryWindow : AppWindow {
     }
     
     public void apply_view_options() {
-        sidebar_paned.visible = Config.get_instance().get_show_sidebar();
+        sidebar_paned.visible = !browser_fullscreen && Config.get_instance().get_show_sidebar();
         
-        bool show_toolbar = Config.get_instance().get_show_bottom_bar();
+        bool show_toolbar = !browser_fullscreen && Config.get_instance().get_show_bottom_bar();
         foreach (PageLayout layout in page_layouts.values)
             layout.set_toolbar_visible(show_toolbar);
     }
@@ -569,6 +547,8 @@ public class LibraryWindow : AppWindow {
             fullscreen();
         else
             unfullscreen();
+        
+        apply_view_options();
     }
     
     private void on_library_monitor_installed(LibraryMonitor monitor) {
@@ -884,101 +864,8 @@ public class LibraryWindow : AppWindow {
         base.on_quit();
     }
     
-    private Photo? get_start_fullscreen_photo(CollectionPage page) {
-        ViewCollection view = page.get_view();
-        
-        // if a selection is present, use the first selected LibraryPhoto, otherwise do
-        // nothing; if no selection present, use the first LibraryPhoto
-        Gee.List<DataSource>? sources = (view.get_selected_count() > 0)
-            ? view.get_selected_sources_of_type(typeof(LibraryPhoto))
-            : view.get_sources_of_type(typeof(LibraryPhoto));
-        
-        return (sources != null && sources.size != 0)
-            ? (Photo) sources[0] : null;
-    }
-    
-    private bool get_fullscreen_photo(Page page, out CollectionPage collection, out Photo start,
-         out ViewCollection? view_collection = null) {
-        // fullscreen behavior depends on the type of page being looked at
-        if (page is CollectionPage) {
-            collection = (CollectionPage) page;
-            Photo? photo = get_start_fullscreen_photo(collection);
-            if (photo == null)
-                return false;
-            
-            start = photo;
-            view_collection = null;
-            
-            return true;
-        }
-        
-        if (page is EventsDirectoryPage) {
-            ViewCollection view = page.get_view();
-            if (view.get_count() == 0)
-                return false;
-            
-            Event? event = (Event?) ((DataView) view.get_at(0)).get_source();
-            if (event == null)
-                return false;
-            
-            Events.EventEntry? entry = events_branch.get_entry_for_event(event);
-            if (entry == null)
-                return false;
-            
-            collection = (EventPage) entry.get_page();
-            Photo? photo = get_start_fullscreen_photo(collection);
-            if (photo == null)
-                return false;
-            
-            start = photo;
-            view_collection = null;
-            
-            return true;
-        }
-        
-        if (page is LibraryPhotoPage) {
-            LibraryPhotoPage photo_page = (LibraryPhotoPage) page;
-            
-            CollectionPage? controller = photo_page.get_controller_page();
-            if (controller == null)
-                return false;
-            
-            if (!photo_page.has_photo())
-                return false;
-            
-            collection = controller;
-            start = photo_page.get_photo();
-            view_collection = photo_page.get_view();
-            
-            return true;
-        }
-        
-        return false;
-    }
-    
     protected override void on_fullscreen() {
-        if (browser_fullscreen) {
-            set_browser_fullscreen(false);
-            
-            return;
-        }
-        
-        Page? current_page = get_current_page();
-        if (current_page == null)
-            return;
-        
-        CollectionPage collection;
-        Photo start;
-        ViewCollection? view = null;
-        if (!get_fullscreen_photo(current_page, out collection, out start, out view)) {
-            set_browser_fullscreen(true);
-            
-            return;
-        }
-        
-        FullscreenPhotoPage fs_photo = new FullscreenPhotoPage(collection, start, view);
-
-        go_fullscreen(fs_photo);
+        set_browser_fullscreen(!browser_fullscreen);
     }
     
     private void on_file_import() {
@@ -1017,9 +904,6 @@ public class LibraryWindow : AppWindow {
     }
     
     protected override void update_common_actions(Page page, int selected_count, int count) {
-        // see on_fullscreen for the logic here ... both CollectionPage and EventsDirectoryPage
-        // are CheckerboardPages (but in on_fullscreen have to be handled differently to locate
-        // the view controller)
         set_common_action_sensitive("CommonEmptyTrash", can_empty_trash());
         set_common_action_visible("CommonJumpToEvent", true);
         set_common_action_sensitive("CommonJumpToEvent", can_jump_to_event());
