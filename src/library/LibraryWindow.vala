@@ -520,6 +520,12 @@ public class LibraryWindow : AppWindow {
         bool show_toolbar = !browser_fullscreen && Config.get_instance().get_show_bottom_bar();
         foreach (PageLayout layout in page_layouts.values)
             layout.set_toolbar_visible(show_toolbar);
+        
+        Page? page = get_current_page();
+        if (page != null)
+            page.get_menubar().visible = !browser_fullscreen;
+        
+        toggle_search_bar(should_show_search_bar(), page);
     }
     
     private void on_display_sidebar(Gtk.Action action) {
@@ -1722,6 +1728,7 @@ public class LibraryWindow : AppWindow {
         if (current_page != null)
             layout.remove(current_page.get_menubar());
         layout.pack_start(page.get_menubar(), false, false, 0);
+        page.get_menubar().visible = !browser_fullscreen;
         
         Gtk.AccelGroup accel_group = page.ui.get_accel_group();
         if (accel_group != null)
@@ -1764,7 +1771,7 @@ public class LibraryWindow : AppWindow {
     
     // Turns the search bar on or off.  Note that if show is true, page must not be null.
     private void toggle_search_bar(bool show, Page? page = null) {
-        search_toolbar.visible = show;
+        search_toolbar.visible = show && !browser_fullscreen;
         if (show) {
             assert(null != page);
             SearchablePage? searchable = page as SearchablePage;
