@@ -344,6 +344,15 @@ EXTRA_PLUGINS_SO := $(foreach plugin,$(EXTRA_PLUGINS),$(PLUGINS_DIR)/$(plugin)/$
 FACED_BIN := faced/shotbetter-faced
 FACED_MODEL_DIR := faced/models
 FACED_FILES := faced/Makefile faced/README.md faced/shotbetter-faced.cpp
+
+# Bundled plugins that older installs left behind.  A package manager removes
+# these on upgrade, but a plain "make install" over an existing tree does not,
+# so delete them explicitly.  The old face models are intentionally kept: the
+# current shotbetter-faced helper still searches the builtin models directory.
+LEGACY_PLUGIN_FILES := \
+	shotbetter-face-detection.so \
+	shotbetter-people.so \
+	shotbetter-face-helper
 PLUGINS_DIST_FILES := `$(MAKE) --directory=plugins --no-print-directory listfiles`
 
 THUMBNAILER_DIR := thumbnailer
@@ -567,6 +576,7 @@ endif
 		$(SYSTEM_LANG_DIR)/$(lang)/LC_MESSAGES/shotbetter-extras.mo`)
 ifndef DISABLE_PLUGINS_INSTALL
 	mkdir -p $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
+	$(foreach plugin,$(LEGACY_PLUGIN_FILES),rm -f $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin/$(plugin);)
 	$(INSTALL_PROGRAM) $(PLUGINS_SO) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
 ifneq ($(wildcard $(FACED_BIN)),)
 	$(INSTALL_PROGRAM) $(FACED_BIN) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin

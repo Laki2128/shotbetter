@@ -114,6 +114,9 @@ if [ -x "$HOME/.local/bin/shotbetter" ]; then
     cp -a "$ROOT/icons" "$HOME/.local/share/shotbetter/icons"
 
     mkdir -p "$HOME/.local/lib/shotbetter/plugins/builtin"
+    for legacy in shotbetter-face-detection.so shotbetter-people.so shotbetter-face-helper; do
+        rm -f "$HOME/.local/lib/shotbetter/plugins/builtin/$legacy"
+    done
     for plugin in "$ROOT"/plugins/*/*.so; do
         [ -e "$plugin" ] || continue
         install -Dm755 "$plugin" \
