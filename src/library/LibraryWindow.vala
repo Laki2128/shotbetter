@@ -192,6 +192,8 @@ public class LibraryWindow : AppWindow {
     private static Gee.HashSet<string> initial_camera_uris = new Gee.HashSet<string>();
     
     private bool is_search_toolbar_visible = true;
+    private bool is_sidebar_visible = true;
+    private bool is_bottom_bar_visible = true;
     private bool is_ocr_panel_visible = false;
     
     // Want to instantiate this in the constructor rather than here because the search bar has its
@@ -542,6 +544,18 @@ public class LibraryWindow : AppWindow {
             layout.set_toolbar_visible(show_toolbar);
     }
     
+    private void on_display_sidebar(Gtk.Action action) {
+        is_sidebar_visible = ((Gtk.ToggleAction) action).get_active();
+        Config.get_instance().set_show_sidebar(is_sidebar_visible);
+        apply_view_options();
+    }
+    
+    private void on_display_bottom_bar(Gtk.Action action) {
+        is_bottom_bar_visible = ((Gtk.ToggleAction) action).get_active();
+        Config.get_instance().set_show_bottom_bar(is_bottom_bar_visible);
+        apply_view_options();
+    }
+    
     public bool is_browser_fullscreen() {
         return browser_fullscreen;
     }
@@ -654,6 +668,18 @@ public class LibraryWindow : AppWindow {
         searchbar.label = _("_Search Bar");
         searchbar.tooltip = _("Display the search bar");
         actions += searchbar;
+        
+        Gtk.ToggleActionEntry sidebar = { "CommonDisplaySidebar", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_display_sidebar, is_sidebar_visible };
+        sidebar.label = _("_Sidebar");
+        sidebar.tooltip = _("Display the sidebar");
+        actions += sidebar;
+        
+        Gtk.ToggleActionEntry bottom_bar = { "CommonDisplayBottomBar", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_display_bottom_bar, is_bottom_bar_visible };
+        bottom_bar.label = _("_Bottom Bar");
+        bottom_bar.tooltip = _("Display the bottom bar");
+        actions += bottom_bar;
         
         Gtk.ToggleActionEntry ocr_panel = { "CommonDisplayOcrPanel", null, TRANSLATABLE, null,
             TRANSLATABLE, on_display_ocr_panel, is_ocr_panel_visible };
@@ -1526,6 +1552,18 @@ public class LibraryWindow : AppWindow {
         assert(searchbar_action != null);
         is_search_toolbar_visible = Config.get_instance().get_display_search_bar();
         searchbar_action.set_active(is_search_toolbar_visible);
+
+        Gtk.ToggleAction? sidebar_action = get_common_action("CommonDisplaySidebar")
+            as Gtk.ToggleAction;
+        assert(sidebar_action != null);
+        is_sidebar_visible = Config.get_instance().get_show_sidebar();
+        sidebar_action.set_active(is_sidebar_visible);
+
+        Gtk.ToggleAction? bottom_bar_action = get_common_action("CommonDisplayBottomBar")
+            as Gtk.ToggleAction;
+        assert(bottom_bar_action != null);
+        is_bottom_bar_visible = Config.get_instance().get_show_bottom_bar();
+        bottom_bar_action.set_active(is_bottom_bar_visible);
 
         Gtk.ToggleAction? ocr_panel_action = get_common_action("CommonDisplayOcrPanel")
             as Gtk.ToggleAction;

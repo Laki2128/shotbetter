@@ -26,6 +26,8 @@
             <menuitem name="DisplayBasicProperties" action="CommonDisplayBasicProperties" />
             <menuitem name="DisplayExtendedProperties" action="CommonDisplayExtendedProperties" />
             <menuitem name="DisplaySearchbar" action="CommonDisplaySearchbar" />
+            <menuitem name="DisplaySidebar" action="CommonDisplaySidebar" />
+            <menuitem name="DisplayBottomBar" action="CommonDisplayBottomBar" />
             <separator />
             <menu name="SortEvents" action="CommonSortEvents">
                 <menuitem name="SortEventsAscending" action="CommonSortEventsAscending" />
