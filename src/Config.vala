@@ -206,6 +206,9 @@ public class Config {
     public const string BOOL_SEARCH_BAR_VISIBLE = PATH_SHOTBETTER_PREFS + "/ui/search_bar_visible";
     public const string STRING_BLOCKED_FOLDERS = PATH_SHOTBETTER_PREFS + "/files/blocked_folders";
     public const string STRING_SIDEBAR_ORDER = PATH_SHOTBETTER_PREFS + "/ui/sidebar_order";
+    public const string STRING_SIDEBAR_HIDDEN = PATH_SHOTBETTER_PREFS + "/ui/sidebar_hidden";
+    public const string BOOL_SHOW_SIDEBAR = PATH_SHOTBETTER_PREFS + "/ui/show_sidebar";
+    public const string BOOL_SHOW_BOTTOM_BAR = PATH_SHOTBETTER_PREFS + "/ui/show_bottom_bar";
     
     public const double SLIDESHOW_DELAY_MAX = 30.0;
     public const double SLIDESHOW_DELAY_MIN = 1.0;
@@ -713,6 +716,55 @@ public class Config {
         }
         
         return set_string(STRING_SIDEBAR_ORDER, text.str);
+    }
+    
+    public Gee.Set<string> get_sidebar_hidden() {
+        Gee.HashSet<string> hidden = new Gee.HashSet<string>();
+        
+        string? stored = get_string(STRING_SIDEBAR_HIDDEN);
+        if (stored != null) {
+            foreach (string item in stored.split(";")) {
+                string key = item.strip();
+                if (!is_string_empty(key))
+                    hidden.add(key);
+            }
+        }
+        
+        return hidden;
+    }
+    
+    public bool set_sidebar_hidden(Gee.Collection<string> hidden) {
+        Gee.ArrayList<string> keys = new Gee.ArrayList<string>();
+        StringBuilder text = new StringBuilder();
+        
+        foreach (string key in hidden) {
+            string stripped = key.strip();
+            if (is_string_empty(stripped) || keys.contains(stripped))
+                continue;
+            
+            if (text.len > 0)
+                text.append(";");
+            text.append(stripped);
+            keys.add(stripped);
+        }
+        
+        return set_string(STRING_SIDEBAR_HIDDEN, text.str);
+    }
+    
+    public bool get_show_sidebar() {
+        return get_bool(BOOL_SHOW_SIDEBAR, true);
+    }
+    
+    public bool set_show_sidebar(bool show) {
+        return set_bool(BOOL_SHOW_SIDEBAR, show);
+    }
+    
+    public bool get_show_bottom_bar() {
+        return get_bool(BOOL_SHOW_BOTTOM_BAR, true);
+    }
+    
+    public bool set_show_bottom_bar(bool show) {
+        return set_bool(BOOL_SHOW_BOTTOM_BAR, show);
     }
     
     public bool is_file_blocked(File file) {

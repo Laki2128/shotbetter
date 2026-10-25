@@ -123,6 +123,11 @@ public class LibraryWindow : AppWindow {
 #endif
         }
         
+        public void set_toolbar_visible(bool visible) {
+            if (toolbar is Gtk.Widget)
+                toolbar.visible = visible;
+        }
+        
         public override void destroy() {
             // because Page destroys all its own widgets, need to prevent a double-destroy on
             // the toolbar
@@ -158,7 +163,6 @@ public class LibraryWindow : AppWindow {
     private Library.TrashBranch trash_branch = new Library.TrashBranch();
     private Events.Branch events_branch = new Events.Branch();
     private People.Branch people_branch = new People.Branch();
-    private bool people_branch_grafted = false;
     private Gee.HashMap<int64?, People.PersonPage> person_pages =
         new Gee.HashMap<int64?, People.PersonPage>();
     private Albums.Branch albums_branch = new Albums.Branch();
@@ -174,6 +178,11 @@ public class LibraryWindow : AppWindow {
     private Gee.HashMap<Page, Sidebar.Entry> page_map = new Gee.HashMap<Page, Sidebar.Entry>();
     private Gee.HashMap<Sidebar.Branch, string> sidebar_branch_keys =
         new Gee.HashMap<Sidebar.Branch, string>();
+    private Gee.HashMap<string, Sidebar.Branch> sidebar_branches =
+        new Gee.HashMap<string, Sidebar.Branch>();
+    private Gee.ArrayList<string> sidebar_branch_order = new Gee.ArrayList<string>();
+    private Gee.HashSet<string> hidden_sidebar_keys = new Gee.HashSet<string>();
+    private bool browser_fullscreen = false;
     
     // Dynamically added/removed pages
     private Gee.HashMap<Page, PageLayout> page_layouts = new Gee.HashMap<Page, PageLayout>();
@@ -217,29 +226,19 @@ public class LibraryWindow : AppWindow {
         sidebar_tree.entry_selected.connect(on_sidebar_entry_selected);
         sidebar_tree.selected_entry_removed.connect(on_sidebar_selected_entry_removed);
         
-        sidebar_tree.graft(library_branch, SidebarRootPosition.LIBRARY);
-        sidebar_tree.graft(tags_branch, SidebarRootPosition.TAGS);
-        sidebar_tree.graft(trash_branch, SidebarRootPosition.TRASH);
-        sidebar_tree.graft(events_branch, SidebarRootPosition.EVENTS);
-        sidebar_tree.graft(albums_branch, SidebarRootPosition.ALBUMS);
-        sidebar_tree.graft(offline_branch, SidebarRootPosition.OFFLINE);
-        sidebar_tree.graft(favorites_branch, SidebarRootPosition.FAVORITES);
-        sidebar_tree.graft(last_import_branch, SidebarRootPosition.LAST_IMPORTED);
-        sidebar_tree.graft(import_queue_branch, SidebarRootPosition.IMPORT_QUEUE);
-        sidebar_tree.graft(camera_branch, SidebarRootPosition.CAMERAS);
-        sidebar_tree.graft(saved_search_branch, SidebarRootPosition.SAVED_SEARCH);
+        hidden_sidebar_keys.add_all(Config.get_instance().get_sidebar_hidden());
         
-        sidebar_branch_keys.set(library_branch, "library");
-        sidebar_branch_keys.set(tags_branch, "tags");
-        sidebar_branch_keys.set(trash_branch, "trash");
-        sidebar_branch_keys.set(events_branch, "events");
-        sidebar_branch_keys.set(albums_branch, "albums");
-        sidebar_branch_keys.set(offline_branch, "offline");
-        sidebar_branch_keys.set(favorites_branch, "favorites");
-        sidebar_branch_keys.set(last_import_branch, "last-import");
-        sidebar_branch_keys.set(import_queue_branch, "import-queue");
-        sidebar_branch_keys.set(camera_branch, "cameras");
-        sidebar_branch_keys.set(saved_search_branch, "saved-search");
+        graft_sidebar_branch("library", library_branch, SidebarRootPosition.LIBRARY);
+        graft_sidebar_branch("tags", tags_branch, SidebarRootPosition.TAGS);
+        graft_sidebar_branch("trash", trash_branch, SidebarRootPosition.TRASH);
+        graft_sidebar_branch("events", events_branch, SidebarRootPosition.EVENTS);
+        graft_sidebar_branch("albums", albums_branch, SidebarRootPosition.ALBUMS);
+        graft_sidebar_branch("offline", offline_branch, SidebarRootPosition.OFFLINE);
+        graft_sidebar_branch("favorites", favorites_branch, SidebarRootPosition.FAVORITES);
+        graft_sidebar_branch("last-import", last_import_branch, SidebarRootPosition.LAST_IMPORTED);
+        graft_sidebar_branch("import-queue", import_queue_branch, SidebarRootPosition.IMPORT_QUEUE);
+        graft_sidebar_branch("cameras", camera_branch, SidebarRootPosition.CAMERAS);
+        graft_sidebar_branch("saved-search", saved_search_branch, SidebarRootPosition.SAVED_SEARCH);
         
         Plugins.Notifier.get_instance().pluggable_activation.connect(on_pluggable_activation);
         update_plugin_views();
@@ -339,21 +338,44 @@ public class LibraryWindow : AppWindow {
         update_people_branch();
     }
     
+    private void register_sidebar_branch(string key, Sidebar.Branch branch) {
+        sidebar_branches.set(key, branch);
+        sidebar_branch_keys.set(branch, key);
+        if (!sidebar_branch_order.contains(key))
+            sidebar_branch_order.add(key);
+    }
+    
+    private void graft_sidebar_branch(string key, Sidebar.Branch branch, int position) {
+        register_sidebar_branch(key, branch);
+        if (!hidden_sidebar_keys.contains(key))
+            sidebar_tree.graft(branch, position);
+    }
+    
     private void update_people_branch() {
         bool enabled = (Analysis.get_capabilities()
             & Spit.MediaAnalysis.Capabilities.FACES) != 0;
         
-        if (enabled && !people_branch_grafted) {
-            sidebar_branch_keys.set(people_branch, "people");
-            sidebar_tree.graft(people_branch, SidebarRootPosition.PEOPLE);
-            people_branch_grafted = true;
-            apply_sidebar_order();
-        } else if (!enabled && people_branch_grafted) {
-            if (get_current_page() is People.PersonPage)
-                switch_to_page(library_branch.get_main_page());
+        if (!enabled) {
+            if (sidebar_tree.has_branch(people_branch)) {
+                if (get_current_page() is People.PersonPage)
+                    switch_to_page(library_branch.get_main_page());
+                
+                sidebar_tree.prune(people_branch);
+            }
             
-            sidebar_tree.prune(people_branch);
-            people_branch_grafted = false;
+            if (sidebar_branch_keys.has_key(people_branch)) {
+                sidebar_branches.unset("people");
+                sidebar_branch_keys.unset(people_branch);
+            }
+            
+            return;
+        }
+        
+        register_sidebar_branch("people", people_branch);
+        
+        if (!hidden_sidebar_keys.contains("people") && !sidebar_tree.has_branch(people_branch)) {
+            sidebar_tree.graft(people_branch, SidebarRootPosition.PEOPLE);
+            apply_sidebar_order();
         }
     }
     
@@ -384,7 +406,12 @@ public class LibraryWindow : AppWindow {
             if (!plugin_view_branches.has_key(id)) {
                 PluginViewBranch branch = new PluginViewBranch(descriptor);
                 plugin_view_branches.set(id, branch);
-                sidebar_branch_keys.set(branch, "plugin:" + id);
+                register_sidebar_branch("plugin:" + id, branch);
+            }
+            
+            PluginViewBranch branch = plugin_view_branches.get(id);
+            if (!hidden_sidebar_keys.contains("plugin:" + id)
+                && !sidebar_tree.has_branch(branch)) {
                 sidebar_tree.graft(branch, SidebarRootPosition.PLUGIN_VIEWS);
                 apply_sidebar_order();
             }
@@ -402,8 +429,12 @@ public class LibraryWindow : AppWindow {
             if (sidebar_tree.is_selected(branch.get_root()))
                 switch_to_page(library_branch.get_main_page());
             
-            sidebar_tree.prune(branch);
+            if (sidebar_tree.has_branch(branch))
+                sidebar_tree.prune(branch);
+            
             plugin_view_branches.unset(id);
+            sidebar_branches.unset("plugin:" + id);
+            sidebar_branch_keys.unset(branch);
         }
     }
     
@@ -450,6 +481,80 @@ public class LibraryWindow : AppWindow {
     public void set_sidebar_order(Gee.List<string> keys) {
         Config.get_instance().set_sidebar_order(keys);
         apply_sidebar_order();
+    }
+    
+    public Gee.List<Sidebar.SectionInfo> get_sidebar_sections() {
+        Gee.ArrayList<Sidebar.SectionInfo> sections =
+            new Gee.ArrayList<Sidebar.SectionInfo>();
+        Gee.HashSet<string> added = new Gee.HashSet<string>();
+        
+        Gee.ArrayList<string> order = new Gee.ArrayList<string>();
+        order.add_all(Config.get_instance().get_sidebar_order());
+        foreach (string key in sidebar_branch_order) {
+            if (!order.contains(key))
+                order.add(key);
+        }
+        
+        foreach (string key in order) {
+            Sidebar.Branch? branch = sidebar_branches.get(key);
+            if (branch == null || added.contains(key))
+                continue;
+            
+            sections.add(new Sidebar.SectionInfo(key, branch.get_root().get_sidebar_name(),
+                !hidden_sidebar_keys.contains(key)));
+            added.add(key);
+        }
+        
+        return sections;
+    }
+    
+    public void set_sidebar_section_visible(string key, bool visible) {
+        if (visible)
+            hidden_sidebar_keys.remove(key);
+        else
+            hidden_sidebar_keys.add(key);
+        
+        Config.get_instance().set_sidebar_hidden(hidden_sidebar_keys);
+        
+        Sidebar.Branch? branch = sidebar_branches.get(key);
+        if (branch == null)
+            return;
+        
+        bool grafted = sidebar_tree.has_branch(branch);
+        if (visible && !grafted) {
+            int position = sidebar_branch_order.index_of(key);
+            sidebar_tree.graft(branch, position >= 0 ? position : 0);
+            apply_sidebar_order();
+        } else if (!visible && grafted) {
+            if (sidebar_tree.is_selected(branch.get_root()))
+                switch_to_page(library_branch.get_main_page());
+            
+            sidebar_tree.prune(branch);
+            apply_sidebar_order();
+        }
+    }
+    
+    public void apply_view_options() {
+        sidebar_paned.visible = Config.get_instance().get_show_sidebar();
+        
+        bool show_toolbar = Config.get_instance().get_show_bottom_bar();
+        foreach (PageLayout layout in page_layouts.values)
+            layout.set_toolbar_visible(show_toolbar);
+    }
+    
+    public bool is_browser_fullscreen() {
+        return browser_fullscreen;
+    }
+    
+    public void set_browser_fullscreen(bool active) {
+        if (browser_fullscreen == active)
+            return;
+        
+        browser_fullscreen = active;
+        if (active)
+            fullscreen();
+        else
+            unfullscreen();
     }
     
     private void on_library_monitor_installed(LibraryMonitor monitor) {
@@ -663,6 +768,8 @@ public class LibraryWindow : AppWindow {
         assert(searchbar_action != null);
         
         toggle_search_bar(should_show_search_bar(), get_current_page());
+        
+        apply_view_options();
     }
     
     public static LibraryWindow get_app() {
@@ -824,6 +931,12 @@ public class LibraryWindow : AppWindow {
     }
     
     protected override void on_fullscreen() {
+        if (browser_fullscreen) {
+            set_browser_fullscreen(false);
+            
+            return;
+        }
+        
         Page? current_page = get_current_page();
         if (current_page == null)
             return;
@@ -831,8 +944,11 @@ public class LibraryWindow : AppWindow {
         CollectionPage collection;
         Photo start;
         ViewCollection? view = null;
-        if (!get_fullscreen_photo(current_page, out collection, out start, out view))
+        if (!get_fullscreen_photo(current_page, out collection, out start, out view)) {
+            set_browser_fullscreen(true);
+            
             return;
+        }
         
         FullscreenPhotoPage fs_photo = new FullscreenPhotoPage(collection, start, view);
 
@@ -878,14 +994,11 @@ public class LibraryWindow : AppWindow {
         // see on_fullscreen for the logic here ... both CollectionPage and EventsDirectoryPage
         // are CheckerboardPages (but in on_fullscreen have to be handled differently to locate
         // the view controller)
-        CollectionPage collection;
-        Photo start;
-        bool can_fullscreen = get_fullscreen_photo(page, out collection, out start);
-        
         set_common_action_sensitive("CommonEmptyTrash", can_empty_trash());
         set_common_action_visible("CommonJumpToEvent", true);
         set_common_action_sensitive("CommonJumpToEvent", can_jump_to_event());
-        set_common_action_sensitive("CommonFullscreen", can_fullscreen);
+        // Fullscreen is also available for the library grid itself, not only for a single photo.
+        set_common_action_sensitive("CommonFullscreen", true);
         
         base.update_common_actions(page, selected_count, count);
     }
@@ -1375,6 +1488,7 @@ public class LibraryWindow : AppWindow {
         
         // need to show_all() after pages are added and removed
         notebook.show_all();
+        apply_view_options();
     }
     
     private void remove_from_notebook(Page page) {
@@ -1647,7 +1761,9 @@ public class LibraryWindow : AppWindow {
         layout.pack_end(client_paned, true, true, 0);
         
         add(layout);
-
+        
+        apply_view_options();
+        
         switch_to_page(start_page);
         start_page.grab_focus();
     }

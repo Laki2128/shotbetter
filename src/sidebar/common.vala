@@ -4,6 +4,19 @@
  * (version 2.1 or later).  See the COPYING file in this distribution. 
  */
 
+// Describes one top-level sidebar section for the preferences UI.
+public class Sidebar.SectionInfo : Object {
+    public string key;
+    public string name;
+    public bool visible;
+    
+    public SectionInfo(string key, string name, bool visible) {
+        this.key = key;
+        this.name = name;
+        this.visible = visible;
+    }
+}
+
 // A simple grouping Entry that is only expandable
 public class Sidebar.Grouping : Object, Sidebar.Entry, Sidebar.ExpandableEntry {
     private string name;

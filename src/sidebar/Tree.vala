@@ -173,8 +173,12 @@ public class Sidebar.Tree : Gtk.TreeView {
         ui.ensure_update();
     }
     
-    private bool has_wrapper(Sidebar.Entry entry) {
+    public bool has_wrapper(Sidebar.Entry entry) {
         return entry_map.has_key(entry);
+    }
+    
+    public bool has_branch(Sidebar.Branch branch) {
+        return branches.has_key(branch);
     }
     
     private EntryWrapper? get_wrapper(Sidebar.Entry entry) {

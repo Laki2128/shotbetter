@@ -1803,6 +1803,10 @@ public class PreferencesDialog {
     private Gtk.TreeView sidebar_order_view;
     private Gtk.Button sidebar_up_button;
     private Gtk.Button sidebar_down_button;
+    private Gtk.CheckButton sidebar_visible_check;
+    private Gtk.CheckButton bottom_bar_visible_check;
+    private Gtk.CheckButton fullscreen_check;
+    private bool updating_sidebar_options = false;
 
     private PreferencesDialog() {
         builder = AppWindow.create_builder();
@@ -2030,16 +2034,25 @@ public class PreferencesDialog {
         page.pack_start(heading, false, false, 0);
         
         Gtk.Label note = new Gtk.Label(
-            _("Choose the order of the sections in the sidebar.  Select a section and " +
-            "move it up or down; the change is applied immediately."));
+            _("Untick a section to remove it from the sidebar.  Select a section and use " +
+            "the arrows to change its order.  Changes are applied immediately."));
         note.set_line_wrap(true);
         note.set_alignment(0, 0.5f);
         page.pack_start(note, false, false, 0);
         
-        sidebar_order_store = new Gtk.ListStore(2, typeof(string), typeof(string));
+        sidebar_order_store = new Gtk.ListStore(3, typeof(string), typeof(string),
+            typeof(bool));
         sidebar_order_view = new Gtk.TreeView.with_model(sidebar_order_store);
         sidebar_order_view.set_headers_visible(false);
         sidebar_order_view.set_enable_search(false);
+        
+        Gtk.CellRendererToggle toggle = new Gtk.CellRendererToggle();
+        toggle.activatable = true;
+        toggle.toggled.connect(on_sidebar_section_toggled);
+        Gtk.TreeViewColumn toggle_column = new Gtk.TreeViewColumn();
+        toggle_column.pack_start(toggle, false);
+        toggle_column.add_attribute(toggle, "active", 2);
+        sidebar_order_view.append_column(toggle_column);
         
         Gtk.CellRendererText renderer = new Gtk.CellRendererText();
         Gtk.TreeViewColumn column = new Gtk.TreeViewColumn();
@@ -2065,6 +2078,26 @@ public class PreferencesDialog {
         
         page.pack_start(buttons, false, false, 0);
         
+        Gtk.HSeparator separator = new Gtk.HSeparator();
+        page.pack_start(separator, false, false, 8);
+        
+        Gtk.Label view_heading = new Gtk.Label(null);
+        view_heading.set_markup("<b>%s</b>".printf(_("View")));
+        view_heading.set_alignment(0, 0.5f);
+        page.pack_start(view_heading, false, false, 0);
+        
+        sidebar_visible_check = new Gtk.CheckButton.with_mnemonic(_("Show _sidebar"));
+        sidebar_visible_check.toggled.connect(on_show_sidebar_toggled);
+        page.pack_start(sidebar_visible_check, false, false, 0);
+        
+        bottom_bar_visible_check = new Gtk.CheckButton.with_mnemonic(_("Show _bottom bar"));
+        bottom_bar_visible_check.toggled.connect(on_show_bottom_bar_toggled);
+        page.pack_start(bottom_bar_visible_check, false, false, 0);
+        
+        fullscreen_check = new Gtk.CheckButton.with_mnemonic(_("_Fullscreen"));
+        fullscreen_check.toggled.connect(on_fullscreen_toggled);
+        page.pack_start(fullscreen_check, false, false, 0);
+        
         sidebar_order_view.get_selection().changed.connect(update_sidebar_buttons);
         
         notebook.append_page(page, new Gtk.Label(_("Sidebar")));
@@ -2077,23 +2110,63 @@ public class PreferencesDialog {
         if (sidebar_order_store == null)
             return;
         
+        updating_sidebar_options = true;
         sidebar_order_store.clear();
         
-        foreach (Sidebar.Branch branch in LibraryWindow.get_app().get_sidebar_root_branches()) {
-            string? key = LibraryWindow.get_app().get_sidebar_branch_key(branch);
-            if (key == null)
-                continue;
-            
+        foreach (Sidebar.SectionInfo section in LibraryWindow.get_app().get_sidebar_sections()) {
             Gtk.TreeIter iter;
             sidebar_order_store.append(out iter);
-            sidebar_order_store.set(iter, 0, key, 1, branch.get_root().get_sidebar_name());
+            sidebar_order_store.set(iter, 0, section.key, 1, section.name, 2, section.visible);
         }
         
         Gtk.TreeIter first;
         if (sidebar_order_store.get_iter_first(out first))
             sidebar_order_view.get_selection().select_iter(first);
         
+        sidebar_visible_check.set_active(Config.get_instance().get_show_sidebar());
+        bottom_bar_visible_check.set_active(Config.get_instance().get_show_bottom_bar());
+        fullscreen_check.set_active(LibraryWindow.get_app().is_browser_fullscreen());
+        updating_sidebar_options = false;
+        
         update_sidebar_buttons();
+    }
+    
+    private void on_sidebar_section_toggled(Gtk.CellRendererToggle renderer, string path) {
+        Gtk.TreeIter iter;
+        if (!sidebar_order_store.get_iter_from_string(out iter, path))
+            return;
+        
+        Value key_value;
+        Value visible_value;
+        sidebar_order_store.get_value(iter, 0, out key_value);
+        sidebar_order_store.get_value(iter, 2, out visible_value);
+        bool visible = visible_value.get_boolean();
+        
+        LibraryWindow.get_app().set_sidebar_section_visible(key_value.get_string(), !visible);
+        sidebar_order_store.set(iter, 2, !visible);
+    }
+    
+    private void on_show_sidebar_toggled() {
+        if (updating_sidebar_options)
+            return;
+        
+        Config.get_instance().set_show_sidebar(sidebar_visible_check.active);
+        LibraryWindow.get_app().apply_view_options();
+    }
+    
+    private void on_show_bottom_bar_toggled() {
+        if (updating_sidebar_options)
+            return;
+        
+        Config.get_instance().set_show_bottom_bar(bottom_bar_visible_check.active);
+        LibraryWindow.get_app().apply_view_options();
+    }
+    
+    private void on_fullscreen_toggled() {
+        if (updating_sidebar_options)
+            return;
+        
+        LibraryWindow.get_app().set_browser_fullscreen(fullscreen_check.active);
     }
     
     private void update_sidebar_buttons() {
