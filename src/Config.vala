@@ -205,6 +205,7 @@ public class Config {
     public const string BOOL_ALBUMS_SHOW_MULTIPLE_IMAGES = PATH_SHOTBETTER_PREFS + "/ui/albums_show_multiple_images";
     public const string BOOL_SEARCH_BAR_VISIBLE = PATH_SHOTBETTER_PREFS + "/ui/search_bar_visible";
     public const string STRING_BLOCKED_FOLDERS = PATH_SHOTBETTER_PREFS + "/files/blocked_folders";
+    public const string STRING_SIDEBAR_ORDER = PATH_SHOTBETTER_PREFS + "/ui/sidebar_order";
     
     public const double SLIDESHOW_DELAY_MAX = 30.0;
     public const double SLIDESHOW_DELAY_MIN = 1.0;
@@ -679,6 +680,39 @@ public class Config {
         }
         
         return set_blocked_folders(folders);
+    }
+    
+    public Gee.List<string> get_sidebar_order() {
+        Gee.ArrayList<string> order = new Gee.ArrayList<string>();
+        
+        string? stored = get_string(STRING_SIDEBAR_ORDER);
+        if (stored != null) {
+            foreach (string item in stored.split(";")) {
+                string key = item.strip();
+                if (!is_string_empty(key) && !order.contains(key))
+                    order.add(key);
+            }
+        }
+        
+        return order;
+    }
+    
+    public bool set_sidebar_order(Gee.Collection<string> order) {
+        Gee.ArrayList<string> keys = new Gee.ArrayList<string>();
+        StringBuilder text = new StringBuilder();
+        
+        foreach (string key in order) {
+            string stripped = key.strip();
+            if (is_string_empty(stripped) || keys.contains(stripped))
+                continue;
+            
+            if (text.len > 0)
+                text.append(";");
+            text.append(stripped);
+            keys.add(stripped);
+        }
+        
+        return set_string(STRING_SIDEBAR_ORDER, text.str);
     }
     
     public bool is_file_blocked(File file) {

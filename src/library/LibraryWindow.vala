@@ -172,6 +172,8 @@ public class LibraryWindow : AppWindow {
     private Searches.Branch saved_search_branch = new Searches.Branch();
     
     private Gee.HashMap<Page, Sidebar.Entry> page_map = new Gee.HashMap<Page, Sidebar.Entry>();
+    private Gee.HashMap<Sidebar.Branch, string> sidebar_branch_keys =
+        new Gee.HashMap<Sidebar.Branch, string>();
     
     // Dynamically added/removed pages
     private Gee.HashMap<Page, PageLayout> page_layouts = new Gee.HashMap<Page, PageLayout>();
@@ -227,9 +229,22 @@ public class LibraryWindow : AppWindow {
         sidebar_tree.graft(camera_branch, SidebarRootPosition.CAMERAS);
         sidebar_tree.graft(saved_search_branch, SidebarRootPosition.SAVED_SEARCH);
         
+        sidebar_branch_keys.set(library_branch, "library");
+        sidebar_branch_keys.set(tags_branch, "tags");
+        sidebar_branch_keys.set(trash_branch, "trash");
+        sidebar_branch_keys.set(events_branch, "events");
+        sidebar_branch_keys.set(albums_branch, "albums");
+        sidebar_branch_keys.set(offline_branch, "offline");
+        sidebar_branch_keys.set(favorites_branch, "favorites");
+        sidebar_branch_keys.set(last_import_branch, "last-import");
+        sidebar_branch_keys.set(import_queue_branch, "import-queue");
+        sidebar_branch_keys.set(camera_branch, "cameras");
+        sidebar_branch_keys.set(saved_search_branch, "saved-search");
+        
         Plugins.Notifier.get_instance().pluggable_activation.connect(on_pluggable_activation);
         update_plugin_views();
         update_people_branch();
+        apply_sidebar_order();
         
         ocr_panel.boxes_toggled.connect(on_ocr_boxes_toggled);
         
@@ -329,8 +344,10 @@ public class LibraryWindow : AppWindow {
             & Spit.MediaAnalysis.Capabilities.FACES) != 0;
         
         if (enabled && !people_branch_grafted) {
+            sidebar_branch_keys.set(people_branch, "people");
             sidebar_tree.graft(people_branch, SidebarRootPosition.PEOPLE);
             people_branch_grafted = true;
+            apply_sidebar_order();
         } else if (!enabled && people_branch_grafted) {
             if (get_current_page() is People.PersonPage)
                 switch_to_page(library_branch.get_main_page());
@@ -367,7 +384,9 @@ public class LibraryWindow : AppWindow {
             if (!plugin_view_branches.has_key(id)) {
                 PluginViewBranch branch = new PluginViewBranch(descriptor);
                 plugin_view_branches.set(id, branch);
+                sidebar_branch_keys.set(branch, "plugin:" + id);
                 sidebar_tree.graft(branch, SidebarRootPosition.PLUGIN_VIEWS);
+                apply_sidebar_order();
             }
         }
         
@@ -386,6 +405,51 @@ public class LibraryWindow : AppWindow {
             sidebar_tree.prune(branch);
             plugin_view_branches.unset(id);
         }
+    }
+    
+    // Applies the saved root order to the grafted sidebar branches.  Keys for
+    // branches that are not currently grafted are ignored until they appear.
+    private void apply_sidebar_order() {
+        Gee.List<Sidebar.Branch> current = sidebar_tree.get_root_branches();
+        Gee.HashMap<string, Sidebar.Branch> by_key =
+            new Gee.HashMap<string, Sidebar.Branch>();
+        foreach (Sidebar.Branch branch in current) {
+            string? key = sidebar_branch_keys.get(branch);
+            if (key != null)
+                by_key.set(key, branch);
+        }
+        
+        Gee.ArrayList<Sidebar.Branch> ordered = new Gee.ArrayList<Sidebar.Branch>();
+        foreach (string key in Config.get_instance().get_sidebar_order()) {
+            Sidebar.Branch? branch = by_key.get(key);
+            if (branch == null)
+                continue;
+            
+            ordered.add(branch);
+            by_key.unset(key);
+        }
+        
+        // New or not-yet-saved branches keep their current relative order.
+        foreach (Sidebar.Branch branch in current) {
+            string? key = sidebar_branch_keys.get(branch);
+            if (key == null || by_key.has_key(key))
+                ordered.add(branch);
+        }
+        
+        sidebar_tree.reorder_roots(ordered);
+    }
+    
+    public Gee.List<Sidebar.Branch> get_sidebar_root_branches() {
+        return sidebar_tree.get_root_branches();
+    }
+    
+    public string? get_sidebar_branch_key(Sidebar.Branch branch) {
+        return sidebar_branch_keys.get(branch);
+    }
+    
+    public void set_sidebar_order(Gee.List<string> keys) {
+        Config.get_instance().set_sidebar_order(keys);
+        apply_sidebar_order();
     }
     
     private void on_library_monitor_installed(LibraryMonitor monitor) {

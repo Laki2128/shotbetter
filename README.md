@@ -83,7 +83,8 @@ different schema and should not be copied this way.
 The left side is the sidebar. **Library** shows everything in your catalogue.
 **Last Import** shows the most recent import. **Events** groups photos by date.
 **Tags** holds the tags you create. Connected cameras appear in the sidebar as
-well, and **Wastebasket** holds deleted photos until you empty it.
+well, and **Wastebasket** holds deleted photos until you empty it. Reorder the
+sidebar sections in **Edit > Preferences > Sidebar**; changes apply immediately.
 
 The main area shows thumbnails or a single photo. The toolbar at the bottom
 changes depending on what you have selected. To the left of the zoom slider it

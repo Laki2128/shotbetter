@@ -315,6 +315,88 @@ public class Sidebar.Tree : Gtk.TreeView {
         expand_to_path(path);
     }
     
+    public Sidebar.Entry? get_selected_entry() {
+        Gtk.TreePath? path = get_selected_path();
+        if (path == null)
+            return null;
+        
+        EntryWrapper? wrapper = get_wrapper_at_path(path);
+        
+        return (wrapper != null) ? wrapper.entry : null;
+    }
+    
+    // Returns the grafted branches in the order their roots appear in the tree.
+    public Gee.List<Sidebar.Branch> get_root_branches() {
+        Gee.ArrayList<Sidebar.Branch> roots = new Gee.ArrayList<Sidebar.Branch>();
+        
+        Gtk.TreeIter iter;
+        bool found = store.get_iter_first(out iter);
+        while (found) {
+            RootWrapper? root_wrapper = get_wrapper_at_iter(iter) as RootWrapper;
+            if (root_wrapper != null) {
+                Sidebar.Branch? branch = find_branch_for_root(root_wrapper.entry);
+                if (branch != null)
+                    roots.add(branch);
+            }
+            
+            found = store.iter_next(ref iter);
+        }
+        
+        return roots;
+    }
+    
+    private Sidebar.Branch? find_branch_for_root(Sidebar.Entry entry) {
+        foreach (Sidebar.Branch branch in branches.keys) {
+            if (branch.get_root() == entry)
+                return branch;
+        }
+        
+        return null;
+    }
+    
+    // Reorders the grafted roots to match the supplied branch list.  Branches
+    // that are not currently grafted are ignored; branches missing from the
+    // list keep their current place at the top.
+    public void reorder_roots(Gee.List<Sidebar.Branch> ordered) {
+        Sidebar.Entry? selected = get_selected_entry();
+        
+        // move_before(NULL) appends, so walking the desired order front to back
+        // leaves the roots in that order.
+        foreach (Sidebar.Branch branch in ordered) {
+            if (!has_wrapper(branch.get_root()))
+                continue;
+            
+            EntryWrapper? wrapper = get_wrapper(branch.get_root());
+            if (wrapper == null)
+                continue;
+            
+            Gtk.TreeIter iter = wrapper.get_iter();
+            store.move_before(ref iter, null);
+        }
+        
+        // Keep the position table in step with the new row order.  associate_branch()
+        // uses these values when a hidden branch is shown later.
+        int position = 0;
+        Gtk.TreeIter iter;
+        bool found = store.get_iter_first(out iter);
+        while (found) {
+            RootWrapper? wrapper = get_wrapper_at_iter(iter) as RootWrapper;
+            if (wrapper != null) {
+                wrapper.root_position = position;
+                
+                Sidebar.Branch? branch = find_branch_for_root(wrapper.entry);
+                if (branch != null)
+                    branches.set(branch, position);
+            }
+            
+            position++;
+            found = store.iter_next(ref iter);
+        }
+        
+        if (selected != null)
+            place_cursor(selected, true);
+    }
+    
     public void graft(Sidebar.Branch branch, int position) requires (position >= 0) {
         assert(!branches.has_key(branch));
         

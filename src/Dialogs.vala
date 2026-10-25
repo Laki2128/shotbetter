@@ -1799,6 +1799,10 @@ public class PreferencesDialog {
     private Gtk.Button face_scan_button;
     private Gtk.Button face_pause_button;
     private Gtk.Button face_delete_button;
+    private Gtk.ListStore sidebar_order_store;
+    private Gtk.TreeView sidebar_order_view;
+    private Gtk.Button sidebar_up_button;
+    private Gtk.Button sidebar_down_button;
 
     private PreferencesDialog() {
         builder = AppWindow.create_builder();
@@ -1867,6 +1871,7 @@ public class PreferencesDialog {
         
         notebook = builder.get_object("notebook1") as Gtk.Notebook;
         setup_faces_section();
+        setup_sidebar_section();
         
         setup_blocked_folders();
         populate_preference_options();
@@ -2013,6 +2018,143 @@ public class PreferencesDialog {
         
         if (paused)
             face_status.set_text(_("Face analysis paused."));
+    }
+    
+    private void setup_sidebar_section() {
+        Gtk.VBox page = new Gtk.VBox(false, 8);
+        page.set_border_width(12);
+        
+        Gtk.Label heading = new Gtk.Label(null);
+        heading.set_markup("<b>%s</b>".printf(_("Sidebar")));
+        heading.set_alignment(0, 0.5f);
+        page.pack_start(heading, false, false, 0);
+        
+        Gtk.Label note = new Gtk.Label(
+            _("Choose the order of the sections in the sidebar.  Select a section and " +
+            "move it up or down; the change is applied immediately."));
+        note.set_line_wrap(true);
+        note.set_alignment(0, 0.5f);
+        page.pack_start(note, false, false, 0);
+        
+        sidebar_order_store = new Gtk.ListStore(2, typeof(string), typeof(string));
+        sidebar_order_view = new Gtk.TreeView.with_model(sidebar_order_store);
+        sidebar_order_view.set_headers_visible(false);
+        sidebar_order_view.set_enable_search(false);
+        
+        Gtk.CellRendererText renderer = new Gtk.CellRendererText();
+        Gtk.TreeViewColumn column = new Gtk.TreeViewColumn();
+        column.pack_start(renderer, true);
+        column.add_attribute(renderer, "text", 1);
+        sidebar_order_view.append_column(column);
+        
+        Gtk.ScrolledWindow scroll = new Gtk.ScrolledWindow(null, null);
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
+        scroll.set_shadow_type(Gtk.ShadowType.IN);
+        scroll.set_size_request(300, 220);
+        scroll.add(sidebar_order_view);
+        page.pack_start(scroll, true, true, 0);
+        
+        Gtk.HBox buttons = new Gtk.HBox(false, 6);
+        sidebar_up_button = new Gtk.Button.with_mnemonic(_("Move _Up"));
+        sidebar_up_button.clicked.connect(on_sidebar_move_up);
+        buttons.pack_start(sidebar_up_button, false, false, 0);
+        
+        sidebar_down_button = new Gtk.Button.with_mnemonic(_("Move _Down"));
+        sidebar_down_button.clicked.connect(on_sidebar_move_down);
+        buttons.pack_start(sidebar_down_button, false, false, 0);
+        
+        page.pack_start(buttons, false, false, 0);
+        
+        sidebar_order_view.get_selection().changed.connect(update_sidebar_buttons);
+        
+        notebook.append_page(page, new Gtk.Label(_("Sidebar")));
+        page.show_all();
+        
+        refresh_sidebar_order();
+    }
+    
+    private void refresh_sidebar_order() {
+        if (sidebar_order_store == null)
+            return;
+        
+        sidebar_order_store.clear();
+        
+        foreach (Sidebar.Branch branch in LibraryWindow.get_app().get_sidebar_root_branches()) {
+            string? key = LibraryWindow.get_app().get_sidebar_branch_key(branch);
+            if (key == null)
+                continue;
+            
+            Gtk.TreeIter iter;
+            sidebar_order_store.append(out iter);
+            sidebar_order_store.set(iter, 0, key, 1, branch.get_root().get_sidebar_name());
+        }
+        
+        Gtk.TreeIter first;
+        if (sidebar_order_store.get_iter_first(out first))
+            sidebar_order_view.get_selection().select_iter(first);
+        
+        update_sidebar_buttons();
+    }
+    
+    private void update_sidebar_buttons() {
+        if (sidebar_up_button == null || sidebar_down_button == null)
+            return;
+        
+        Gtk.TreeModel model;
+        Gtk.TreeIter iter;
+        bool selected = sidebar_order_view.get_selection().get_selected(out model, out iter);
+        int index = selected ? int.parse(model.get_path(iter).to_string()) : -1;
+        int count = sidebar_order_store.iter_n_children(null);
+        
+        sidebar_up_button.set_sensitive(index > 0);
+        sidebar_down_button.set_sensitive(index >= 0 && index < count - 1);
+    }
+    
+    private void on_sidebar_move_up() {
+        move_sidebar_row(-1);
+    }
+    
+    private void on_sidebar_move_down() {
+        move_sidebar_row(1);
+    }
+    
+    private void move_sidebar_row(int delta) {
+        Gtk.TreeModel model;
+        Gtk.TreeIter iter;
+        if (!sidebar_order_view.get_selection().get_selected(out model, out iter))
+            return;
+        
+        int index = int.parse(model.get_path(iter).to_string());
+        int target = index + delta;
+        if (target < 0 || target >= sidebar_order_store.iter_n_children(null))
+            return;
+        
+        Gtk.TreeIter other;
+        if (!sidebar_order_store.iter_nth_child(out other, null, target))
+            return;
+        
+        if (delta < 0)
+            sidebar_order_store.move_before(ref iter, other);
+        else
+            sidebar_order_store.move_after(ref iter, other);
+        
+        Gtk.TreeIter moved;
+        if (sidebar_order_store.iter_nth_child(out moved, null, target))
+            sidebar_order_view.get_selection().select_iter(moved);
+        
+        Gee.ArrayList<string> keys = new Gee.ArrayList<string>();
+        Gtk.TreeIter current;
+        bool found = sidebar_order_store.get_iter_first(out current);
+        while (found) {
+            Value value;
+            sidebar_order_store.get_value(current, 0, out value);
+            keys.add(value.get_string());
+            
+            found = sidebar_order_store.iter_next(ref current);
+        }
+        
+        LibraryWindow.get_app().set_sidebar_order(keys);
+        update_sidebar_buttons();
     }
     
     public void populate_preference_options() {
@@ -2233,6 +2375,7 @@ public class PreferencesDialog {
             preferences_dialog = new PreferencesDialog();
         
         preferences_dialog.populate_preference_options();
+        preferences_dialog.refresh_sidebar_order();
         preferences_dialog.dialog.show_all();
         preferences_dialog.library_dir_button.set_current_folder(AppDirs.get_import_dir().get_path());
 
