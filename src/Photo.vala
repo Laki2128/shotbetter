@@ -4034,6 +4034,12 @@ public class LibraryPhoto : Photo, Flaggable, Monitorable {
         return is_flag_set(FLAG_TRASH);
     }
     
+    // Allows row-only callers such as plugin views to reject trashed photos
+    // without fetching each LibraryPhoto object.
+    public static bool is_trashed_flags(uint64 flags) {
+        return (flags & FLAG_TRASH) != 0;
+    }
+    
     public override void trash() {
         add_flags(FLAG_TRASH);
     }

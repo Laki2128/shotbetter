@@ -419,13 +419,26 @@ public class PhotoTable : DatabaseTable {
     }
     
     public Gee.ArrayList<PhotoRow?> get_all() {
+        return get_all_with_clause(null);
+    }
+    
+    // Used by the undated-photo view so opening it does not load every row in
+    // a large library.  Trash filtering is applied by the caller from flags.
+    public Gee.ArrayList<PhotoRow?> get_undated() {
+        return get_all_with_clause("exposure_time = 0");
+    }
+    
+    private Gee.ArrayList<PhotoRow?> get_all_with_clause(string? where_clause) {
         Sqlite.Statement stmt;
-        int res = db.prepare_v2(
+        string sql =
             "SELECT id, filename, width, height, filesize, timestamp, exposure_time, orientation, "
             + "original_orientation, import_id, event_id, transformations, md5, thumbnail_md5, "
             + "exif_md5, time_created, flags, rating, file_format, title, backlinks, time_reimported, "
-            + "editable_id, metadata_dirty, ocr_text FROM PhotoTable", 
-            -1, out stmt);
+            + "editable_id, metadata_dirty, ocr_text FROM PhotoTable";
+        if (where_clause != null)
+            sql += " WHERE " + where_clause;
+        
+        int res = db.prepare_v2(sql, -1, out stmt);
         assert(res == Sqlite.OK);
         
         Gee.ArrayList<PhotoRow?> all = new Gee.ArrayList<PhotoRow?>();

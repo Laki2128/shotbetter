@@ -533,8 +533,11 @@ host applies the change on the GTK thread as one undoable command and attaches
 photos that had no event to the matching day's event.  This keeps date editing
 inside the host while still letting a view own its own presentation.  The
 bundled `shotbetter-undated` plugin is a complete example: it shows thumbnails,
-lets the user select several photos, accepts a `YYYY-MM-DD` date, and can use
-each photo's file modification time instead.
+lets the user select several photos or all of them, accepts a `YYYY-MM-DD`
+date, can use each photo's file modification time instead, and can automatically
+date undated photos from their file mtime as a persistent option.  Its
+thumbnail loader fetches only the visible range plus a small buffer, one item
+per idle callback, so large libraries open without decoding every photo.
 
 ### 7.3 Slideshow transitions
 

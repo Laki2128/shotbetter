@@ -206,9 +206,15 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   plugin.
 - `plugins/shotbetter-undated/` is the **Undated Photos** view, enabled by
   default. It lists photos whose LIBRARY exposure time is zero, shows
-  thumbnails, and assigns a typed `YYYY-MM-DD` date or each photo's file
-  modification time. The host supplies the list and performs the date change
-  through `Spit.Views.HostInterface.get_undated_photos()` /
+  thumbnails, and assigns a typed `YYYY-MM-DD` date or each photo's current
+  file modification time and date. **Select All** selects the whole list.
+  **Auto from file** persists under the view config key `auto_file_dates` and
+  dates only undated photos from their file mtime. Thumbnails are loaded lazily
+  for the visible range plus a small buffer, one per idle callback; do not
+  restore a loader that fetches every item. `PhotoTable.get_undated()` filters
+  in SQL and `LibraryPhoto.is_trashed_flags()` avoids fetching every photo just
+  to reject trashed rows. The host supplies the list and performs the date
+  change through `Spit.Views.HostInterface.get_undated_photos()` /
   `set_photo_dates()`. `SetPhotoDatesCommand` is undoable and attaches photos
   that had no event to the matching event day. Date changes are stored in the
   catalogue only; never rewrite originals from this view.

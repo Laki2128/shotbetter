@@ -109,21 +109,23 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
         
         try {
             Gdk.Pixbuf? thumbnail = photo.get_thumbnail(size);
-            if (thumbnail == null)
-                return null;
             
-            int width = thumbnail.get_width();
-            int height = thumbnail.get_height();
-            int side = int.min(width, height);
-            int x = (width - side) / 2;
-            int y = (height - side) / 2;
-            
-            Gdk.Pixbuf cropped = new Gdk.Pixbuf.subpixbuf(thumbnail, x, y, side, side);
-            
-            return cropped.scale_simple(size, size, Gdk.InterpType.BILINEAR);
+            return (thumbnail != null) ? make_square_thumbnail(thumbnail, size) : null;
         } catch (Error err) {
             return null;
         }
+    }
+    
+    private static Gdk.Pixbuf make_square_thumbnail(Gdk.Pixbuf thumbnail, int size) {
+        int width = thumbnail.get_width();
+        int height = thumbnail.get_height();
+        int side = int.min(width, height);
+        int x = (width - side) / 2;
+        int y = (height - side) / 2;
+        
+        Gdk.Pixbuf cropped = new Gdk.Pixbuf.subpixbuf(thumbnail, x, y, side, side);
+        
+        return cropped.scale_simple(size, size, Gdk.InterpType.BILINEAR);
     }
     
     public void rename_person(int64 person_id, string? name) {
@@ -253,17 +255,24 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
         Gee.ArrayList<Spit.Views.UndatedPhoto> undated =
             new Gee.ArrayList<Spit.Views.UndatedPhoto>();
         
-        foreach (PhotoRow? row in PhotoTable.get_instance().get_all()) {
-            if (row == null || row.exposure_time != 0)
+        foreach (PhotoRow? row in PhotoTable.get_instance().get_undated()) {
+            if (row == null || LibraryPhoto.is_trashed_flags(row.flags))
                 continue;
             
-            LibraryPhoto photo = LibraryPhoto.global.fetch(row.photo_id);
-            if (photo == null || photo.is_trashed())
-                continue;
+            string path = row.master.filepath ?? "";
+            int64 file_timestamp = (int64) row.master.timestamp;
+            if (!is_string_empty(path)) {
+                try {
+                    FileInfo info = File.new_for_path(path).query_info(
+                        FileAttribute.TIME_MODIFIED, FileQueryInfoFlags.NONE, null);
+                    file_timestamp = (int64) info.get_modification_time().tv_sec;
+                } catch (Error err) {
+                    // Fall back to the modification time recorded during the last scan.
+                }
+            }
             
             undated.add(new Spit.Views.UndatedPhoto(row.photo_id.id,
-                is_string_empty(row.title) ? null : row.title, row.master.filepath ?? "",
-                (int64) row.master.timestamp));
+                is_string_empty(row.title) ? null : row.title, path, file_timestamp));
         }
         
         return undated.to_array();

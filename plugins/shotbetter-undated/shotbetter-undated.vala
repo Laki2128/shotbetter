@@ -103,61 +103,119 @@ private class UndatedDescriptor : Object, Spit.Pluggable,
     }
 }
 
-// Loads thumbnails a few at a time so a large undated collection does not
-// block the GTK main loop when the view is opened.
-private class ThumbnailLoader : Object {
+// Fetches only thumbnails that are visible (plus a small buffer), one per
+// idle callback.  Opening a view with thousands of undated photos therefore
+// does not build thousands of pixbufs or decode off-screen images.
+private class UndatedThumbnailLoader : Object {
+    private const int PRELOAD_ITEMS = 8;
+    private const int INITIAL_ITEMS = 40;
+    
     private Spit.Views.HostInterface host;
     private Gtk.ListStore? model = null;
+    private Gtk.IconView? view = null;
     private int64[] ids = new int64[0];
+    private bool[] requested = new bool[0];
+    private bool[] loaded = new bool[0];
     private int size = 0;
     private int column = 0;
-    private int index = 0;
     private uint generation = 0;
+    private uint timeout_id = 0;
     
-    public ThumbnailLoader(Spit.Views.HostInterface host) {
+    public UndatedThumbnailLoader(Spit.Views.HostInterface host) {
         this.host = host;
     }
     
     public void cancel() {
         generation++;
+        
+        if (timeout_id != 0) {
+            Source.remove(timeout_id);
+            timeout_id = 0;
+        }
     }
     
-    public void start(Gtk.ListStore model, int64[] ids, int size, int column) {
-        generation++;
-        uint current_generation = generation;
+    public void start(Gtk.ListStore model, Gtk.IconView view, int64[] ids, int size,
+        int column) {
+        cancel();
         this.model = model;
+        this.view = view;
         this.ids = ids;
         this.size = size;
         this.column = column;
-        index = 0;
+        requested = new bool[ids.length];
+        loaded = new bool[ids.length];
         
-        if (ids.length == 0)
+        schedule();
+    }
+    
+    public void schedule() {
+        if (timeout_id != 0)
             return;
         
-        GLib.Idle.add(() => {
+        timeout_id = Timeout.add(30, () => {
+            timeout_id = 0;
+            load_visible();
+            
+            return false;
+        });
+    }
+    
+    private void load_visible() {
+        if (view == null || model == null || ids.length == 0)
+            return;
+        
+        int first = 0;
+        int last = int.min(ids.length - 1, INITIAL_ITEMS - 1);
+        Gtk.TreePath start_path;
+        Gtk.TreePath end_path;
+        if (view.get_visible_range(out start_path, out end_path)) {
+            int start = path_index(start_path);
+            int end = path_index(end_path);
+            if (start >= 0 && end >= start) {
+                first = int.max(0, start - PRELOAD_ITEMS);
+                last = int.min(ids.length - 1, end + PRELOAD_ITEMS);
+            }
+        }
+        
+        for (int i = first; i <= last; i++)
+            request(i);
+    }
+    
+    private void request(int index) {
+        if (requested[index] || loaded[index])
+            return;
+        
+        requested[index] = true;
+        uint current_generation = generation;
+        int slot = index;
+        Idle.add(() => {
             if (current_generation != generation)
                 return false;
             
-            Gtk.ListStore? target = this.model;
+            requested[slot] = false;
+            Gtk.ListStore? target = model;
             if (target == null)
                 return false;
             
-            int start = index;
-            int end = int.min(start + 4, ids.length);
-            index = end;
+            Gdk.Pixbuf? pixbuf = host.get_photo_thumbnail(ids[slot], size);
+            loaded[slot] = true;
+            if (pixbuf == null)
+                return false;
             
-            for (int current = start; current < end; current++) {
-                Gdk.Pixbuf? pixbuf = host.get_photo_thumbnail(ids[current], size);
-                if (pixbuf == null)
-                    continue;
-                
-                Gtk.TreeIter iter;
-                if (target.get_iter_from_string(out iter, current.to_string()))
-                    target.set(iter, column, pixbuf, -1);
-            }
+            Gtk.TreeIter iter;
+            if (target.get_iter_from_string(out iter, slot.to_string()))
+                target.set(iter, column, pixbuf, -1);
             
-            return index < ids.length;
-        }, GLib.Priority.LOW);
+            return false;
+        }, Priority.DEFAULT_IDLE);
+    }
+    
+    private static int path_index(Gtk.TreePath path) {
+        int index = -1;
+        if (!int.try_parse(path.to_string(), out index))
+            return -1;
+        
+        return index;
     }
 }
 
@@ -171,17 +229,22 @@ private class UndatedView : Gtk.VBox {
     private Gtk.Entry date_entry;
     private Gtk.Button set_button;
     private Gtk.Button file_date_button;
+    private Gtk.CheckButton auto_file_date_check;
     private Gtk.Label count_label = new Gtk.Label("");
     private Gtk.Label status_label = new Gtk.Label("");
-    private ThumbnailLoader thumbnails;
+    private UndatedThumbnailLoader thumbnails;
+    private Gdk.Pixbuf placeholder;
     
     private Spit.Views.UndatedPhoto[] photos = new Spit.Views.UndatedPhoto[0];
     private int64[] photo_ids = new int64[0];
     private int64[] file_times = new int64[0];
+    private bool auto_file_dates = false;
+    private bool auto_date_scheduled = false;
     
     public UndatedView(Spit.Views.HostInterface host) {
         this.host = host;
-        thumbnails = new ThumbnailLoader(host);
+        thumbnails = new UndatedThumbnailLoader(host);
+        placeholder = create_placeholder();
         
         set_border_width(0);
         set_spacing(0);
@@ -241,9 +304,24 @@ private class UndatedView : Gtk.VBox {
         
         file_date_button = new Gtk.Button.with_label(_("Use File Date"));
         file_date_button.set_tooltip_text(
-            _("Use each selected photo's file modification date"));
+            _("Use each selected photo's file modification date and time"));
         file_date_button.clicked.connect(apply_file_dates);
         bar.pack_start(file_date_button, false, false, 0);
+        
+        Gtk.Button select_all_button = new Gtk.Button.with_label(_("Select All"));
+        select_all_button.set_tooltip_text(_("Select every undated photo"));
+        select_all_button.clicked.connect(() => {
+            icon_view.select_all();
+            on_selection_changed();
+        });
+        bar.pack_start(select_all_button, false, false, 0);
+        
+        auto_file_date_check = new Gtk.CheckButton.with_label(_("Auto from file"));
+        auto_file_date_check.set_tooltip_text(
+            _("Automatically date undated photos from their file modification time and date"));
+        auto_file_date_check.set_active(host.get_config_bool("auto_file_dates", false));
+        auto_file_date_check.toggled.connect(on_auto_file_dates_toggled);
+        bar.pack_start(auto_file_date_check, false, false, 0);
         
         Gtk.Button refresh_button = new Gtk.Button.with_label(_("Refresh"));
         refresh_button.set_tooltip_text(_("Look for undated photos again"));
@@ -265,12 +343,15 @@ private class UndatedView : Gtk.VBox {
         icon_view.set_column_spacing(4);
         icon_view.selection_changed.connect(on_selection_changed);
         icon_view.item_activated.connect(on_item_activated);
+        icon_view.size_allocate.connect((allocation) => thumbnails.schedule());
         
         Gtk.ScrolledWindow scrolled = new Gtk.ScrolledWindow(null, null);
         scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
         scrolled.set_shadow_type(Gtk.ShadowType.IN);
         scrolled.add(icon_view);
         scrolled.set_size_request(-1, 320);
+        scrolled.get_vadjustment().value_changed.connect(() => thumbnails.schedule());
+        scrolled.get_hadjustment().value_changed.connect(() => thumbnails.schedule());
         
         return scrolled;
     }
@@ -287,6 +368,7 @@ private class UndatedView : Gtk.VBox {
         thumbnails.cancel();
         model.clear();
         
+        auto_file_dates = auto_file_date_check.active;
         photos = host.get_undated_photos();
         photo_ids = new int64[photos.length];
         file_times = new int64[photos.length];
@@ -300,13 +382,13 @@ private class UndatedView : Gtk.VBox {
             string tooltip = photo.path;
             if (photo.file_timestamp > 0) {
                 tooltip = "%s\n%s".printf(tooltip,
-                    _("File date: %s").printf(format_date(photo.file_timestamp)));
+                    _("File modification time: %s").printf(
+                        format_file_timestamp(photo.file_timestamp)));
             }
             
             Gtk.TreeIter iter;
             model.append(out iter);
-            model.set(iter, 0, make_placeholder(),
-                1, name, 2, tooltip, -1);
+            model.set(iter, 0, placeholder, 1, name, 2, tooltip, -1);
         }
         
         count_label.set_text(ngettext("%d undated photo", "%d undated photos",
@@ -324,16 +406,17 @@ private class UndatedView : Gtk.VBox {
                 _("Every photo in the library has a date. Use Refresh after importing more photos."));
         }
         
-        thumbnails.start(model, photo_ids, THUMB_SIZE, 0);
+        thumbnails.start(model, icon_view, photo_ids, THUMB_SIZE, 0);
         on_selection_changed();
+        schedule_file_date_fill();
     }
     
-    private Gdk.Pixbuf make_placeholder() {
-        Gdk.Pixbuf placeholder = new Gdk.Pixbuf(Gdk.Colorspace.RGB, true, 8,
+    private Gdk.Pixbuf create_placeholder() {
+        Gdk.Pixbuf blank = new Gdk.Pixbuf(Gdk.Colorspace.RGB, true, 8,
             THUMB_SIZE, THUMB_SIZE);
-        placeholder.fill(0x00000000);
+        blank.fill(0x00000000);
         
-        return placeholder;
+        return blank;
     }
     
     private static string display_name(Spit.Views.UndatedPhoto photo) {
@@ -360,6 +443,49 @@ private class UndatedView : Gtk.VBox {
             selected).printf(selected));
     }
     
+    private void on_auto_file_dates_toggled() {
+        auto_file_dates = auto_file_date_check.active;
+        host.set_config_bool("auto_file_dates", auto_file_dates);
+        
+        if (auto_file_dates)
+            schedule_file_date_fill();
+    }
+    
+    private void schedule_file_date_fill() {
+        if (!auto_file_dates || auto_date_scheduled)
+            return;
+        
+        int64[] ids = new int64[0];
+        int64[] stamps = new int64[0];
+        for (int i = 0; i < photo_ids.length; i++) {
+            if (file_times[i] <= 0)
+                continue;
+            
+            ids += photo_ids[i];
+            stamps += file_times[i];
+        }
+        
+        if (ids.length == 0)
+            return;
+        
+        auto_date_scheduled = true;
+        Idle.add(() => {
+            auto_date_scheduled = false;
+            if (!auto_file_dates)
+                return false;
+            
+            int count = ids.length;
+            host.set_photo_dates(ids, stamps);
+            refresh();
+            status_label.set_text(ngettext(
+                "Dated %d photo from its file date and time.",
+                "Dated %d photos from their file dates and times.",
+                count).printf(count));
+            
+            return false;
+        });
+    }
+    
     private void on_item_activated(Gtk.TreePath path) {
         int index = path_index(path);
         if (index >= 0 && index < photo_ids.length)
@@ -367,9 +493,11 @@ private class UndatedView : Gtk.VBox {
     }
     
     private static int path_index(Gtk.TreePath path) {
-        unowned int[] indices = path.get_indices();
+        int index = -1;
+        if (!int.try_parse(path.to_string(), out index))
+            return -1;
         
-        return (indices.length > 0) ? indices[0] : -1;
+        return index;
     }
     
     private int selected_count() {
@@ -450,8 +578,8 @@ private class UndatedView : Gtk.VBox {
         host.set_photo_dates(ids, stamps);
         int count = ids.length;
         refresh();
-        status_label.set_text(ngettext("Dated %d photo from its file date.",
-            "Dated %d photos from their file dates.", count).printf(count));
+        status_label.set_text(ngettext("Dated %d photo from its file date and time.",
+            "Dated %d photos from their file dates and times.", count).printf(count));
     }
     
     private static string today_string() {
@@ -460,10 +588,10 @@ private class UndatedView : Gtk.VBox {
         return "%04d-%02d-%02d".printf(now.year + 1900, now.month + 1, now.day);
     }
     
-    private static string format_date(int64 timestamp) {
+    private static string format_file_timestamp(int64 timestamp) {
         GLib.DateTime date = new GLib.DateTime.from_unix_local(timestamp);
         
-        return date.format("%Y-%m-%d");
+        return date.format("%Y-%m-%d %H:%M");
     }
     
     private static bool parse_date(string text, out time_t timestamp) {

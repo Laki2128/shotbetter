@@ -115,9 +115,11 @@ the copy to keep and move the rest to the Shotbetter trash.
 
 If a photo was imported without a date, open **Undated Photos** in the
 sidebar. Select one or more photos, type a date such as `2026-11-01`, and press
-Enter. **Today** fills in today's date, and **Use File Date** applies each
-photo's file modification time. The change is stored in the library only and
-can be undone with **Edit > Undo**.
+Enter. **Select All** chooses every undated photo. **Today** fills in today's
+date, and **Use File Date** applies each photo's current file modification date
+and time. Enable **Auto from file** to date new undated photos from their file
+modification time automatically; it leaves already dated photos alone. The
+change is stored in the library only and can be undone with **Edit > Undo**.
 
 RAW files are not supported in this build. Shotbetter skips them during import
 and ignores RAW entries left over from older libraries. JPEG, PNG, TIFF, BMP,
