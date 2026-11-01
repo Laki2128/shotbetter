@@ -113,6 +113,12 @@ open it from the sidebar. It groups photos by full-file hash or by the same
 embedded image preview, which also catches copies whose metadata changed. Mark
 the copy to keep and move the rest to the Shotbetter trash.
 
+If a photo was imported without a date, open **Undated Photos** in the
+sidebar. Select one or more photos, type a date such as `2026-11-01`, and press
+Enter. **Today** fills in today's date, and **Use File Date** applies each
+photo's file modification time. The change is stored in the library only and
+can be undone with **Edit > Undo**.
+
 RAW files are not supported in this build. Shotbetter skips them during import
 and ignores RAW entries left over from older libraries. JPEG, PNG, TIFF, BMP,
 GIF, WebP, AVIF, HEIF and JPEG XL files are imported when the corresponding

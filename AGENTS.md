@@ -204,6 +204,14 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   presents groups, lets the user mark one copy to keep, and calls the host's
   trash command for the rest. Never do direct database deletion from the
   plugin.
+- `plugins/shotbetter-undated/` is the **Undated Photos** view, enabled by
+  default. It lists photos whose LIBRARY exposure time is zero, shows
+  thumbnails, and assigns a typed `YYYY-MM-DD` date or each photo's file
+  modification time. The host supplies the list and performs the date change
+  through `Spit.Views.HostInterface.get_undated_photos()` /
+  `set_photo_dates()`. `SetPhotoDatesCommand` is undoable and attaches photos
+  that had no event to the matching event day. Date changes are stored in the
+  catalogue only; never rewrite originals from this view.
 
 ## Current face recognition integration
 

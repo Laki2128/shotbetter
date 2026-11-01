@@ -19,7 +19,7 @@
  */
 namespace Spit.Views {
 
-public const int CURRENT_INTERFACE = 2;
+public const int CURRENT_INTERFACE = 3;
 
 /**
  * A lightweight person record for views.  The host owns the database and
@@ -61,6 +61,27 @@ public class DuplicatePhoto : Object {
 }
 
 /**
+ * One photo that has no exposure date in the library.
+ *
+ * The host supplies the plain values so a view can present the photo and offer
+ * a quick way to assign a date without touching the database directly.
+ */
+public class UndatedPhoto : Object {
+    public int64 id { get; private set; }
+    public string? title { get; private set; }
+    public string path { get; private set; }
+    // File modification time at the last scan, or 0 when it is unavailable.
+    public int64 file_timestamp { get; private set; }
+    
+    public UndatedPhoto(int64 id, string? title, string path, int64 file_timestamp) {
+        this.id = id;
+        this.title = title;
+        this.path = path;
+        this.file_timestamp = file_timestamp;
+    }
+}
+
+/**
  * A group of photos with identical file-content hashes.
  */
 public class DuplicateGroup : Object {
@@ -91,6 +112,19 @@ public interface HostInterface : Spit.HostInterface {
     public abstract void open_photo(int64 photo_id);
     public abstract DuplicateGroup[] get_duplicate_groups();
     public abstract void trash_photos(int64[] photo_ids);
+    
+    /**
+     * Returns the photos whose library exposure time is still unset (zero).
+     */
+    public abstract UndatedPhoto[] get_undated_photos();
+    
+    /**
+     * Assigns exposure times to photos.  The two arrays must have the same
+     * length; each timestamp is applied to the matching photo ID.  The host
+     * performs the change on the GTK thread as one undoable command and
+     * attaches photos that had no event to a suitable event.
+     */
+    public abstract void set_photo_dates(int64[] photo_ids, int64[] timestamps);
     
     //
     // For future expansion.

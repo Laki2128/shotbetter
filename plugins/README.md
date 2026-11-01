@@ -46,6 +46,7 @@ Core extension points:
 | --- | --- |
 | `Spit.Transitions.Descriptor` | Slideshow transitions |
 | `Spit.MediaAnalysis.Descriptor` | OCR, labels, faces, captions, embeddings and quality |
+| `Spit.Views.Descriptor` | Optional sidebar views such as Undated Photos and Find Duplicates |
 
 A plugin module implements:
 

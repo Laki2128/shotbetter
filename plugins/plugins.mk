@@ -5,7 +5,8 @@ PLUGINS := \
 	shotbetter-find-duplicates \
 	shotbetter-labels \
 	shotbetter-ocr \
-	shotbetter-transitions
+	shotbetter-transitions \
+	shotbetter-undated
 
 PLUGINS_RC := \
 	plugins/shotbetter-transitions/slideshow-plugin.png

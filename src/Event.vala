@@ -666,6 +666,31 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
             global.add_many(to_add);
     }
     
+    /**
+     * Adds photos that currently have no event to a matching event (or a new
+     * event) after their exposure time has been set.  This is used by the
+     * undated-photo view; importing uses the same generate_many_events path.
+     */
+    public static void generate_events_for_unassigned(Gee.Collection<MediaSource> sources) {
+        Gee.ArrayList<MediaSource> unassigned = new Gee.ArrayList<MediaSource>();
+        foreach (MediaSource media in sources) {
+            if (media.get_event() == null && media.get_exposure_time() != 0)
+                unassigned.add(media);
+        }
+        
+        if (unassigned.size == 0)
+            return;
+        
+        ViewCollection events_so_far = new ViewCollection("Events for newly dated photos");
+        foreach (DataObject object in global.get_all()) {
+            Event? event = object as Event;
+            if (event != null)
+                events_so_far.add(new EventView(event));
+        }
+        
+        generate_many_events(unassigned, events_so_far);
+    }
+    
     public EventID get_event_id() {
         return event_id;
     }

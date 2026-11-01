@@ -1201,6 +1201,64 @@ public class AdjustDateTimePhotosCommand : MultipleDataSourceCommand {
     }
 }
 
+// Assigns an explicit exposure time to a set of photos.  This is used by the
+// undated-photos plugin view, where photos come from the whole library rather
+// than from a DataView selection.
+public class SetPhotoDatesCommand : PageCommand {
+    private LibraryPhoto[] photos;
+    private time_t[] times;
+    private Gee.HashMap<LibraryPhoto, time_t?> old_times =
+        new Gee.HashMap<LibraryPhoto, time_t?>();
+    // Photos that had no event before the command ran.  Their generated event
+    // assignments are removed again on undo.
+    private Gee.HashSet<LibraryPhoto> unassigned = new Gee.HashSet<LibraryPhoto>();
+    
+    public SetPhotoDatesCommand(LibraryPhoto[] photos, time_t[] times) {
+        base(_("Set Photo Date"), "");
+        
+        assert(photos.length == times.length);
+        
+        this.photos = photos;
+        this.times = times;
+        
+        for (int i = 0; i < photos.length; i++) {
+            LibraryPhoto photo = photos[i];
+            old_times.set(photo, photo.get_exposure_time());
+            if (!photo.get_event_id().is_valid())
+                unassigned.add(photo);
+        }
+    }
+    
+    public override void execute() {
+        Gee.ArrayList<MediaSource> to_assign = new Gee.ArrayList<MediaSource>();
+        
+        for (int i = 0; i < photos.length; i++) {
+            LibraryPhoto photo = photos[i];
+            photo.set_exposure_time(times[i]);
+            
+            if (times[i] != 0 && unassigned.contains(photo)
+                && !photo.get_event_id().is_valid()) {
+                to_assign.add(photo);
+            }
+        }
+        
+        if (to_assign.size > 0)
+            Event.generate_events_for_unassigned(to_assign);
+    }
+    
+    public override void undo() {
+        // Remove photos from events created by this command before restoring
+        // their original (undated) exposure time.
+        foreach (LibraryPhoto photo in unassigned) {
+            if (photo.get_event_id().is_valid())
+                photo.set_event(null);
+        }
+        
+        for (int i = 0; i < photos.length; i++)
+            photos[i].set_exposure_time(old_times.get(photos[i]));
+    }
+}
+
 public class AddTagsCommand : PageCommand {
     private Gee.HashMap<SourceProxy, Gee.ArrayList<MediaSource>> map =
         new Gee.HashMap<SourceProxy, Gee.ArrayList<MediaSource>>();

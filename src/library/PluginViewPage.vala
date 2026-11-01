@@ -248,6 +248,45 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
             AppWindow.get_command_manager().execute(
                 new TrashUntrashPhotosCommand(sources, true));
     }
+    
+    public Spit.Views.UndatedPhoto[] get_undated_photos() {
+        Gee.ArrayList<Spit.Views.UndatedPhoto> undated =
+            new Gee.ArrayList<Spit.Views.UndatedPhoto>();
+        
+        foreach (PhotoRow? row in PhotoTable.get_instance().get_all()) {
+            if (row == null || row.exposure_time != 0)
+                continue;
+            
+            LibraryPhoto photo = LibraryPhoto.global.fetch(row.photo_id);
+            if (photo == null || photo.is_trashed())
+                continue;
+            
+            undated.add(new Spit.Views.UndatedPhoto(row.photo_id.id,
+                is_string_empty(row.title) ? null : row.title, row.master.filepath ?? "",
+                (int64) row.master.timestamp));
+        }
+        
+        return undated.to_array();
+    }
+    
+    public void set_photo_dates(int64[] photo_ids, int64[] timestamps) {
+        if (photo_ids.length == 0 || photo_ids.length != timestamps.length)
+            return;
+        
+        LibraryPhoto[] photos = new LibraryPhoto[0];
+        time_t[] times = new time_t[0];
+        for (int i = 0; i < photo_ids.length; i++) {
+            LibraryPhoto photo = LibraryPhoto.global.fetch(PhotoID(photo_ids[i]));
+            if (photo == null || photo.is_trashed())
+                continue;
+            
+            photos += photo;
+            times += (time_t) timestamps[i];
+        }
+        
+        if (photos.length > 0)
+            AppWindow.get_command_manager().execute(new SetPhotoDatesCommand(photos, times));
+    }
 }
 
 public class PluginViewPage : Page, SearchablePage {

@@ -188,6 +188,11 @@ landmarks, confidence and an L2-normalized embedding, plus the model ID.
 deliberately returns no results. Use it as a starting point for local
 classifiers.
 
+`plugins/shotbetter-undated/` is the **Undated Photos** sidebar view. It is a
+good example of a view that displays library data and asks the host to make an
+undoable change: it lists photos with a zero exposure time and calls
+`Spit.Views.HostInterface.set_photo_dates()` for the selected thumbnails.
+
 ### Optional settings UI
 
 A pluggable can optionally implement `Spit.Configurable` in addition to its
@@ -471,7 +476,7 @@ The interface is in `src/plugins/ViewInterfaces.vala`:
 
 ```vala
 namespace Spit.Views {
-    public const int CURRENT_INTERFACE = 1;
+    public const int CURRENT_INTERFACE = 3;
 
     public class PersonSummary : Object {
         public int64 id { get; private set; }
@@ -489,6 +494,8 @@ namespace Spit.Views {
         public abstract void merge_people(int64 target_person_id, int64 source_person_id);
         public abstract void delete_person(int64 person_id);
         public abstract void open_photo(int64 photo_id);
+        public abstract UndatedPhoto[] get_undated_photos();
+        public abstract void set_photo_dates(int64[] photo_ids, int64[] timestamps);
     }
 
     public interface Descriptor : Object, Spit.Pluggable {
@@ -519,6 +526,15 @@ stays text-only.
 Use `Capabilities.NONE` for a view that should always be available. The
 returned widget must be self-contained and may use GTK; do not import
 application-only namespaces such as `Page`, `Library`, or `Analysis`.
+
+`get_undated_photos()` lists photos whose library exposure time is still zero.
+`set_photo_dates()` takes matching arrays of photo IDs and Unix timestamps; the
+host applies the change on the GTK thread as one undoable command and attaches
+photos that had no event to the matching day's event.  This keeps date editing
+inside the host while still letting a view own its own presentation.  The
+bundled `shotbetter-undated` plugin is a complete example: it shows thumbnails,
+lets the user select several photos, accepts a `YYYY-MM-DD` date, and can use
+each photo's file modification time instead.
 
 ### 7.3 Slideshow transitions
 
