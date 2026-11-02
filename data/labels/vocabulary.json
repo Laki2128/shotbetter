@@ -1,0 +1,1205 @@
+{
+  "version": 1,
+  "labels": [
+    {
+      "id": "dog",
+      "name": "Dog",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a dog",
+        "a dog"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "cat",
+      "name": "Cat",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a cat",
+        "a cat"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "bird",
+      "name": "Bird",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a bird",
+        "a bird"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "horse",
+      "name": "Horse",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a horse",
+        "a horse"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "cow",
+      "name": "Cow",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a cow",
+        "a cow"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "sheep",
+      "name": "Sheep",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a sheep",
+        "a sheep"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "fish",
+      "name": "Fish",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a fish",
+        "a fish"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "butterfly",
+      "name": "Butterfly",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a butterfly",
+        "a butterfly"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "bee",
+      "name": "Bee",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a bee",
+        "a bee"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "rabbit",
+      "name": "Rabbit",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a rabbit",
+        "a rabbit"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "deer",
+      "name": "Deer",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a deer",
+        "a deer"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "lion",
+      "name": "Lion",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a lion",
+        "a lion"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "elephant",
+      "name": "Elephant",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a elephant",
+        "a elephant"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "bear",
+      "name": "Bear",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a bear",
+        "a bear"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "penguin",
+      "name": "Penguin",
+      "group": "Animals",
+      "prompts": [
+        "a photo of a penguin",
+        "a penguin"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "cake",
+      "name": "Cake",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a cake",
+        "a cake"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "pizza",
+      "name": "Pizza",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a pizza",
+        "a pizza"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "bread",
+      "name": "Bread",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a bread",
+        "a bread"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "coffee",
+      "name": "Coffee",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a coffee",
+        "a coffee"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "tea",
+      "name": "Tea",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a tea",
+        "a tea"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "wine",
+      "name": "Wine",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a wine",
+        "a wine"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "beer",
+      "name": "Beer",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a beer",
+        "a beer"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "cheese",
+      "name": "Cheese",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a cheese",
+        "a cheese"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "apple",
+      "name": "Apple",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a apple",
+        "a apple"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "banana",
+      "name": "Banana",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a banana",
+        "a banana"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "orange",
+      "name": "Orange",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a orange",
+        "a orange"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "salad",
+      "name": "Salad",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a salad",
+        "a salad"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "soup",
+      "name": "Soup",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a soup",
+        "a soup"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "sushi",
+      "name": "Sushi",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a sushi",
+        "a sushi"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "pasta",
+      "name": "Pasta",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a pasta",
+        "a pasta"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "sandwich",
+      "name": "Sandwich",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a sandwich",
+        "a sandwich"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "ice-cream",
+      "name": "Ice cream",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a ice cream",
+        "a ice cream"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "cookie",
+      "name": "Cookie",
+      "group": "Food & Drink",
+      "prompts": [
+        "a photo of a cookie",
+        "a cookie"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "beach",
+      "name": "Beach",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a beach",
+        "a beach"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "mountain",
+      "name": "Mountain",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a mountain",
+        "a mountain"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "snow",
+      "name": "Snow",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a snow",
+        "a snow"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "forest",
+      "name": "Forest",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a forest",
+        "a forest"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "tree",
+      "name": "Tree",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a tree",
+        "a tree"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "flower",
+      "name": "Flower",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a flower",
+        "a flower"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "sunset",
+      "name": "Sunset",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a sunset",
+        "a sunset"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "sunrise",
+      "name": "Sunrise",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a sunrise",
+        "a sunrise"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "sky",
+      "name": "Sky",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a sky",
+        "a sky"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "cloud",
+      "name": "Cloud",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a cloud",
+        "a cloud"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "river",
+      "name": "River",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a river",
+        "a river"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "lake",
+      "name": "Lake",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a lake",
+        "a lake"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "waterfall",
+      "name": "Waterfall",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a waterfall",
+        "a waterfall"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "ocean",
+      "name": "Ocean",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a ocean",
+        "a ocean"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "desert",
+      "name": "Desert",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a desert",
+        "a desert"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "field",
+      "name": "Field",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a field",
+        "a field"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "garden",
+      "name": "Garden",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a garden",
+        "a garden"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "rainbow",
+      "name": "Rainbow",
+      "group": "Nature",
+      "prompts": [
+        "a photo of a rainbow",
+        "a rainbow"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "city",
+      "name": "City",
+      "group": "Places",
+      "prompts": [
+        "a photo of a city",
+        "a city"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "street",
+      "name": "Street",
+      "group": "Places",
+      "prompts": [
+        "a photo of a street",
+        "a street"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "building",
+      "name": "Building",
+      "group": "Places",
+      "prompts": [
+        "a photo of a building",
+        "a building"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "house",
+      "name": "House",
+      "group": "Places",
+      "prompts": [
+        "a photo of a house",
+        "a house"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "bridge",
+      "name": "Bridge",
+      "group": "Places",
+      "prompts": [
+        "a photo of a bridge",
+        "a bridge"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "church",
+      "name": "Church",
+      "group": "Places",
+      "prompts": [
+        "a photo of a church",
+        "a church"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "castle",
+      "name": "Castle",
+      "group": "Places",
+      "prompts": [
+        "a photo of a castle",
+        "a castle"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "museum",
+      "name": "Museum",
+      "group": "Places",
+      "prompts": [
+        "a photo of a museum",
+        "a museum"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "restaurant",
+      "name": "Restaurant",
+      "group": "Places",
+      "prompts": [
+        "a photo of a restaurant",
+        "a restaurant"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "cafe",
+      "name": "Cafe",
+      "group": "Places",
+      "prompts": [
+        "a photo of a cafe",
+        "a cafe"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "library",
+      "name": "Library",
+      "group": "Places",
+      "prompts": [
+        "a photo of a library",
+        "a library"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "office",
+      "name": "Office",
+      "group": "Places",
+      "prompts": [
+        "a photo of a office",
+        "a office"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "classroom",
+      "name": "Classroom",
+      "group": "Places",
+      "prompts": [
+        "a photo of a classroom",
+        "a classroom"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "airport",
+      "name": "Airport",
+      "group": "Places",
+      "prompts": [
+        "a photo of a airport",
+        "a airport"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "park",
+      "name": "Park",
+      "group": "Places",
+      "prompts": [
+        "a photo of a park",
+        "a park"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "laptop",
+      "name": "Laptop",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a laptop",
+        "a laptop"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "computer",
+      "name": "Computer",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a computer",
+        "a computer"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "keyboard",
+      "name": "Keyboard",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a keyboard",
+        "a keyboard"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "phone",
+      "name": "Phone",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a phone",
+        "a phone"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "camera",
+      "name": "Camera",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a camera",
+        "a camera"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "book",
+      "name": "Book",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a book",
+        "a book"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "receipt",
+      "name": "Receipt",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a receipt",
+        "a receipt"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "document",
+      "name": "Document",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a document",
+        "a document"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "sign",
+      "name": "Sign",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a sign",
+        "a sign"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "clock",
+      "name": "Clock",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a clock",
+        "a clock"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "bottle",
+      "name": "Bottle",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a bottle",
+        "a bottle"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "cup",
+      "name": "Cup",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a cup",
+        "a cup"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "chair",
+      "name": "Chair",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a chair",
+        "a chair"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "table",
+      "name": "Table",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a table",
+        "a table"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "sofa",
+      "name": "Sofa",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a sofa",
+        "a sofa"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "bed",
+      "name": "Bed",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a bed",
+        "a bed"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "lamp",
+      "name": "Lamp",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a lamp",
+        "a lamp"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "window",
+      "name": "Window",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a window",
+        "a window"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "door",
+      "name": "Door",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a door",
+        "a door"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "backpack",
+      "name": "Backpack",
+      "group": "Objects",
+      "prompts": [
+        "a photo of a backpack",
+        "a backpack"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "car",
+      "name": "Car",
+      "group": "Transport",
+      "prompts": [
+        "a photo of a car",
+        "a car"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "bus",
+      "name": "Bus",
+      "group": "Transport",
+      "prompts": [
+        "a photo of a bus",
+        "a bus"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "train",
+      "name": "Train",
+      "group": "Transport",
+      "prompts": [
+        "a photo of a train",
+        "a train"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "airplane",
+      "name": "Airplane",
+      "group": "Transport",
+      "prompts": [
+        "a photo of a airplane",
+        "a airplane"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "boat",
+      "name": "Boat",
+      "group": "Transport",
+      "prompts": [
+        "a photo of a boat",
+        "a boat"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "ship",
+      "name": "Ship",
+      "group": "Transport",
+      "prompts": [
+        "a photo of a ship",
+        "a ship"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "bicycle",
+      "name": "Bicycle",
+      "group": "Transport",
+      "prompts": [
+        "a photo of a bicycle",
+        "a bicycle"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "motorcycle",
+      "name": "Motorcycle",
+      "group": "Transport",
+      "prompts": [
+        "a photo of a motorcycle",
+        "a motorcycle"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "truck",
+      "name": "Truck",
+      "group": "Transport",
+      "prompts": [
+        "a photo of a truck",
+        "a truck"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "helicopter",
+      "name": "Helicopter",
+      "group": "Transport",
+      "prompts": [
+        "a photo of a helicopter",
+        "a helicopter"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "cooking",
+      "name": "Cooking",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a cooking",
+        "a cooking"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "eating",
+      "name": "Eating",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a eating",
+        "a eating"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "drinking",
+      "name": "Drinking",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a drinking",
+        "a drinking"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "running",
+      "name": "Running",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a running",
+        "a running"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "hiking",
+      "name": "Hiking",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a hiking",
+        "a hiking"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "swimming",
+      "name": "Swimming",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a swimming",
+        "a swimming"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "dancing",
+      "name": "Dancing",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a dancing",
+        "a dancing"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "reading",
+      "name": "Reading",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a reading",
+        "a reading"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "writing",
+      "name": "Writing",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a writing",
+        "a writing"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "shopping",
+      "name": "Shopping",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a shopping",
+        "a shopping"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "travel",
+      "name": "Travel",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a travel",
+        "a travel"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "concert",
+      "name": "Concert",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a concert",
+        "a concert"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "wedding",
+      "name": "Wedding",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a wedding",
+        "a wedding"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "picnic",
+      "name": "Picnic",
+      "group": "Activities",
+      "prompts": [
+        "a photo of a picnic",
+        "a picnic"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "rain",
+      "name": "Rain",
+      "group": "Scenes",
+      "prompts": [
+        "a photo of a rain",
+        "a rain"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "fog",
+      "name": "Fog",
+      "group": "Scenes",
+      "prompts": [
+        "a photo of a fog",
+        "a fog"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "night",
+      "name": "Night",
+      "group": "Scenes",
+      "prompts": [
+        "a photo of a night",
+        "a night"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "winter",
+      "name": "Winter",
+      "group": "Scenes",
+      "prompts": [
+        "a photo of a winter",
+        "a winter"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "autumn",
+      "name": "Autumn",
+      "group": "Scenes",
+      "prompts": [
+        "a photo of a autumn",
+        "a autumn"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "spring",
+      "name": "Spring",
+      "group": "Scenes",
+      "prompts": [
+        "a photo of a spring",
+        "a spring"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "summer",
+      "name": "Summer",
+      "group": "Scenes",
+      "prompts": [
+        "a photo of a summer",
+        "a summer"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "fireworks",
+      "name": "Fireworks",
+      "group": "Scenes",
+      "prompts": [
+        "a photo of a fireworks",
+        "a fireworks"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "snowman",
+      "name": "Snowman",
+      "group": "Scenes",
+      "prompts": [
+        "a photo of a snowman",
+        "a snowman"
+      ],
+      "synonyms": []
+    },
+    {
+      "id": "celebration",
+      "name": "Celebration",
+      "group": "Scenes",
+      "prompts": [
+        "a photo of a celebration",
+        "a celebration"
+      ],
+      "synonyms": []
+    }
+  ]
+}

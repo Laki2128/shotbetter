@@ -116,6 +116,7 @@ RESOURCE_FILES = \
 	event.ui \
 	albums.ui \
 	albums_directory.ui \
+	categories.ui \
 	fullscreen.ui \
 	import_queue.ui \
 	import.ui \
@@ -269,6 +270,7 @@ EXT_PKGS = \
 	gstreamer-pbutils-1.0 \
 	gtk+-2.0 \
 	gudev-1.0 \
+	json-glib-1.0 \
 	libexif \
 	libgphoto2 \
 	libxml-2.0 \
@@ -299,6 +301,7 @@ EXT_PKG_VERSIONS = \
 	gstreamer-pbutils-1.0 >= 1.0 \
 	gtk+-2.0 >= 2.18.0 \
 	gudev-1.0 >= 145 \
+	json-glib-1.0 >= 1.0 \
 	libexif >= 0.6.16 \
 	libgphoto2 >= 2.4.2 \
 	libxml-2.0 >= 2.6.32 \
@@ -347,6 +350,7 @@ LABELD_BIN := labeld/shotbetter-labeld
 LABELD_FILES := labeld/Makefile labeld/README.md labeld/shotbetter-labeld.cpp \
 	labeld/clip_tokenizer.cpp labeld/clip_tokenizer.h labeld/json_lite.h \
 	labeld/tests/run-tokenizer-test.sh labeld/tests/tokenizer_reference.json
+DATA_LABEL_FILES := data/labels/vocabulary.json
 
 # Bundled plugins that older installs left behind.  A package manager removes
 # these on upgrade, but a plain "make install" over an existing tree does not,
@@ -389,6 +393,7 @@ DIST_FILES = Makefile configure chkver $(EXPANDED_DIST_SRC_FILES) $(EXPANDED_VAP
 	po/shotbetter-core/shotbetter.pot po/shotbetter-extras/shotbetter-extras.pot libraw-config \
 	$(EXPANDED_HELP_FILES) $(EXPANDED_HELP_IMAGES) apport/shotbetter.py $(UNIT_RESOURCES) $(UNIT_MKS) \
 	unitize.mk units.mk $(PC_INPUT) $(PLUGINS_DIST_FILES) $(FACED_FILES) $(LABELD_FILES) \
+	$(DATA_LABEL_FILES) \
 	$(EXPANDED_THUMBNAILER_SRC_FILES)
 	
 
@@ -556,6 +561,8 @@ ifndef DISABLE_ICON_UPDATE
 endif
 	mkdir -p $(DESTDIR)$(PREFIX)/share/shotbetter/ui
 	$(INSTALL_DATA) ui/* $(DESTDIR)$(PREFIX)/share/shotbetter/ui
+	mkdir -p $(DESTDIR)$(PREFIX)/share/shotbetter/data/labels
+	$(INSTALL_DATA) $(DATA_LABEL_FILES) $(DESTDIR)$(PREFIX)/share/shotbetter/data/labels
 	mkdir -p $(DESTDIR)$(PREFIX)/share/applications
 	$(INSTALL_DATA) misc/shotbetter.desktop $(DESTDIR)$(PREFIX)/share/applications
 	$(INSTALL_DATA) misc/shotbetter-viewer.desktop $(DESTDIR)$(PREFIX)/share/applications

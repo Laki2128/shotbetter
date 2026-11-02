@@ -91,7 +91,7 @@ src/                      Valve/Vala sources, one directory per unit
   db/                     SQLite tables and schema migrations
   photos/                 file-format readers, metadata, sniffing
   analysis/               host side of the media-analysis extension point
-  contentsearch/          embedding index, query scoring and corrections
+  contentsearch/          embedding index, query scoring, search UI, categories
   people/                 people clustering and undoable person commands
   plugins/                SPIT interfaces and plugin host
   library/                main window and library pages
@@ -101,6 +101,7 @@ src/                      Valve/Vala sources, one directory per unit
 plugins/                  bundled SPIT plugins (OCR, labels, faces, views, transitions)
 labeld/                   out-of-process CLIP-style embedding helper
 tools/                    development-only pack building tools
+data/labels/              stable category vocabulary
 ui/                       GTK UI definitions
 thumbnailer/              video thumbnailer
 packaging/                .deb/.rpm/tarball scripts
@@ -412,6 +413,18 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   it reports text/scoring timings, sensitivity counts, top/bottom matches and
   the highest photo cut off by the relative margin.  Sensitivity presets and
   all constants live in `src/contentsearch/SearchTypes.vala`.
+- The normal search box unions keyword matches with content matches after a
+  350 ms debounce.  Content results are intersected with the current page by
+  its existing search filter, so Library/Events/Tags/Albums/Favorites/Last
+  Import all behave consistently.  A status label beside the search box shows
+  analysis progress, and the View → Sort Photos menu gains **Best Match** only
+  while relevance scores exist.
+- **Photos → Find Similar Photos** opens a transient **Similar to <title>**
+  CollectionPage.  The **Categories** sidebar entry (shown only while a label
+  provider is enabled) loads `data/labels/vocabulary.json`, computes label
+  vectors/matches per model and shows rounded category tiles grouped by
+  vocabulary group.  Category and similar pages live in `src/contentsearch/`
+  because plugins cannot import host UI namespaces.
 
 ## Commit policy
 

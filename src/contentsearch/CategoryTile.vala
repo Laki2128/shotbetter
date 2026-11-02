@@ -1,0 +1,84 @@
+/* Copyright 2026
+ *
+ * This software is licensed under the GNU Lesser General Public License
+ * (version 2.1 or later).  See the COPYING file in this distribution.
+ */
+
+namespace ContentSearch {
+
+public class CategoryTile : Gtk.EventBox {
+    public signal void activated(CategoryMatch match);
+    public signal void hide_requested(CategoryMatch match);
+    
+    private CategoryMatch match;
+    private bool hidden;
+    private Gtk.Label name_label;
+    private Gtk.Label count_label;
+    private RoundedCover cover;
+    
+    public CategoryTile(CategoryMatch match, bool hidden) {
+        this.match = match;
+        this.hidden = hidden;
+        
+        set_size_request(150, -1);
+        set_visible_window(false);
+        set_tooltip_text(match.label.name);
+        add_events(Gdk.EventMask.BUTTON_PRESS_MASK);
+        button_press_event.connect(on_button_press);
+        
+        Gtk.VBox box = new Gtk.VBox(false, 4);
+        cover = new RoundedCover(132, 6.0);
+        cover.set_photo(match.cover_photo_id);
+        box.pack_start(cover, false, false, 0);
+        
+        name_label = new Gtk.Label(null);
+        name_label.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(
+            match.label.name)));
+        name_label.set_alignment(0.5f, 0.5f);
+        name_label.set_ellipsize(Pango.EllipsizeMode.END);
+        name_label.set_max_width_chars(18);
+        box.pack_start(name_label, false, false, 0);
+        
+        count_label = new Gtk.Label(ngettext("%d photo", "%d photos", match.count()).printf(
+            match.count()));
+        count_label.set_alignment(0.5f, 0.5f);
+        box.pack_start(count_label, false, false, 0);
+        
+        add(box);
+        box.show_all();
+        
+        if (hidden) {
+            Gdk.Color color = Config.get_instance().get_unselected_color();
+            name_label.modify_fg(Gtk.StateType.NORMAL, color);
+            count_label.modify_fg(Gtk.StateType.NORMAL, color);
+            cover.set_sensitive(false);
+        } else {
+            count_label.modify_fg(Gtk.StateType.NORMAL,
+                Config.get_instance().get_unselected_color());
+        }
+    }
+    
+    private bool on_button_press(Gdk.EventButton event) {
+        if (event.button == 3) {
+            Gtk.Menu menu = new Gtk.Menu();
+            Gtk.MenuItem item = new Gtk.MenuItem.with_label(
+                hidden ? _("Show Category") : _("Hide Category"));
+            item.activate.connect(() => hide_requested(match));
+            menu.append(item);
+            menu.show_all();
+            menu.popup(null, null, null, event.button, event.time);
+            
+            return true;
+        }
+        
+        if (event.button == 1 && event.type == Gdk.EventType.2BUTTON_PRESS) {
+            activated(match);
+            
+            return true;
+        }
+        
+        return false;
+    }
+}
+
+}

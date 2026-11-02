@@ -15,7 +15,14 @@ UNIT_FILES := \
 	SearchScoring.vala \
 	SearchService.vala \
 	SearchCommands.vala \
-	SearchDebug.vala
+	SearchDebug.vala \
+	Categories.vala \
+	CoverArt.vala \
+	CategoryTile.vala \
+	CategoriesPage.vala \
+	CategoriesBranch.vala \
+	CategoryPage.vala \
+	SimilarPage.vala
 
 # Any unit this unit relies upon (and should be initialized before it's initialized) should
 # be listed here using its Vala namespace.
@@ -24,7 +31,8 @@ UNIT_FILES := \
 UNIT_USES := \
 	Threads \
 	Db \
-	Analysis
+	Analysis \
+	Sidebar
 
 # List any additional files that are used in the build process as a part of this unit that should
 # be packaged in the tarball.  File names should be relative to the unit's home directory.
