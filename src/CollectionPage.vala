@@ -258,6 +258,7 @@ public abstract class CollectionPage : MediaPage {
         
         group.add_menu_item("RecognizeText");
         group.add_menu_item("DetectFaces");
+        group.add_menu_item("AnalyzePhotos");
         group.add_menu_item("ShowRecognizedText");
         group.add_separator();
         group.add_menu_item("ExternalEdit");
@@ -348,6 +349,12 @@ public abstract class CollectionPage : MediaPage {
         detect_faces.label = _("Detect _Faces");
         detect_faces.tooltip = _("Find faces in the selected photos");
         actions += detect_faces;
+        
+        Gtk.ActionEntry analyze_photos = { "AnalyzePhotos", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_analyze_photos };
+        analyze_photos.label = _("_Analyze Photos");
+        analyze_photos.tooltip = _("Create local content-search embeddings for the selected photos");
+        actions += analyze_photos;
         
         Gtk.ActionEntry show_recognized_text = { "ShowRecognizedText", null, TRANSLATABLE, null,
             TRANSLATABLE, on_show_recognized_text };
@@ -450,6 +457,12 @@ public abstract class CollectionPage : MediaPage {
         // Videos in the selection are ignored by the handler; they should not
         // disable face detection for the photos that are also selected.
         set_action_sensitive("DetectFaces", has_faces && has_selected);
+        
+        bool has_labels = (Analysis.get_capabilities()
+            & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
+            | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0;
+        set_action_visible("AnalyzePhotos", has_labels);
+        set_action_sensitive("AnalyzePhotos", has_labels && has_selected);
         
         LibraryPhoto? selected_photo = one_selected
             ? (get_view().get_selected_at(0).get_source() as LibraryPhoto) : null;
@@ -809,6 +822,17 @@ public abstract class CollectionPage : MediaPage {
         
         if (photos.size > 0)
             Analysis.FaceIndexer.get_instance().index_photos(photos, true, true);
+    }
+    
+    private void on_analyze_photos() {
+        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
+        foreach (DataSource source in get_view().get_selected_sources()) {
+            if (source is LibraryPhoto)
+                photos.add((LibraryPhoto) source);
+        }
+        
+        if (photos.size > 0)
+            Analysis.LabelIndexer.get_instance().index_photos(photos, true, false);
     }
     
     private void on_show_recognized_text() {
