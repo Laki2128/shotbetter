@@ -587,12 +587,6 @@ public class LibraryWindow : AppWindow {
         import.label = _("_Import From Folder...");
         import.tooltip = _("Import photos from disk to library");
         actions += import;
-        
-        // Add one action per alien database driver
-        foreach (AlienDb.AlienDatabaseDriver driver in AlienDb.AlienDatabaseHandler.get_instance().get_drivers()) {
-            Gtk.ActionEntry import_from_alien_db = driver.get_action_entry();
-            actions += import_from_alien_db;
-        }
 
         Gtk.ActionEntry sort = { "CommonSortEvents", null, TRANSLATABLE, null, null, null };
         sort.label = _("Sort _Events");
@@ -713,15 +707,6 @@ public class LibraryWindow : AppWindow {
         groups += search_actions.get_action_group();
         
         return groups;
-    }
-    
-    public override void replace_common_placeholders(Gtk.UIManager ui) {
-        base.replace_common_placeholders(ui);
-        
-        // Adds one menu entry per alien database driver
-        AlienDb.AlienDatabaseHandler.get_instance().add_menu_entries(
-            ui, "/MenuBar/FileMenu/CommonImportFromAlienDbPlaceholder"
-        );
     }
     
     protected override void switched_pages(Page? old_page, Page? new_page) {

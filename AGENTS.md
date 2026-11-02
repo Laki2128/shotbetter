@@ -17,7 +17,7 @@ with `--datadir`) and settings in `~/.config/shotbetter/settings.ini`.
 
 Key feature areas already present:
 
-- import from folders, cameras, and F-Spot, with optional library copying
+- import from folders and cameras, with optional library copying
 - date-based events, hierarchical tags, albums, favorites, ratings
 - non-destructive editing (rotate, crop, straighten, red-eye, colour,
   enhance)

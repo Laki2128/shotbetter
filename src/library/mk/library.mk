@@ -38,8 +38,6 @@ UNIT_USES := \
 	Analysis \
 	Slideshow \
 	Photos \
-	AlienDb \
-	AlienDb.FSpot \
 	Core \
 	People \
 	Sidebar \

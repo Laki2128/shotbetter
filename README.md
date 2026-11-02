@@ -118,9 +118,6 @@ and ignores RAW entries left over from older libraries. JPEG, PNG, TIFF, BMP,
 GIF, WebP, AVIF, HEIF and JPEG XL files are imported when the corresponding
 GdkPixbuf loader is installed on the system.
 
-The old F-Spot import is still available under **File > Import From F-Spot**.
-It only works with an F-Spot database that is still present on the machine.
-
 ## Organising
 
 Select one or more photos and use the toolbar or the **Photos** menu to rate,

@@ -1623,11 +1623,9 @@ public class ModifyTagsDialog : TagsDialog {
 
 public class WelcomeDialog : Gtk.Dialog {
     Gtk.CheckButton hide_button;
-    Gtk.CheckButton? fspot_import_check = null;
     Gtk.CheckButton? system_pictures_import_check = null;
 
     public WelcomeDialog(Gtk.Window owner) {
-        bool show_fspot_import = is_fspot_import_possible();
         bool show_system_pictures_import = is_system_pictures_import_possible();
         Gtk.Widget ok_button = add_button(Gtk.Stock.OK, Gtk.ResponseType.OK);
         set_title(_("Welcome!"));
@@ -1641,7 +1639,7 @@ public class WelcomeDialog : Gtk.Dialog {
             "<span size=\"large\" weight=\"bold\">%s</span>".printf(_("Welcome to Shotbetter!")));
         primary_text.set_alignment(0, 0.5f);
         Gtk.Label secondary_text = new Gtk.Label("");
-        if (!(show_fspot_import || show_system_pictures_import)) {
+        if (!show_system_pictures_import) {
             secondary_text.set_markup("<span weight=\"normal\">%s</span>".printf(
                 _("To get started, import photos in any of these ways:")));
         }
@@ -1649,7 +1647,7 @@ public class WelcomeDialog : Gtk.Dialog {
         Gtk.Image image = new Gtk.Image.from_pixbuf(Resources.get_icon(Resources.ICON_APP, 50));
         
         Gtk.Widget? header_text = null;
-        if (show_fspot_import || show_system_pictures_import) {
+        if (show_system_pictures_import) {
             header_text = primary_text;
         } else {
             header_text = new Gtk.VBox(false, 0);
@@ -1663,7 +1661,7 @@ public class WelcomeDialog : Gtk.Dialog {
         header_content.pack_start(header_text, false, false, 0);
 
         Gtk.Label instructions = new Gtk.Label("");
-        string indent_prefix = (show_fspot_import || show_system_pictures_import) ? "   " : "";
+        string indent_prefix = show_system_pictures_import ? "   " : "";
         instructions.set_markup(((indent_prefix + "&#8226; %s\n") + (indent_prefix + "&#8226; %s\n")
             + (indent_prefix + "&#8226; %s")).printf(
             _("Choose <span weight=\"bold\">File %s Import From Folder</span>").printf("▸"),
@@ -1672,27 +1670,18 @@ public class WelcomeDialog : Gtk.Dialog {
         instructions.set_alignment(0, 0.5f);
         
         Gtk.VBox? import_action_checkbox_packer = null;
-        if (show_fspot_import || show_system_pictures_import) {
+        if (show_system_pictures_import) {
             import_action_checkbox_packer = new Gtk.VBox(false, 2);
             
-            if (show_fspot_import) {
-                fspot_import_check = new Gtk.CheckButton.with_mnemonic(
-                    _("Import photos from your _F-Spot library"));
-                import_action_checkbox_packer.add(fspot_import_check);
-                fspot_import_check.set_active(true);
-            }
-            
-            if (show_system_pictures_import) {
-                system_pictures_import_check = new Gtk.CheckButton.with_mnemonic(
-                    _("_Import photos from your %s folder").printf(
-                    get_display_pathname(AppDirs.get_import_dir())));
-                import_action_checkbox_packer.add(system_pictures_import_check);
-                system_pictures_import_check.set_active(true);
-            }
+            system_pictures_import_check = new Gtk.CheckButton.with_mnemonic(
+                _("_Import photos from your %s folder").printf(
+                get_display_pathname(AppDirs.get_import_dir())));
+            import_action_checkbox_packer.add(system_pictures_import_check);
+            system_pictures_import_check.set_active(true);
         }
         
         Gtk.Label? instruction_header = null;
-        if (show_fspot_import || show_system_pictures_import) {
+        if (show_system_pictures_import) {
             instruction_header = new Gtk.Label(
                 _("You can also import photos in any of these ways:"));
             instruction_header.set_alignment(0.0f, 0.5f);
@@ -1700,7 +1689,7 @@ public class WelcomeDialog : Gtk.Dialog {
         
         Gtk.VBox content = new Gtk.VBox(false, 16);
         content.pack_start(header_content, true, true, 0);
-        if (show_fspot_import || show_system_pictures_import) {
+        if (show_system_pictures_import) {
             content.add(import_action_checkbox_packer);
             content.add(instruction_header);
         }
@@ -1719,7 +1708,7 @@ public class WelcomeDialog : Gtk.Dialog {
         ok_button.grab_focus();
     }
 
-    public bool execute(out bool do_fspot_import, out bool do_system_pictures_import) {
+    public bool execute(out bool do_system_pictures_import) {
         show_all();
 
         bool ok = (run() == Gtk.ResponseType.OK);
@@ -1728,7 +1717,6 @@ public class WelcomeDialog : Gtk.Dialog {
         if (ok)
             show_dialog = !hide_button.get_active();
         
-        do_fspot_import = (fspot_import_check != null) ? fspot_import_check.get_active() : false;
         do_system_pictures_import = 
             (system_pictures_import_check != null) ? system_pictures_import_check.get_active() : false;
 
@@ -1752,10 +1740,6 @@ public class WelcomeDialog : Gtk.Dialog {
         } catch (Error e) {
             return false;
         }
-    }
-    
-    private static bool is_fspot_import_possible() {
-        return AlienDb.FSpot.FSpotDatabaseDriver.is_available();
     }
 }
 
