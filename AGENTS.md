@@ -204,20 +204,14 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   presents groups, lets the user mark one copy to keep, and calls the host's
   trash command for the rest. Never do direct database deletion from the
   plugin.
-- `plugins/shotbetter-undated/` is the **Undated Photos** view, enabled by
-  default. It lists photos whose LIBRARY exposure time is zero, shows
-  thumbnails, and assigns a typed `YYYY-MM-DD` date or each photo's current
-  file modification time and date. **Select All** selects the whole list.
-  **Auto from file** persists under the view config key `auto_file_dates` and
-  dates only undated photos from their file mtime. Thumbnails are loaded lazily
-  for the visible range plus a small buffer, one per idle callback; do not
-  restore a loader that fetches every item. `PhotoTable.get_undated()` filters
-  in SQL and `LibraryPhoto.is_trashed_flags()` avoids fetching every photo just
-  to reject trashed rows. The host supplies the list and performs the date
-  change through `Spit.Views.HostInterface.get_undated_photos()` /
-  `set_photo_dates()`. `SetPhotoDatesCommand` is undoable and attaches photos
-  that had no event to the matching event day. Date changes are stored in the
-  catalogue only; never rewrite originals from this view.
+- The **Undated Photos** view plugin is archived in
+  `plugins/old/shotbetter-undated/` and is no longer built or enabled. The host
+  still provides `Spit.Views.HostInterface.get_undated_photos()` /
+  `set_photo_dates()` and `PhotoTable.get_undated()`; `SetPhotoDatesCommand` is
+  undoable and attaches photos that had no event to the matching event day.
+  Date changes are stored in the catalogue only. Restore the directory to
+  `plugins/shotbetter-undated/`, add it to `plugins/plugins.mk`, and register
+  its ID as a core view ID in `src/library/Library.vala` to bring it back.
 
 ## Current face recognition integration
 

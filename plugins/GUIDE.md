@@ -188,8 +188,9 @@ landmarks, confidence and an L2-normalized embedding, plus the model ID.
 deliberately returns no results. Use it as a starting point for local
 classifiers.
 
-`plugins/shotbetter-undated/` is the **Undated Photos** sidebar view. It is a
-good example of a view that displays library data and asks the host to make an
+The former **Undated Photos** sidebar view is archived in
+`plugins/old/shotbetter-undated/` and is no longer built. It remains a useful
+example of a view that displays library data and asks the host to make an
 undoable change: it lists photos with a zero exposure time and calls
 `Spit.Views.HostInterface.set_photo_dates()` for the selected thumbnails.
 
@@ -532,7 +533,7 @@ application-only namespaces such as `Page`, `Library`, or `Analysis`.
 host applies the change on the GTK thread as one undoable command and attaches
 photos that had no event to the matching day's event.  This keeps date editing
 inside the host while still letting a view own its own presentation.  The
-bundled `shotbetter-undated` plugin is a complete example: it shows thumbnails,
+archived `plugins/old/shotbetter-undated/` plugin is a complete example: it shows thumbnails,
 lets the user select several photos or all of them, accepts a `YYYY-MM-DD`
 date, can use each photo's file modification time instead, and can automatically
 date undated photos from their file mtime as a persistent option.  Its

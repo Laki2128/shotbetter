@@ -5,4 +5,4 @@ SRC_FILES := \
 
 EXTRA_DIST_FILES := README.md
 
-include ../Makefile.plugin.mk
+include ../../Makefile.plugin.mk
