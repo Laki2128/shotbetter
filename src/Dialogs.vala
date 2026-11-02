@@ -1858,6 +1858,7 @@ public class PreferencesDialog {
         plugin_manifest_container.add(plugins_mediator.widget);
         
         notebook = builder.get_object("notebook1") as Gtk.Notebook;
+        setup_dates_section();
         setup_faces_section();
         setup_sidebar_section();
         
@@ -1874,6 +1875,35 @@ public class PreferencesDialog {
         commit_metadata_button.set_active(Config.get_instance().get_commit_metadata_to_masters());
         
         dialog.map_event.connect(map_event);
+    }
+    
+    private void setup_dates_section() {
+        Gtk.VBox page = new Gtk.VBox(false, 8);
+        page.set_border_width(12);
+        
+        Gtk.Label heading = new Gtk.Label(null);
+        heading.set_markup("<b>%s</b>".printf(_("Dates")));
+        heading.set_alignment(0, 0.5f);
+        page.pack_start(heading, false, false, 0);
+        
+        Gtk.CheckButton use_file_dates = new Gtk.CheckButton.with_mnemonic(
+            _("Use file _modification date for undated photos and videos"));
+        use_file_dates.set_active(Config.get_instance().get_use_file_date_for_undated());
+        use_file_dates.toggled.connect(() => {
+            Config.get_instance().set_use_file_date_for_undated(use_file_dates.get_active());
+        });
+        page.pack_start(use_file_dates, false, false, 0);
+        
+        Gtk.Label note = new Gtk.Label(
+            _("Photos and videos without a capture date are shown and sorted using their " +
+            "file modification date.  The date is not stored in the library and the original " +
+            "files are not changed."));
+        note.set_line_wrap(true);
+        note.set_alignment(0, 0.5f);
+        page.pack_start(note, false, false, 0);
+        
+        notebook.insert_page(page, new Gtk.Label(_("Dates")), 1);
+        page.show_all();
     }
     
     private void setup_faces_section() {

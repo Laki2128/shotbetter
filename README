@@ -98,6 +98,11 @@ them where they are. Leaving them in place is useful if you already have a
 folder structure you like. If you move or rename a file later, Shotbetter will
 mark it as missing the next time it scans the library.
 
+Photos and videos without a capture date are shown as undated. Enable **Edit >
+Preferences > Dates > Use file modification date for undated photos and videos**
+to display and sort them using their file timestamp. The date is used for display
+only; it is not stored in the library and the original files are not changed.
+
 RAW files are not supported in this build. Shotbetter skips them during import
 and ignores RAW entries left over from older libraries. JPEG, PNG and TIFF
 files are imported normally.

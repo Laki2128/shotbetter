@@ -163,8 +163,8 @@ public class Thumbnail : MediaSourceItem {
     }
     
     public static int64 exposure_time_ascending_comparator(void *a, void *b) {
-        int64 result = ((Thumbnail *) a)->media.get_exposure_time()
-            - ((Thumbnail *) b)->media.get_exposure_time();
+        int64 result = get_effective_exposure_time(((Thumbnail *) a)->media)
+            - get_effective_exposure_time(((Thumbnail *) b)->media);
         
         return (result != 0) ? result : filename_ascending_comparator(a, b);
     }

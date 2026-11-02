@@ -213,3 +213,16 @@ public interface Dateable : MediaSource {
     
     public abstract time_t get_exposure_time();
 }
+
+// Returns the date to show for display and sorting purposes.  When the preference is enabled,
+// undated media falls back to the file modification time without changing the date stored in
+// the catalogue or writing anything to the original file.
+public time_t get_effective_exposure_time(MediaSource media) {
+    time_t exposure_time = media.get_exposure_time();
+    if (exposure_time != 0 || !Config.get_instance().get_use_file_date_for_undated())
+        return exposure_time;
+    
+    time_t file_date = media.get_timestamp();
+
+    return (file_date > 0) ? file_date : 0;
+}

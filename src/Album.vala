@@ -301,12 +301,12 @@ public class Album : ThumbnailSource {
             return covers;
 
         foreach (MediaSource source in get_sources()) {
-            time_t source_time = (source is Dateable) ? ((Dateable) source).get_exposure_time() : 0;
+            time_t source_time = get_effective_exposure_time(source);
 
             int index = 0;
             for (; index < covers.size; index++) {
                 MediaSource other = covers.get(index);
-                time_t other_time = (other is Dateable) ? ((Dateable) other).get_exposure_time() : 0;
+                time_t other_time = get_effective_exposure_time(other);
                 if (source_time > other_time)
                     break;
             }

@@ -159,6 +159,17 @@ public class Events.Branch : Sidebar.Branch {
     }
     
     private void on_config_bool_changed(string path, bool value) {
+        if (path == Config.BOOL_USE_FILE_DATE_FOR_UNDATED) {
+            Gee.ArrayList<Event> events = new Gee.ArrayList<Event>();
+            events.add_all(entry_map.keys);
+            foreach (Event event in events)
+                move_event(event);
+            
+            reorder_all();
+            
+            return;
+        }
+        
         if (path != Config.BOOL_SORT_EVENTS_ASCENDING || sort_ascending == value)
             return;
         

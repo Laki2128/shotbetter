@@ -18,7 +18,8 @@ with `--datadir`) and settings in `~/.config/shotbetter/settings.ini`.
 Key feature areas already present:
 
 - import from folders and cameras, with optional library copying
-- date-based events, hierarchical tags, albums, favorites, ratings
+- date-based events, hierarchical tags, albums, favorites, ratings, and an
+  optional file-date fallback for undated photos and videos
 - non-destructive editing (rotate, crop, straighten, red-eye, colour,
   enhance)
 - saved searches and free-text search over titles, filenames, tags, events,
@@ -123,6 +124,20 @@ entry units.
   the worker thread.
 - Never destroy a user's library to work around a schema mistake. Add a
   migration or an `ensure_column` call.
+
+## Date display rules
+
+- The stored exposure time is authoritative. When
+  `Config.BOOL_USE_FILE_DATE_FOR_UNDATED` is enabled,
+  `get_effective_exposure_time()` falls back to `MediaSource.get_timestamp()`
+  for display, sorting and event date ranges only. It never changes the stored
+  date, event membership or file metadata.
+- Route new display/sorting call sites through `get_effective_exposure_time()`.
+  Keep editing, date commands, search backed by stored dates, metadata export
+  and metadata writing on `get_exposure_time()`.
+- The preference is **Edit > Preferences > Dates > Use file modification date
+  for undated photos and videos**. Toggling it refreshes timeline labels and
+  date-sorted views; event entries are re-parented from their effective date.
 
 ## Image format rules
 

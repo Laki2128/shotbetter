@@ -199,6 +199,8 @@ public class Config {
     
     public const string BOOL_COMMIT_METADATA_TO_MASTERS = PATH_SHOTBETTER_PREFS + "/files/commit_metadata";
     public const string BOOL_AUTO_IMPORT_FROM_LIBRARY = PATH_SHOTBETTER_PREFS + "/files/auto_import";
+    public const string BOOL_USE_FILE_DATE_FOR_UNDATED =
+        PATH_SHOTBETTER_PREFS + "/files/use_file_date_for_undated";
     public const string STRING_IMPORT_DIRECTORY = PATH_SHOTBETTER_PREFS + "/files/import_dir";
     public const string STRING_BG_COLOR = PATH_SHOTBETTER_PREFS + "/ui/background_color";
     public const string BOOL_SORT_EVENTS_ASCENDING = PATH_SHOTBETTER_PREFS + "/ui/events_sort_ascending";
@@ -262,6 +264,7 @@ public class Config {
         // register values
         register_bool(BOOL_COMMIT_METADATA_TO_MASTERS, false);
         register_bool(BOOL_AUTO_IMPORT_FROM_LIBRARY, false);
+        register_bool(BOOL_USE_FILE_DATE_FOR_UNDATED, false);
         register_bool(BOOL_SEARCH_BAR_VISIBLE, true);
     }
     
@@ -1141,6 +1144,14 @@ public class Config {
     
     public void set_auto_import_from_library(bool auto_import) {
         set_bool(BOOL_AUTO_IMPORT_FROM_LIBRARY, auto_import);
+    }
+    
+    public bool get_use_file_date_for_undated() {
+        return get_registered_bool(BOOL_USE_FILE_DATE_FOR_UNDATED);
+    }
+    
+    public void set_use_file_date_for_undated(bool use_file_date) {
+        set_bool(BOOL_USE_FILE_DATE_FOR_UNDATED, use_file_date);
     }
     
     public bool get_commit_metadata_to_masters() {

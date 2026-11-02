@@ -113,6 +113,11 @@ open it from the sidebar. It groups photos by full-file hash or by the same
 embedded image preview, which also catches copies whose metadata changed. Mark
 the copy to keep and move the rest to the Shotbetter trash.
 
+Photos and videos without a capture date are shown as undated. Enable **Edit >
+Preferences > Dates > Use file modification date for undated photos and videos**
+to display and sort them using their file timestamp. The date is used for display
+only; it is not stored in the library and the original files are not changed.
+
 RAW files are not supported in this build. Shotbetter skips them during import
 and ignores RAW entries left over from older libraries. JPEG, PNG, TIFF, BMP,
 GIF, WebP, AVIF, HEIF and JPEG XL files are imported when the corresponding

@@ -298,8 +298,10 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
     }
     
     private static int64 view_comparator(void *a, void *b) {
-        return ((MediaSource) ((ThumbnailView *) a)->get_source()).get_exposure_time()
-            - ((MediaSource) ((ThumbnailView *) b)->get_source()).get_exposure_time() ;
+        return get_effective_exposure_time(
+            (MediaSource) ((ThumbnailView *) a)->get_source())
+            - get_effective_exposure_time(
+            (MediaSource) ((ThumbnailView *) b)->get_source());
     }
     
     private static bool view_comparator_predicate(DataObject object, Alteration alteration) {
@@ -560,7 +562,7 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
         
         // media sources are stored in ViewCollection from earliest to latest
         MediaSource earliest_media = (MediaSource) ((DataView) view.get_at(0)).get_source();
-        Time earliest_tm = Time.local(earliest_media.get_exposure_time());
+        Time earliest_tm = Time.local(get_effective_exposure_time(earliest_media));
         
         // use earliest to generate the boundary hour for that day
         Time start_boundary_tm = Time();
@@ -589,7 +591,7 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
     // photo).  Otherwise, a new Event is generated and the source is added to it and the list.
     private static Event? generate_event(MediaSource media, ViewCollection events_so_far,
         string? event_name, out bool new_event) {
-        time_t exposure_time = media.get_exposure_time();
+        time_t exposure_time = get_effective_exposure_time(media);
         
         if (exposure_time == 0 && event_name == null) {
             debug("Skipping event assignment to %s: no exposure time and no event name", media.to_string());
@@ -674,7 +676,7 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
     public static void generate_events_for_unassigned(Gee.Collection<MediaSource> sources) {
         Gee.ArrayList<MediaSource> unassigned = new Gee.ArrayList<MediaSource>();
         foreach (MediaSource media in sources) {
-            if (media.get_event() == null && media.get_exposure_time() != 0)
+            if (media.get_event() == null && get_effective_exposure_time(media) != 0)
                 unassigned.add(media);
         }
         
@@ -778,7 +780,8 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
         // first item.  However, we keep looking if it has no start time.
         int count = view.get_count();
         for (int i = 0; i < count; i++) {
-            time_t time = ((MediaSource) (((DataView) view.get_at(i)).get_source())).get_exposure_time();
+            time_t time = get_effective_exposure_time(
+                (MediaSource) (((DataView) view.get_at(i)).get_source()));
             if (time != 0)
                 return time;
         }
@@ -794,7 +797,8 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
         if (count == 0)
             return 0;
        
-        return  ((MediaSource) (((DataView) view.get_at(count - 1)).get_source())).get_exposure_time();
+        return get_effective_exposure_time(
+            (MediaSource) (((DataView) view.get_at(count - 1)).get_source()));
     }
     
     public override uint64 get_total_filesize() {

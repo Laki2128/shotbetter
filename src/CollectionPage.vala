@@ -59,6 +59,17 @@ public abstract class CollectionPage : MediaPage {
 
         // watch for updates to the external app settings
         Config.get_instance().external_app_changed.connect(on_external_app_changed);
+        Config.get_instance().bool_changed.connect(on_config_bool_changed);
+    }
+    
+    private void on_config_bool_changed(string path, bool value) {
+        if (path != Config.BOOL_USE_FILE_DATE_FOR_UNDATED)
+            return;
+        
+        // Reapply the current comparator so date sorting reflects the new fallback, then
+        // refresh the visible date label.
+        get_view().set_comparator(get_sort_comparator(), get_sort_comparator_predicate());
+        refresh_timeline();
     }
     
     private void setup_timeline() {
@@ -105,6 +116,10 @@ public abstract class CollectionPage : MediaPage {
         schedule_timeline_update();
     }
     
+    public void refresh_timeline() {
+        schedule_timeline_update();
+    }
+    
     private void schedule_timeline_update() {
         if (timeline_update_scheduled)
             return;
@@ -134,7 +149,7 @@ public abstract class CollectionPage : MediaPage {
             if (!(source is Dateable))
                 continue;
             
-            time_t when = ((Dateable) source).get_exposure_time();
+            time_t when = get_effective_exposure_time(source);
             if (when <= 0)
                 continue;
             

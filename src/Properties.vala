@@ -156,7 +156,7 @@ private class BasicProperties : Properties {
         title = source.get_name();
         
         if (source is PhotoSource || source is PhotoImportSource) {           
-            start_time = (source is PhotoSource) ? ((PhotoSource) source).get_exposure_time() :
+            start_time = (source is PhotoSource) ? get_effective_exposure_time((MediaSource) source) :
                 ((PhotoImportSource) source).get_exposure_time();
             end_time = start_time;
                         
@@ -200,7 +200,7 @@ private class BasicProperties : Properties {
                 if (video.get_is_interpretable())
                     dimensions = video.get_frame_dimensions();
 
-                start_time = video.get_exposure_time();
+                start_time = get_effective_exposure_time(video);
             } else {
                 start_time = ((VideoImportSource) source).get_exposure_time();
             }
@@ -218,7 +218,7 @@ private class BasicProperties : Properties {
             
             if (source is PhotoSource || source is PhotoImportSource) {                  
                 time_t exposure_time = (source is PhotoSource) ?
-                    ((PhotoSource) source).get_exposure_time() :
+                    get_effective_exposure_time((MediaSource) source) :
                     ((PhotoImportSource) source).get_exposure_time();
 
                 if (exposure_time != 0) {
@@ -259,7 +259,7 @@ private class BasicProperties : Properties {
                     if (!(media is Dateable))
                         continue;
 
-                    time_t exposure_time = ((Dateable) media).get_exposure_time();
+                    time_t exposure_time = get_effective_exposure_time(media);
                     if (exposure_time == 0)
                         continue;
 
@@ -274,7 +274,7 @@ private class BasicProperties : Properties {
                 album_count++;
             } else if (source is VideoSource || source is VideoImportSource) {
                 time_t exposure_time = (source is VideoSource) ?
-                    ((VideoSource) source).get_exposure_time() :
+                    get_effective_exposure_time((MediaSource) source) :
                     ((VideoImportSource) source).get_exposure_time();
 
                 if (exposure_time != 0) {
