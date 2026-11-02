@@ -288,6 +288,8 @@ public class LabelIndexer : Object {
         waiting_for_faces = false;
         
         try {
+            // Accessing the singletons also creates the on-demand tables when
+            // the user deletes data before the first scan.
             PhotoEmbeddingTable.get_instance().remove_all();
             LabelScanTable.get_instance().remove_all();
         } catch (DatabaseError err) {
