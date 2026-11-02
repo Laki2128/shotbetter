@@ -17,6 +17,8 @@ UNIT_FILES := \
     FaceDetectionTable.vala \
     FaceScanTable.vala \
     FaceConstraintTable.vala \
+    PhotoEmbeddingTable.vala \
+    LabelScanTable.vala \
     FaceTable.vala \
     PersonTable.vala \
     EventTable.vala \

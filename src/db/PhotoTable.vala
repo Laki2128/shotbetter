@@ -332,6 +332,14 @@ public class PhotoTable : DatabaseTable {
             GLib.warning("Unable to remove face detections for reimported photo: %s",
                 err.message);
         }
+        
+        try {
+            PhotoEmbeddingTable.get_instance().remove_for_photo(row.photo_id);
+            LabelScanTable.get_instance().remove_for_photo(row.photo_id);
+        } catch (DatabaseError err) {
+            GLib.warning("Unable to remove content-search data for reimported photo: %s",
+                err.message);
+        }
     }
 
     public bool master_exif_updated(PhotoID photoID, int64 filesize, long timestamp, 
@@ -609,6 +617,14 @@ public class PhotoTable : DatabaseTable {
                 GLib.warning("Unable to remove faces for %s: %s", file.get_path(),
                     err.message);
             }
+            
+            try {
+                PhotoEmbeddingTable.get_instance().remove_for_photo(photo_id);
+                LabelScanTable.get_instance().remove_for_photo(photo_id);
+            } catch (DatabaseError err) {
+                GLib.warning("Unable to remove content-search data for %s: %s",
+                    file.get_path(), err.message);
+            }
         }
         
         Sqlite.Statement stmt;
@@ -633,6 +649,8 @@ public class PhotoTable : DatabaseTable {
         FaceTable.get_instance().remove(photo_id);
         FaceDetectionTable.get_instance().remove(photo_id);
         FaceScanTable.get_instance().remove_for_photo(photo_id);
+        PhotoEmbeddingTable.get_instance().remove_for_photo(photo_id);
+        LabelScanTable.get_instance().remove_for_photo(photo_id);
         delete_by_id(photo_id.id);
     }
     

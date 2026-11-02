@@ -263,6 +263,18 @@ private VerifyResult upgrade_database(int version) {
 
     version = 15;
 
+    //
+    // Version 16:
+    // * Added PhotoEmbeddingTable for local content-search image embeddings.
+    // * Added LabelScanTable so each photo is embedded once per model.
+    // Both tables are created on demand by their table classes.
+    //
+
+    PhotoEmbeddingTable.get_instance();
+    LabelScanTable.get_instance();
+
+    version = 16;
+
     assert(version == DatabaseTable.SCHEMA_VERSION);
     VersionTable.get_instance().update_version(version, Resources.APP_VERSION);
     
