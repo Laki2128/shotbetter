@@ -259,6 +259,7 @@ public abstract class CollectionPage : MediaPage {
         group.add_menu_item("RecognizeText");
         group.add_menu_item("DetectFaces");
         group.add_menu_item("AnalyzePhotos");
+        group.add_menu_item("FindSimilarPhotos");
         group.add_menu_item("ShowRecognizedText");
         group.add_separator();
         group.add_menu_item("ExternalEdit");
@@ -355,6 +356,12 @@ public abstract class CollectionPage : MediaPage {
         analyze_photos.label = _("_Analyze Photos");
         analyze_photos.tooltip = _("Create local content-search embeddings for the selected photos");
         actions += analyze_photos;
+        
+        Gtk.ActionEntry find_similar = { "FindSimilarPhotos", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_find_similar_photos };
+        find_similar.label = _("Find _Similar Photos");
+        find_similar.tooltip = _("Show photos that look like the selected photo");
+        actions += find_similar;
         
         Gtk.ActionEntry show_recognized_text = { "ShowRecognizedText", null, TRANSLATABLE, null,
             TRANSLATABLE, on_show_recognized_text };
@@ -463,6 +470,9 @@ public abstract class CollectionPage : MediaPage {
             | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0;
         set_action_visible("AnalyzePhotos", has_labels);
         set_action_sensitive("AnalyzePhotos", has_labels && has_selected);
+        set_action_visible("FindSimilarPhotos", has_labels);
+        set_action_sensitive("FindSimilarPhotos", has_labels && one_selected
+            && get_view().get_selected_at(0).get_source() is LibraryPhoto);
         
         LibraryPhoto? selected_photo = one_selected
             ? (get_view().get_selected_at(0).get_source() as LibraryPhoto) : null;
@@ -833,6 +843,15 @@ public abstract class CollectionPage : MediaPage {
         
         if (photos.size > 0)
             Analysis.LabelIndexer.get_instance().index_photos(photos, true, false);
+    }
+    
+    private void on_find_similar_photos() {
+        if (get_view().get_selected_count() != 1)
+            return;
+        
+        LibraryPhoto? photo = get_view().get_selected_at(0).get_source() as LibraryPhoto;
+        if (photo != null)
+            ContentSearch.SimilarPage.show_for_photo(photo);
     }
     
     private void on_show_recognized_text() {
