@@ -1089,6 +1089,18 @@ public class Config {
         return set_string(STRING_BG_COLOR, bg_color);
     }
 
+    public const string STRING_CONTENT_SEARCH_SENSITIVITY =
+        PATH_SHOTBETTER_PREFS + "/search/content_sensitivity";
+    
+    public string get_content_search_sensitivity() {
+        return get_string(STRING_CONTENT_SEARCH_SENSITIVITY, "balanced");
+    }
+    
+    public void set_content_search_sensitivity(string value) {
+        set_string(STRING_CONTENT_SEARCH_SENSITIVITY, value);
+        string_changed(STRING_CONTENT_SEARCH_SENSITIVITY, value);
+    }
+    
     public string get_import_dir() {
         return get_string(STRING_IMPORT_DIRECTORY, null);
     }

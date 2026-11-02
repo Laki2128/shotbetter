@@ -91,6 +91,7 @@ src/                      Valve/Vala sources, one directory per unit
   db/                     SQLite tables and schema migrations
   photos/                 file-format readers, metadata, sniffing
   analysis/               host side of the media-analysis extension point
+  contentsearch/          embedding index, query scoring and corrections
   people/                 people clustering and undoable person commands
   plugins/                SPIT interfaces and plugin host
   library/                main window and library pages
@@ -401,6 +402,16 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   provider exists. **Edit → Preferences → Photo Content Search** scans the
   existing library, pauses/resumes and deletes only embedding and scan data.
   Automatic indexing runs at import only while such a provider is enabled.
+- `src/contentsearch/` owns the in-memory flat embedding index, query cache,
+  relative-rule scoring and `SearchRejectionTable` commands.  Scoring runs on a
+  worker; results are emitted on the GTK loop and stale query serials are
+  dropped.  `SearchRejectionTable` (schema version 17) stores user
+  "not a match" corrections by normalized query key and survives re-embedding
+  and model changes.
+- `SHOTBETTER_DEBUG_SEARCH="query,query"` runs the development query logger;
+  it reports text/scoring timings, sensitivity counts, top/bottom matches and
+  the highest photo cut off by the relative margin.  Sensitivity presets and
+  all constants live in `src/contentsearch/SearchTypes.vala`.
 
 ## Commit policy
 

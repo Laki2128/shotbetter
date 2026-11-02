@@ -1,0 +1,488 @@
+/* Copyright 2026
+ *
+ * This software is licensed under the GNU Lesser General Public License
+ * (version 2.1 or later).  See the COPYING file in this distribution.
+ */
+
+namespace ContentSearch {
+
+/**
+ * Host-owned content-search coordinator.
+ *
+ * The service owns the in-memory index, the query cache and the worker jobs.
+ * Text vectors come only from Analysis.embed_text(); this class never knows
+ * about the helper process.  Results and failures are emitted from the GTK
+ * loop, and a monotonically increasing serial drops stale completions when a
+ * new query supersedes an older one.
+ */
+public class SearchService : Object {
+    public signal void results_ready(SearchResponse response);
+    public signal void search_failed(uint serial, string query, string message);
+    public signal void similar_ready(SimilarResponse response);
+    public signal void similar_failed(uint serial, int64 photo_id, string message);
+    public signal void rejections_changed(string query_key);
+    
+    private static SearchService? instance = null;
+    
+    private SearchIndex index = new SearchIndex();
+    private Workers workers = new Workers(1, false);
+    private QueryEmbeddingCache cache = new QueryEmbeddingCache(QUERY_CACHE_CAPACITY);
+    private uint next_serial = 1;
+    private uint active_serial = 0;
+    private Cancellable? active_cancellable = null;
+    private TextJob? text_job = null;
+    private ScoreJob? score_job = null;
+    private SimilarJob? similar_job = null;
+    private Sensitivity sensitivity = Sensitivity.BALANCED;
+    private Spit.MediaAnalysis.TextEmbedding? last_embedding = null;
+    private string? last_query = null;
+    private string? last_query_key = null;
+    
+    private SearchService() {
+        sensitivity = sensitivity_from_string(
+            Config.get_instance().get_content_search_sensitivity());
+        
+        PhotoEmbeddingTable table = PhotoEmbeddingTable.get_instance();
+        table.embedding_stored.connect(on_embedding_stored);
+        table.embedding_removed.connect(on_embedding_removed);
+        table.all_embeddings_removed.connect(on_all_embeddings_removed);
+        
+        string? model_id = LabelScanTable.get_instance().get_latest_model_id();
+        if (model_id != null)
+            index.load(model_id);
+    }
+    
+    public static SearchService get_instance() {
+        if (instance == null)
+            instance = new SearchService();
+        
+        return instance;
+    }
+    
+    public SearchIndex get_index() {
+        return index;
+    }
+    
+    public Sensitivity get_sensitivity() {
+        return sensitivity;
+    }
+    
+    /**
+     * Changes the relative-rule preset.  An existing query is re-scored from
+     * its cached vector; no text or image embedding is rerun.
+     */
+    public void set_sensitivity(Sensitivity new_sensitivity) {
+        if (sensitivity == new_sensitivity)
+            return;
+        
+        sensitivity = new_sensitivity;
+        Config.get_instance().set_content_search_sensitivity(
+            sensitivity_to_string(sensitivity));
+        
+        if (last_embedding != null && last_query != null)
+            restart_scoring(last_embedding, 0.0f);
+    }
+    
+    /**
+     * Starts a text query.  Returns the serial used for cancellation.
+     */
+    public uint search(string raw_query) {
+        string? normalized = normalize_query(raw_query);
+        uint serial = next_serial++;
+        
+        cancel_active();
+        active_serial = serial;
+        active_cancellable = new Cancellable();
+        
+        if (normalized == null) {
+            Idle.add(() => {
+                if (serial == active_serial)
+                    search_failed(serial, raw_query, "Query is empty or too short");
+                
+                return false;
+            });
+            
+            return serial;
+        }
+        
+        string? model_id = index.get_model_id();
+        if (model_id != null) {
+            Spit.MediaAnalysis.TextEmbedding? cached =
+                cache.get(make_cache_key(model_id, normalized));
+            if (cached != null) {
+                begin_scoring(serial, normalized, cached, 0.0f);
+                
+                return serial;
+            }
+        }
+        
+        text_job = new TextJob(this, serial, normalized, active_cancellable);
+        workers.enqueue(text_job);
+        
+        return serial;
+    }
+    
+    /**
+     * Finds photos visually similar to photo_id.  Uses the current active
+     * model and the same relative rule with its own constants.
+     */
+    public uint similar_to(int64 photo_id, int limit = SIMILAR_MAX_RESULTS) {
+        uint serial = next_serial++;
+        cancel_active();
+        active_serial = serial;
+        active_cancellable = new Cancellable();
+        
+        string? model_id = index.get_model_id();
+        if (model_id == null) {
+            model_id = LabelScanTable.get_instance().get_latest_model_id();
+            if (model_id != null)
+                index.load(model_id);
+        }
+        
+        float[]? source = index.get_vector(photo_id);
+        if (source == null && model_id != null) {
+            PhotoEmbeddingRow? row = PhotoEmbeddingTable.get_instance().get(
+                PhotoID(photo_id), model_id);
+            if (row != null && row.embedding.length == index.get_dim()) {
+                source = new float[row.embedding.length];
+                for (int ctr = 0; ctr < row.embedding.length; ctr++)
+                    source[ctr] = (float) row.embedding[ctr];
+            }
+        }
+        
+        if (source == null) {
+            Idle.add(() => {
+                if (serial == active_serial)
+                    similar_failed(serial, photo_id, "No embedding for this photo and model");
+                
+                return false;
+            });
+            
+            return serial;
+        }
+        
+        similar_job = new SimilarJob(this, serial, photo_id, source, limit);
+        workers.enqueue(similar_job);
+        
+        return serial;
+    }
+    
+    /**
+     * Re-runs the last scoring pass after rejection changes without touching
+     * the text encoder.
+     */
+    public void notify_rejections_changed(string query_key) {
+        rejections_changed(query_key);
+        
+        if (last_query_key == query_key && last_embedding != null)
+            restart_scoring(last_embedding, 0.0f);
+    }
+    
+    private void restart_scoring(Spit.MediaAnalysis.TextEmbedding embedding,
+        float text_ms) {
+        uint serial = next_serial++;
+        cancel_active();
+        active_serial = serial;
+        active_cancellable = new Cancellable();
+        begin_scoring(serial, last_query ?? "", embedding, text_ms);
+    }
+    
+    private void begin_scoring(uint serial, string query,
+        Spit.MediaAnalysis.TextEmbedding embedding, float text_ms) {
+        if (index.get_model_id() != embedding.model_id)
+            index.load(embedding.model_id);
+        
+        float[] query_vector = to_float_vector(embedding.embedding);
+        score_job = new ScoreJob(this, serial, query, query_vector, embedding.model_id,
+            sensitivity, text_ms);
+        workers.enqueue(score_job);
+    }
+    
+    private void cancel_active() {
+        if (active_cancellable != null)
+            active_cancellable.cancel();
+        active_cancellable = null;
+        text_job = null;
+        score_job = null;
+        similar_job = null;
+    }
+    
+    internal void on_text_completed(BackgroundJob job) {
+        TextJob text = (TextJob) job;
+        if (text.serial != active_serial)
+            return;
+        
+        text_job = null;
+        if (text.embedding == null) {
+            search_failed(text.serial, text.query, "Text encoder is unavailable");
+            
+            return;
+        }
+        
+        cache.put(make_cache_key(text.embedding.model_id, text.query), text.embedding);
+        last_embedding = text.embedding;
+        last_query = text.query;
+        last_query_key = text.query;
+        
+        begin_scoring(text.serial, text.query, text.embedding, text.elapsed_ms);
+    }
+    
+    internal void on_score_completed(BackgroundJob job) {
+        ScoreJob score = (ScoreJob) job;
+        if (score.serial != active_serial)
+            return;
+        
+        score_job = null;
+        SearchResponse response = new SearchResponse();
+        response.serial = score.serial;
+        response.query = score.query;
+        response.query_key = score.query_key;
+        response.model_id = score.model_id;
+        response.sensitivity = score.sensitivity;
+        response.text_ms = score.text_ms;
+        response.scoring_ms = score.scoring_ms;
+        
+        if (score.selection != null) {
+            response.strict_count = score.selection.strict_count;
+            response.balanced_count = score.selection.balanced_count;
+            response.broad_count = score.selection.broad_count;
+            response.cutoff_photo_id = score.selection.cutoff_photo_id;
+            response.cutoff_score = score.selection.cutoff_score;
+            
+            Gee.HashSet<int64?> rejected = SearchRejectionTable.get_instance()
+                .get_rejected_photo_ids(score.query_key);
+            debug("Content search: query \"%s\", %u rejection(s), %d result(s), "
+                + "%.1f ms", score.query_key, rejected.size, response.results.size,
+                score.scoring_ms);
+            foreach (SearchResult result in score.selection.results) {
+                bool is_rejected = false;
+                foreach (int64? rejected_id in rejected) {
+                    if (rejected_id == result.photo_id) {
+                        is_rejected = true;
+                        break;
+                    }
+                }
+                if (is_rejected) {
+                    response.rejected_count++;
+                    continue;
+                }
+                response.results.add(result);
+            }
+        }
+        
+        results_ready(response);
+    }
+    
+    internal void on_similar_completed(BackgroundJob job) {
+        SimilarJob similar = (SimilarJob) job;
+        if (similar.serial != active_serial)
+            return;
+        
+        similar_job = null;
+        SimilarResponse response = new SimilarResponse();
+        response.serial = similar.serial;
+        response.source_photo_id = similar.photo_id;
+        response.model_id = similar.model_id;
+        response.scoring_ms = similar.scoring_ms;
+        
+        if (similar.selection != null) {
+            foreach (SearchResult result in similar.selection.results) {
+                if (result.photo_id != similar.photo_id)
+                    response.results.add(result);
+            }
+        }
+        
+        debug("Content search similar: photo %s, model %s, %d result(s), %.1f ms",
+            similar.photo_id.to_string(), similar.model_id, response.results.size,
+            similar.scoring_ms);
+        similar_ready(response);
+    }
+    
+    internal void on_text_cancelled(BackgroundJob job) {
+        TextJob text = (TextJob) job;
+        if (text.serial == active_serial)
+            text_job = null;
+    }
+    
+    internal void on_score_cancelled(BackgroundJob job) {
+        ScoreJob score = (ScoreJob) job;
+        if (score.serial == active_serial)
+            score_job = null;
+    }
+    
+    internal void on_similar_cancelled(BackgroundJob job) {
+        SimilarJob similar = (SimilarJob) job;
+        if (similar.serial == active_serial)
+            similar_job = null;
+    }
+    
+    private void on_embedding_stored(int64 photo_id, string model_id) {
+        if (index.get_model_id() == null)
+            index.load(model_id);
+        if (index.get_model_id() != model_id)
+            return;
+        
+        PhotoEmbeddingRow? row = PhotoEmbeddingTable.get_instance().get(
+            PhotoID(photo_id), model_id);
+        if (row != null && row.embedding.length > 0)
+            index.update(photo_id, model_id, row.embedding);
+    }
+    
+    private void on_embedding_removed(int64 photo_id) {
+        index.remove(photo_id);
+    }
+    
+    private void on_all_embeddings_removed() {
+        index.clear();
+    }
+    
+    private static float[] to_float_vector(double[] values) {
+        float[] result = new float[values.length];
+        double norm = 0.0;
+        for (int ctr = 0; ctr < values.length; ctr++) {
+            result[ctr] = (float) values[ctr];
+            norm += values[ctr] * values[ctr];
+        }
+        
+        if (norm > 0.0) {
+            float scale = (float) (1.0 / Math.sqrt(norm));
+            for (int ctr = 0; ctr < result.length; ctr++)
+                result[ctr] *= scale;
+        }
+        
+        return result;
+    }
+    
+    private static string make_cache_key(string model_id, string query) {
+        return model_id + "\x1f" + query;
+    }
+}
+
+private class QueryEmbeddingCache : Object {
+    private int capacity;
+    private Gee.HashMap<string, Spit.MediaAnalysis.TextEmbedding> entries =
+        new Gee.HashMap<string, Spit.MediaAnalysis.TextEmbedding>();
+    private Gee.ArrayList<string> order = new Gee.ArrayList<string>();
+    
+    public QueryEmbeddingCache(int capacity) {
+        this.capacity = capacity;
+    }
+    
+    public new Spit.MediaAnalysis.TextEmbedding? get(string key) {
+        if (!entries.has_key(key))
+            return null;
+        
+        order.remove(key);
+        order.add(key);
+        
+        return entries.get(key);
+    }
+    
+    public void put(string key, Spit.MediaAnalysis.TextEmbedding embedding) {
+        if (entries.has_key(key))
+            order.remove(key);
+        entries.set(key, embedding);
+        order.add(key);
+        
+        while (order.size > capacity) {
+            string oldest = order.remove_at(0);
+            entries.unset(oldest);
+        }
+    }
+}
+
+private class TextJob : BackgroundJob {
+    public uint serial;
+    public string query;
+    public Spit.MediaAnalysis.TextEmbedding? embedding = null;
+    public float elapsed_ms = 0.0f;
+    private SearchService service;
+    
+    public TextJob(SearchService owner, uint serial, string query, Cancellable cancellable) {
+        base (owner, owner.on_text_completed, cancellable, owner.on_text_cancelled);
+        this.service = owner;
+        this.serial = serial;
+        this.query = query;
+    }
+    
+    public override void execute() {
+        if (is_cancelled())
+            return;
+        
+        int64 started = get_monotonic_time();
+        embedding = Analysis.embed_text(query, get_cancellable());
+        elapsed_ms = (float) ((get_monotonic_time() - started) / 1000.0);
+    }
+}
+
+private class ScoreJob : BackgroundJob {
+    public uint serial;
+    public string query;
+    public string query_key;
+    public string model_id;
+    public Sensitivity sensitivity;
+    public float text_ms;
+    public float scoring_ms = 0.0f;
+    public ScoredSelection? selection = null;
+    private SearchService service;
+    private float[] query_vector;
+    
+    public ScoreJob(SearchService owner, uint serial, string query, float[] query_vector,
+        string model_id, Sensitivity sensitivity, float text_ms) {
+        base (owner, owner.on_score_completed, new Cancellable(), owner.on_score_cancelled);
+        this.service = owner;
+        this.serial = serial;
+        this.query = query;
+        this.query_key = query;
+        this.query_vector = query_vector;
+        this.model_id = model_id;
+        this.sensitivity = sensitivity;
+        this.text_ms = text_ms;
+    }
+    
+    public override void execute() {
+        if (is_cancelled())
+            return;
+        
+        int64 started = get_monotonic_time();
+        ScoreSnapshot? snapshot = service.get_index().score(query_vector);
+        if (snapshot != null)
+            selection = select_matches(snapshot, sensitivity);
+        scoring_ms = (float) ((get_monotonic_time() - started) / 1000.0);
+    }
+}
+
+private class SimilarJob : BackgroundJob {
+    public uint serial;
+    public int64 photo_id;
+    public string model_id;
+    public float scoring_ms = 0.0f;
+    public ScoredSelection? selection = null;
+    private SearchService service;
+    private float[] source_vector;
+    private int limit;
+    
+    public SimilarJob(SearchService owner, uint serial, int64 photo_id, float[] source_vector,
+        int limit) {
+        base (owner, owner.on_similar_completed, new Cancellable(), owner.on_similar_cancelled);
+        this.service = owner;
+        this.serial = serial;
+        this.photo_id = photo_id;
+        this.source_vector = source_vector;
+        this.limit = limit;
+        this.model_id = owner.get_index().get_model_id() ?? "";
+    }
+    
+    public override void execute() {
+        if (is_cancelled())
+            return;
+        
+        int64 started = get_monotonic_time();
+        ScoreSnapshot? snapshot = service.get_index().score(source_vector);
+        if (snapshot != null)
+            selection = select_similar(snapshot, photo_id, limit);
+        scoring_ms = (float) ((get_monotonic_time() - started) / 1000.0);
+    }
+}
+
+}

@@ -13,6 +13,7 @@ UNITS = \
 	db \
 	plugins \
 	analysis \
+	contentsearch \
 	slideshow \
 	photos \
 	library \

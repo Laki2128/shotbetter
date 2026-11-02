@@ -36,6 +36,7 @@ UNIT_USES := \
 	Db \
 	Plugins \
 	Analysis \
+	ContentSearch \
 	Slideshow \
 	Photos \
 	Core \
