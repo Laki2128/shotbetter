@@ -343,6 +343,10 @@ EXTRA_PLUGINS_SO := $(foreach plugin,$(EXTRA_PLUGINS),$(PLUGINS_DIR)/$(plugin)/$
 FACED_BIN := faced/shotbetter-faced
 FACED_MODEL_DIR := faced/models
 FACED_FILES := faced/Makefile faced/README.md faced/shotbetter-faced.cpp
+LABELD_BIN := labeld/shotbetter-labeld
+LABELD_FILES := labeld/Makefile labeld/README.md labeld/shotbetter-labeld.cpp \
+	labeld/clip_tokenizer.cpp labeld/clip_tokenizer.h labeld/json_lite.h \
+	labeld/tests/run-tokenizer-test.sh labeld/tests/tokenizer_reference.json
 
 # Bundled plugins that older installs left behind.  A package manager removes
 # these on upgrade, but a plain "make install" over an existing tree does not,
@@ -384,7 +388,7 @@ DIST_FILES = Makefile configure chkver $(EXPANDED_DIST_SRC_FILES) $(EXPANDED_VAP
 	$(EXPANDED_SYS_INTEGRATION_FILES) $(EXPANDED_CORE_PO_FILES) $(EXPANDED_EXTRAS_PO_FILES) \
 	po/shotbetter-core/shotbetter.pot po/shotbetter-extras/shotbetter-extras.pot libraw-config \
 	$(EXPANDED_HELP_FILES) $(EXPANDED_HELP_IMAGES) apport/shotbetter.py $(UNIT_RESOURCES) $(UNIT_MKS) \
-	unitize.mk units.mk $(PC_INPUT) $(PLUGINS_DIST_FILES) $(FACED_FILES) \
+	unitize.mk units.mk $(PC_INPUT) $(PLUGINS_DIST_FILES) $(FACED_FILES) $(LABELD_FILES) \
 	$(EXPANDED_THUMBNAILER_SRC_FILES)
 	
 
@@ -489,6 +493,7 @@ clean:
 	rm -f $(EXTRA_PLUGINS_SO)
 	@$(MAKE) --directory=plugins clean
 	@$(MAKE) --directory=faced clean
+	@$(MAKE) --directory=labeld clean
 	rm -f $(PC_FILE)
 
 cleantemps:
@@ -579,6 +584,9 @@ ifndef DISABLE_PLUGINS_INSTALL
 	$(INSTALL_PROGRAM) $(PLUGINS_SO) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
 ifneq ($(wildcard $(FACED_BIN)),)
 	$(INSTALL_PROGRAM) $(FACED_BIN) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
+endif
+ifneq ($(wildcard $(LABELD_BIN)),)
+	$(INSTALL_PROGRAM) $(LABELD_BIN) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
 endif
 ifneq ($(wildcard $(FACED_MODEL_DIR)/*.onnx),)
 	mkdir -p $(DESTDIR)$(PREFIX)/share/shotbetter/models/faces

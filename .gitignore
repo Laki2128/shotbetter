@@ -25,4 +25,7 @@
 /plugins/*/.stamp
 /faced/shotbetter-faced
 /faced/models/
+/labeld/shotbetter-labeld
+/labeld/*.o
+/tools/__pycache__/
 /plugins/shotbetter-plugin-dev-1.0.*

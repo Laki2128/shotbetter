@@ -49,8 +49,10 @@ make -C "$ROOT" "$target" -j"$(nproc)" \
 # skipped with a clear message when OpenCV is not installed.
 if [ "$target" = "all" ]; then
     make -C "$ROOT/faced" all
+    make -C "$ROOT/labeld" all
 elif [ "$target" = "clean" ] || [ "$target" = "distclean" ]; then
     make -C "$ROOT/faced" clean
+    make -C "$ROOT/labeld" clean
 fi
 
 # Make the binary runnable from the source tree as well as from /usr.
