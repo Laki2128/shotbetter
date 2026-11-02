@@ -16,6 +16,9 @@ namespace ContentSearch {
  * re-scoring the cached query vector; no image or text embedding is rerun.
  */
 public const int MIN_QUERY_LENGTH = 2;
+// Keep malformed or pasted input from building arbitrarily large helper
+// requests.  The tokenizer still truncates to the model's context length.
+public const int MAX_QUERY_CHARS = 512;
 public const int MIN_RESULTS = 12;
 public const int MAX_RESULTS = 2000;
 public const int QUERY_CACHE_CAPACITY = 100;
@@ -119,6 +122,11 @@ public static string? normalize_query(string? raw) {
     string normalized = builder.str.strip();
     if (normalized.char_count() < MIN_QUERY_LENGTH)
         return null;
+    
+    if (normalized.char_count() > MAX_QUERY_CHARS) {
+        int byte_length = normalized.index_of_nth_char(MAX_QUERY_CHARS);
+        normalized = normalized.substring(0, byte_length).strip();
+    }
     
     return normalized;
 }

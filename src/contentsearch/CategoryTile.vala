@@ -22,7 +22,7 @@ public class CategoryTile : Gtk.EventBox {
         
         set_size_request(150, -1);
         set_visible_window(false);
-        set_tooltip_text(match.label.name);
+        set_tooltip_text(match.label.display_name());
         add_events(Gdk.EventMask.BUTTON_PRESS_MASK);
         button_press_event.connect(on_button_press);
         
@@ -33,7 +33,7 @@ public class CategoryTile : Gtk.EventBox {
         
         name_label = new Gtk.Label(null);
         name_label.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(
-            match.label.name)));
+            match.label.display_name())));
         name_label.set_alignment(0.5f, 0.5f);
         name_label.set_ellipsize(Pango.EllipsizeMode.END);
         name_label.set_max_width_chars(18);

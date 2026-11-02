@@ -35,7 +35,7 @@ public class CategoryPage : CollectionPage {
     private SearchService service;
     
     private CategoryPage(CategoryMatch match) {
-        base (match.label.name);
+        base (match.label.display_name());
         
         this.match = match;
         this.query_key = normalize_query(match.label.name) ?? match.label.name.down();
@@ -81,7 +81,7 @@ public class CategoryPage : CollectionPage {
         
         Gtk.VBox text = new Gtk.VBox(false, 2);
         Gtk.Label title = new Gtk.Label(null);
-        title.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(match.label.name)));
+        title.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(match.label.display_name())));
         title.set_alignment(0, 0.5f);
         text.pack_start(title, false, false, 0);
         

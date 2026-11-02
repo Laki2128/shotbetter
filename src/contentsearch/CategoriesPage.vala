@@ -251,7 +251,7 @@ public class CategoriesPage : Page {
                 
                 visible_groups++;
                 Gtk.Label heading = new Gtk.Label(null);
-                heading.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(group)));
+                heading.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(match_group_display(group))));
                 heading.set_alignment(0, 0.5f);
                 groups_box.pack_start(heading, false, false, 0);
                 
@@ -294,6 +294,10 @@ public class CategoriesPage : Page {
         
         groups_box.show_all();
         groups_box.visible = visible_groups > 0;
+    }
+    
+    private string match_group_display(string group) {
+        return GLib.dgettext(Resources.APP_GETTEXT_PACKAGE, group);
     }
     
     private void on_tile_activated(CategoryMatch match) {

@@ -1001,6 +1001,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private uint content_serial = 0;
     private string? content_query = null;
     private bool content_searching = false;
+    private bool content_failed = false;
     private Gee.ArrayList<int64?>? last_content_ids = null;
     
     public SearchFilterToolbar(SearchFilterActions actions) {
@@ -1243,6 +1244,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private void on_search_text_changed() {
         cancel_content_search_timeout();
         content_searching = false;
+        content_failed = false;
         content_service.reset_query_state();
         content_query = null;
         last_content_ids = null;
@@ -1325,6 +1327,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             
             content_query = current;
             content_searching = true;
+            content_failed = false;
             update_content_status();
             content_serial = content_service.search(current);
             
@@ -1341,6 +1344,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         
         content_serial = response.serial;
         content_searching = false;
+        content_failed = false;
         content_query = current;
         debug("Content search: %d result(s) for \"%s\"", response.results.size, current);
         
@@ -1364,6 +1368,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             return;
         
         content_searching = false;
+        content_failed = true;
         last_content_ids = null;
         DefaultSearchViewFilter? filter = get_default_search_filter();
         if (filter != null) {
@@ -1376,6 +1381,23 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     }
     
     private void on_content_plugin_activation(Spit.Pluggable pluggable, bool enabled) {
+        if (!content_search_available()) {
+            cancel_content_search_timeout();
+            content_searching = false;
+            content_failed = false;
+            content_query = null;
+            last_content_ids = null;
+            content_service.reset_query_state();
+            
+            DefaultSearchViewFilter? filter = get_default_search_filter();
+            if (filter != null) {
+                filter.clear_content_search_matches();
+                filter.refresh();
+            }
+            
+            refresh_current_page_content_sort();
+        }
+        
         update_content_status();
     }
     
@@ -1398,14 +1420,14 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         bool has_text = !is_string_empty(actions.text.value);
         DefaultSearchViewFilter? filter = get_default_search_filter();
         
-        if (filter == null) {
+        if (filter == null || !content_search_available()) {
             content_sensitivity_item.visible = false;
             content_status.visible = false;
             
             return;
         }
         
-        content_sensitivity_item.visible = content_search_available();
+        content_sensitivity_item.visible = true;
         content_sensitivity_combo.set_active((int) content_service.get_sensitivity());
         
         if (!has_text) {
@@ -1414,7 +1436,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             return;
         }
         
-        if (!content_search_available()) {
+        if (content_failed) {
             content_status.set_text(_("Content search unavailable"));
             content_status.visible = true;
             

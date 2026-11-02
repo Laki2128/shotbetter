@@ -22,6 +22,14 @@ public class LabelDefinition : Object {
         this.synonyms = synonyms;
     }
     
+    public string display_name() {
+        return GLib.dgettext(Resources.APP_GETTEXT_PACKAGE, name);
+    }
+    
+    public string display_group() {
+        return GLib.dgettext(Resources.APP_GETTEXT_PACKAGE, group);
+    }
+    
     public string? primary_prompt() {
         if (prompts.length > 0)
             return prompts[0];
