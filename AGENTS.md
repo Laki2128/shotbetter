@@ -345,6 +345,13 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - `tools/make-label-pack.py` is development-only and must not be part of the
   application build.  Model weights are not committed; keep their licence
   files with the pack.
+- `PhotoEmbeddingTable` (schema version 16) stores one little-endian float32
+  vector per `(photo_id, model_id)` plus `dim` and `created_at`;
+  `LabelScanTable` is the per-model scan ledger.  `LabelIndexer` runs one
+  worker, resolves the current model through `Analysis.embed_text()` before a
+  batch, filters already-scanned photos when dequeuing, and waits while an
+  unpaused face scan is active.  All SQLite writes happen in its GTK-loop
+  completion callback.
 
 ## Current OCR integration
 
@@ -389,6 +396,11 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   variable. OCR is local-only; no image data leaves the machine.
 - **Photos → Recognize Text** is hidden unless an enabled OCR provider is
   available. Plugin activation changes refresh the menu immediately.
+- **Photos → Analyze Photos** forces content-search embeddings for the current
+  selection. It is hidden unless an enabled `OBJECT_LABELS`/`SCENE_LABELS`
+  provider exists. **Edit → Preferences → Photo Content Search** scans the
+  existing library, pauses/resumes and deletes only embedding and scan data.
+  Automatic indexing runs at import only while such a provider is enabled.
 
 ## Commit policy
 

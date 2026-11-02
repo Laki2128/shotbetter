@@ -52,6 +52,14 @@ public bool confirm_delete_face_data() {
         _("Delete Face Data"));
 }
 
+public bool confirm_delete_content_search_data() {
+    string msg = _("This will delete all photo content-search embeddings and scan " +
+        "history.  Your photos, tags, faces and other metadata are not changed.  Continue?");
+    
+    return AppWindow.negate_affirm_question(msg, _("_Cancel"), _("_Delete"),
+        _("Delete Content-Search Data"));
+}
+
 }
 
 namespace ExportUI {
@@ -1783,6 +1791,11 @@ public class PreferencesDialog {
     private Gtk.Button face_scan_button;
     private Gtk.Button face_pause_button;
     private Gtk.Button face_delete_button;
+    private Gtk.ProgressBar label_progress;
+    private Gtk.Label label_status;
+    private Gtk.Button label_scan_button;
+    private Gtk.Button label_pause_button;
+    private Gtk.Button label_delete_button;
     private Gtk.ListStore sidebar_order_store;
     private Gtk.TreeView sidebar_order_view;
     private Gtk.Button sidebar_up_button;
@@ -1860,6 +1873,7 @@ public class PreferencesDialog {
         notebook = builder.get_object("notebook1") as Gtk.Notebook;
         setup_dates_section();
         setup_faces_section();
+        setup_content_search_section();
         setup_sidebar_section();
         
         setup_blocked_folders();
@@ -2036,6 +2050,140 @@ public class PreferencesDialog {
         
         if (paused)
             face_status.set_text(_("Face analysis paused."));
+    }
+    
+    private void setup_content_search_section() {
+        Gtk.VBox page = new Gtk.VBox(false, 8);
+        page.set_border_width(12);
+        
+        Gtk.Label heading = new Gtk.Label(null);
+        heading.set_markup("<b>%s</b>".printf(_("Photo Content Search")));
+        heading.set_alignment(0, 0.5f);
+        page.pack_start(heading, false, false, 0);
+        
+        Gtk.Label note = new Gtk.Label(
+            _("Photo content search runs locally on this computer.  Photos and " +
+            "embeddings are never uploaded.  Enable Label Analysis in Plugins to use it."));
+        note.set_line_wrap(true);
+        note.set_alignment(0, 0.5f);
+        page.pack_start(note, false, false, 0);
+        
+        label_scan_button = new Gtk.Button.with_mnemonic(_("_Scan Existing Library"));
+        label_scan_button.clicked.connect(on_scan_existing_labels);
+        page.pack_start(label_scan_button, false, false, 4);
+        
+        Gtk.Label progress_heading = new Gtk.Label(_("Scan progress"));
+        progress_heading.set_alignment(0, 0.5f);
+        page.pack_start(progress_heading, false, false, 8);
+        
+        Gtk.HBox progress_row = new Gtk.HBox(false, 6);
+        label_progress = new Gtk.ProgressBar();
+        label_progress.set_fraction(0.0);
+        progress_row.pack_start(label_progress, true, true, 0);
+        
+        label_pause_button = new Gtk.Button.with_mnemonic(_("_Pause"));
+        label_pause_button.clicked.connect(on_toggle_label_pause);
+        progress_row.pack_start(label_pause_button, false, false, 0);
+        page.pack_start(progress_row, false, false, 0);
+        
+        label_status = new Gtk.Label(_("No content search running."));
+        label_status.set_alignment(0, 0.5f);
+        page.pack_start(label_status, false, false, 0);
+        
+        label_delete_button = new Gtk.Button.with_mnemonic(
+            _("Delete All Content-Search _Data"));
+        label_delete_button.clicked.connect(on_delete_label_data);
+        page.pack_start(label_delete_button, false, false, 12);
+        
+        notebook.append_page(page, new Gtk.Label(_("Photo Content Search")));
+        
+        Analysis.LabelIndexer indexer = Analysis.LabelIndexer.get_instance();
+        indexer.started.connect(on_label_scan_started);
+        indexer.progress.connect(on_label_scan_progress);
+        indexer.finished.connect(on_label_scan_finished);
+        indexer.paused_changed.connect(on_label_scan_paused_changed);
+        Plugins.Notifier.get_instance().pluggable_activation.connect(
+            on_label_pluggable_activation);
+        
+        page.show_all();
+        update_label_controls();
+    }
+    
+    private void update_label_controls() {
+        if (label_scan_button == null)
+            return;
+        
+        bool has_labels = (Analysis.get_capabilities()
+            & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
+            | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0;
+        Analysis.LabelIndexer indexer = Analysis.LabelIndexer.get_instance();
+        bool active = indexer.is_active();
+        
+        label_scan_button.set_sensitive(has_labels);
+        label_scan_button.set_tooltip_text(has_labels ? null
+            : _("Enable Label Analysis in Plugins to scan photos."));
+        label_pause_button.set_sensitive(active);
+        label_pause_button.set_label(indexer.is_paused() ? _("_Resume") : _("_Pause"));
+        
+        if (!active && label_progress.get_fraction() <= 0.0)
+            label_status.set_text(_("No content search running."));
+    }
+    
+    private void on_label_pluggable_activation(Spit.Pluggable pluggable, bool enabled) {
+        update_label_controls();
+    }
+    
+    private void on_scan_existing_labels() {
+        Analysis.LabelIndexer.get_instance().scan_existing_library();
+        update_label_controls();
+    }
+    
+    private void on_toggle_label_pause() {
+        Analysis.LabelIndexer indexer = Analysis.LabelIndexer.get_instance();
+        if (indexer.is_paused())
+            indexer.resume();
+        else
+            indexer.pause();
+        
+        update_label_controls();
+    }
+    
+    private void on_delete_label_data() {
+        if (!Dialogs.confirm_delete_content_search_data())
+            return;
+        
+        Analysis.LabelIndexer.get_instance().delete_all_content_data();
+        label_progress.set_fraction(0.0);
+        label_status.set_text(_("Content-search data deleted."));
+        update_label_controls();
+    }
+    
+    private void on_label_scan_started(int total) {
+        label_progress.set_fraction(0.0);
+        label_status.set_text(ngettext("Analysing %d photo...", "Analysing %d photos...",
+            total).printf(total));
+        update_label_controls();
+    }
+    
+    private void on_label_scan_progress(int completed, int total) {
+        if (total > 0)
+            label_progress.set_fraction((double) completed / (double) total);
+        label_status.set_text(ngettext("Analysed %d of %d photo.",
+            "Analysed %d of %d photos.", total).printf(completed, total));
+        update_label_controls();
+    }
+    
+    private void on_label_scan_finished(int total) {
+        label_progress.set_fraction(1.0);
+        label_status.set_text(_("Content-search indexing finished."));
+        update_label_controls();
+    }
+    
+    private void on_label_scan_paused_changed(bool paused) {
+        update_label_controls();
+        
+        if (paused)
+            label_status.set_text(_("Content-search indexing paused."));
     }
     
     private void setup_sidebar_section() {
