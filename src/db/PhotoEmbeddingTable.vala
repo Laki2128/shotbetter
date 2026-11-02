@@ -24,6 +24,10 @@ public class PhotoEmbeddingRow : Object {
  * introduction.
  */
 public class PhotoEmbeddingTable : DatabaseTable {
+    public signal void embedding_stored(int64 photo_id, string model_id);
+    public signal void embedding_removed(int64 photo_id);
+    public signal void all_embeddings_removed();
+    
     private static PhotoEmbeddingTable? instance = null;
     private const string EMBEDDING_COLUMNS = "photo_id, model_id, dim, vector, created_at";
     
@@ -145,6 +149,8 @@ public class PhotoEmbeddingTable : DatabaseTable {
         res = stmt.step();
         if (res != Sqlite.DONE)
             throw_error("PhotoEmbeddingTable.replace_for_photo", res);
+        
+        embedding_stored(photo_id.id, model_id);
     }
     
     public void remove_for_photo(PhotoID photo_id) throws DatabaseError {
@@ -157,12 +163,16 @@ public class PhotoEmbeddingTable : DatabaseTable {
         res = stmt.step();
         if (res != Sqlite.DONE)
             throw_error("PhotoEmbeddingTable.remove_for_photo", res);
+        
+        embedding_removed(photo_id.id);
     }
     
     public void remove_all() throws DatabaseError {
         int res = db.exec("DELETE FROM PhotoEmbeddingTable");
         if (res != Sqlite.OK)
             throw_error("PhotoEmbeddingTable.remove_all", res);
+        
+        all_embeddings_removed();
     }
     
     public int count() {
