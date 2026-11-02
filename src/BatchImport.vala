@@ -555,9 +555,11 @@ public class BatchImport : Object {
             if (source is LibraryPhoto)
                 imported_photos.add((LibraryPhoto) source);
         }
-        if (imported_photos.size > 0)
+        if (imported_photos.size > 0) {
             Analysis.OcrIndexer.get_instance().index_imported_photos(imported_photos);
             Analysis.FaceIndexer.get_instance().index_imported_photos(imported_photos);
+            Analysis.LabelIndexer.get_instance().index_imported_photos(imported_photos);
+        }
         
         log_status("Import completed: %s".printf(where));
         
