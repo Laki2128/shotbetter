@@ -176,8 +176,9 @@ public class Result : Object {
         return new Result(ResultKind.QUALITY, null, score);
     }
 
-    public static Result vector(double[] embedding) {
-        return new Result(ResultKind.EMBEDDING, null, 0.0, null, embedding);
+    public static Result vector(double[] embedding, string? model_id = null) {
+        return new Result(ResultKind.EMBEDDING, null, 0.0, null, embedding, -1.0, -1.0, -1.0,
+            -1.0, null, model_id);
     }
 
     public static Result face(double x, double y, double width, double height,
@@ -216,6 +217,36 @@ public interface HostInterface : Spit.HostInterface {
     protected virtual void reserved5() {}
     protected virtual void reserved6() {}
     protected virtual void reserved7() {}
+}
+
+/**
+ * One text-query embedding returned by a {@link TextQuery} provider.
+ *
+ * The embedding is a plain vector; the model id identifies the text encoder that
+ * produced it.  The host must never compare it with an image embedding from a
+ * different model id.
+ */
+public class TextEmbedding : Object {
+    public double[] embedding { get; private set; }
+    public string model_id { get; private set; }
+
+    public TextEmbedding(double[] embedding, string model_id) {
+        this.embedding = embedding;
+        this.model_id = model_id;
+    }
+}
+
+/**
+ * Optional interface for analysis providers that can also encode a free-text
+ * query with the same model that produced their image embeddings.
+ *
+ * embed_text() may be called from a worker thread and may block while the
+ * provider runs its local model or helper.  Providers that use one helper
+ * process for both image and text work must serialise those requests
+ * internally.  Return null when the query cannot be encoded.
+ */
+public interface TextQuery : Object {
+    public abstract TextEmbedding? embed_text(string query, Cancellable? cancellable) throws Error;
 }
 
 /**

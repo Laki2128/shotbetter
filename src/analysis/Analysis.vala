@@ -70,6 +70,52 @@ public Spit.MediaAnalysis.Capabilities get_capabilities() {
 }
 
 /**
+ * Returns enabled providers that can encode a text query with their image
+ * model.  Implementations are discovered through the optional TextQuery
+ * interface, so ordinary analysis plugins do not need to implement it.
+ */
+public Gee.Collection<Spit.MediaAnalysis.TextQuery> get_text_query_providers() {
+    Gee.ArrayList<Spit.MediaAnalysis.TextQuery> providers =
+        new Gee.ArrayList<Spit.MediaAnalysis.TextQuery>();
+
+    Gee.Collection<Spit.Pluggable> pluggables = Plugins.get_pluggables_for_type(
+        typeof(Spit.MediaAnalysis.Descriptor), Plugins.compare_pluggable_names);
+    foreach (Spit.Pluggable pluggable in pluggables) {
+        Spit.MediaAnalysis.TextQuery? provider = pluggable as Spit.MediaAnalysis.TextQuery;
+        if (provider != null)
+            providers.add(provider);
+    }
+
+    return providers;
+}
+
+/**
+ * Encodes a free-text query with the first enabled provider that supports text
+ * queries.  This method blocks and must be called from a worker thread, never
+ * from the GTK main loop.
+ */
+public Spit.MediaAnalysis.TextEmbedding? embed_text(string query,
+    Cancellable? cancellable = null) {
+    if (query.strip() == "")
+        return null;
+
+    foreach (Spit.MediaAnalysis.TextQuery provider in get_text_query_providers()) {
+        if (cancellable != null && cancellable.is_cancelled())
+            return null;
+
+        try {
+            Spit.MediaAnalysis.TextEmbedding? result = provider.embed_text(query, cancellable);
+            if (result != null && result.embedding.length > 0)
+                return result;
+        } catch (Error err) {
+            warning("Text embedding provider failed: %s", err.message);
+        }
+    }
+
+    return null;
+}
+
+/**
  * Runs every matching provider over one item and returns their results.
  *
  * This method blocks and must be called from a worker thread, not the GTK main

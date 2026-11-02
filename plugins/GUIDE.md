@@ -184,7 +184,9 @@ landmarks, confidence and an L2-normalized embedding, plus the model ID.
 
 `plugins/shotbetter-label-analysis/` is the optional CLIP-style embedding
 provider. It is bundled but disabled by default and runs the local
-`shotbetter-labeld` helper out of process.
+`shotbetter-labeld` helper out of process.  It advertises object/scene labels
+and also implements the optional `Spit.MediaAnalysis.TextQuery` interface so
+the host can encode a free-text query with the same model.
 
 The former **Undated Photos** sidebar view is archived in
 `plugins/old/shotbetter-undated/` and is no longer built. It remains a useful
@@ -455,6 +457,34 @@ public Spit.MediaAnalysis.Result[] analyze(
 ```
 
 Add `PKGS := gio-2.0` if you use GIO process APIs.
+
+#### Text queries
+
+An analysis provider that can encode free text with the same model as its image
+embeddings can additionally implement `Spit.MediaAnalysis.TextQuery`:
+
+```vala
+public interface TextQuery : Object {
+    public abstract TextEmbedding? embed_text(string query,
+        Cancellable? cancellable) throws Error;
+}
+
+public class TextEmbedding : Object {
+    public double[] embedding { get; private set; }
+    public string model_id { get; private set; }
+}
+```
+
+The host calls `Analysis.embed_text()` from a worker thread.  Providers that
+use one helper process for both image and text work must serialise the
+requests internally; the bundled label plugin uses a mutex around a single
+`serve` process, which keeps one copy of the image and text models in memory
+instead of two.  Return null when the query cannot be encoded.  The `model_id`
+must match the id stored with the image embeddings; never compare vectors from
+different models.
+
+Image embeddings are returned as `Result.vector(embedding, model_id)`.  The
+host still decides thresholds, ranking and any user corrections.
 
 #### AI / model example
 
