@@ -186,7 +186,12 @@ landmarks, confidence and an L2-normalized embedding, plus the model ID.
 provider. It is bundled but disabled by default and runs the local
 `shotbetter-labeld` helper out of process.  It advertises object/scene labels
 and also implements the optional `Spit.MediaAnalysis.TextQuery` interface so
-the host can encode a free-text query with the same model.
+the host can encode a free-text query with the same model.  The helper reports
+only normalized embeddings and raw similarity numbers; the host owns every
+threshold, sensitivity preset, ranking decision and user correction.  Model
+packs are not bundled, and embeddings are only comparable when their stored
+`model_id` matches the text encoder's `model_id`.  Embeddings are derived data:
+never write them into tags or original file metadata.
 
 The former **Undated Photos** sidebar view is archived in
 `plugins/old/shotbetter-undated/` and is no longer built. It remains a useful
@@ -484,7 +489,11 @@ must match the id stored with the image embeddings; never compare vectors from
 different models.
 
 Image embeddings are returned as `Result.vector(embedding, model_id)`.  The
-host still decides thresholds, ranking and any user corrections.
+host still decides thresholds, ranking and any user corrections.  Search-box
+integration, find-similar, the Categories overview and correction commands all
+live in the host `src/contentsearch/` unit because plugins cannot import host
+namespaces.  A disabled provider removes those UI surfaces; re-enabling it
+reuses the stored embeddings without forcing a rescan.
 
 #### AI / model example
 

@@ -82,16 +82,23 @@ Mostly plumbing and UI, high visible impact.
 
 Local-first intelligence, opt-in and private by default.
 
+**Content search status:** local CLIP-style embeddings, the `shotbetter-labeld`
+helper, the opt-in Label Analysis plugin, content search, Find Similar and the
+Categories view are implemented.  Remaining work is model tiers, auto-tagging
+into user tags, smart albums driven by content, and multilingual model packs.
+
 - [x] **Face detection and People view** *(L)* — local YuNet/SFace face
       detection and embeddings through the `shotbetter-faced` helper, clustered
       into people with naming, merging, hidden people, per-person pages,
       suggestions, search integration, face overlays and undoable corrections.
       **Remaining:** configurable model tiers and body/person matching beyond
       faces.
-- [ ] **Object and scene labels** *(L)* — local image classifier for places,
-      food, pets, documents, and landscapes, stored as searchable tags that
-      feed search suggestions and smart albums. *Scaffolding exists: a
-      disabled `shotbetter-labels` template plugin.*
+- [x] **Object and scene labels** *(L)* — local CLIP-style image/text
+      embeddings through `shotbetter-labeld` and the opt-in **Label Analysis**
+      plugin.  The **Categories** sidebar groups common subjects into tiles,
+      and the normal search box unions content matches with keyword matches.
+      *Remaining: auto-tagging into the tag tree, content-based smart albums,
+      and multilingual models.*
 - [x] **OCR text search** *(M)* — the bundled Tesseract plugin recognizes text
       on import, **Photos → Recognize Text** re-indexes a selection, and the
       text is searchable alongside titles, filenames, events, and tags. The
@@ -107,9 +114,13 @@ Local-first intelligence, opt-in and private by default.
 - [ ] **Aesthetic ranking and best-shot selection** *(M)* — score sharpness,
       exposure, and faces to pick covers, stack representatives, and memory
       highlights.
-- [ ] **Semantic similarity search** *(L)* — image embeddings for "more like
+- [x] **Semantic similarity search** *(L)* — image embeddings for "more like
       this", duplicate detection beyond hashes, and visual search, sharing
-      the local inference stack used for faces and labels.
+      the local inference stack used for faces and labels.  Implemented with
+      the local `shotbetter-labeld` helper, **Photos > Find Similar Photos**,
+      content search in the normal search box, sensitivity presets and
+      undoable "not a match" corrections.  *Remaining: model tiers, automatic
+      tagging, content-based smart albums, and multilingual models.*
 
 ## 3. Viewing and organisation
 

@@ -354,6 +354,10 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   batch, filters already-scanned photos when dequeuing, and waits while an
   unpaused face scan is active.  All SQLite writes happen in its GTK-loop
   completion callback.
+- Category vocabulary strings are shipped English source strings and passed
+  through `GLib.dgettext()` for display only.  Prompts, model queries and
+  rejection keys use the stable English identifiers; search text typed by the
+  user is never translated.
 
 ## Current OCR integration
 
@@ -404,11 +408,22 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   existing library, pauses/resumes and deletes only embedding and scan data.
   Automatic indexing runs at import only while such a provider is enabled.
 - `src/contentsearch/` owns the in-memory flat embedding index, query cache,
-  relative-rule scoring and `SearchRejectionTable` commands.  Scoring runs on a
-  worker; results are emitted on the GTK loop and stale query serials are
-  dropped.  `SearchRejectionTable` (schema version 17) stores user
-  "not a match" corrections by normalized query key and survives re-embedding
-  and model changes.
+  relative-rule scoring, search/category UI and `SearchRejectionTable`
+  commands.  Scoring runs on a worker; results are emitted on the GTK loop and
+  stale query serials are dropped.  `SearchRejectionTable` (schema version 17)
+  stores user "not a match" corrections by normalized query key and survives
+  re-embedding and model changes.
+- The helper reports raw normalized embeddings and raw similarity only.  The
+  host owns every threshold, sensitivity preset, ranking decision and user
+  correction.  Do not move ABS_MIN/MARGIN or match cutoffs into
+  `shotbetter-labeld`.
+- Embeddings are derived data, never user tags.  Never write them into the tag
+  tree or photo file metadata, and never compare vectors with different
+  `model_id`s.  The in-memory index is one float32 value per dimension:
+  100,000 photos at 512 dimensions is ~204.8 MB, while 500,000 is ~1.024 GB
+  plus the photo-ID array and SQLite copy.  There is currently no lazy or
+  float16 index; very large libraries should be documented as the practical
+  limit.
 - `SHOTBETTER_DEBUG_SEARCH="query,query"` runs the development query logger;
   it reports text/scoring timings, sensitivity counts, top/bottom matches and
   the highest photo cut off by the relative margin.  Sensitivity presets and

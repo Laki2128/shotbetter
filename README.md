@@ -201,6 +201,52 @@ Face models are not bundled. Install OpenCV Zoo's
 their directory. The **Face Analysis** plugin must also be enabled under
 **Edit > Preferences > Plugins**.
 
+
+## Searching by content
+
+Shotbetter can search photos by what is in them, not only by title, filename,
+tag, event or recognized text.  This is optional and runs entirely on your
+computer.
+
+Enable **Label Analysis** under **Edit > Preferences > Plugins**.  Install a
+CLIP-style model pack in
+`~/.local/share/shotbetter/models/labels/<name>/`,
+`/usr/local/share/shotbetter/models/labels/<name>/` or
+`/usr/share/shotbetter/models/labels/<name>/`, or point
+`SHOTBETTER_LABEL_PACK` at a pack directory.  A pack contains `pack.json`,
+`image.onnx`, `text.onnx`, `vocab.json` and `merges.txt`; model files are not
+bundled with Shotbetter.  The `labeld/README.md` file and
+`tools/make-label-pack.py` explain the format and model requirements.
+
+The first scan can be started from **Photos > Analyze Photos** for a selection
+or from **Edit > Preferences > Photo Content Search > Scan Existing Library**.
+Automatic analysis runs for newly imported photos while the plugin is enabled.
+The Preferences section also shows progress, allows pausing, and can delete the
+content-search embeddings and scan history without touching your photos.
+
+Type a word or short phrase in the normal search box, for example `laptop`,
+`red car`, `birthday cake` or `snowy mountain`.  Keyword matches appear
+immediately; content matches are added after a short pause.  The
+**Sensitivity** control offers **Strict**, **Balanced** and **Broad**; changing
+it re-ranks the current query without re-analysing photos.  When a content
+search is active, **View > Sort Photos > Best Match** orders the grid by
+similarity.  Right-click a photo and choose **This Isn't a Match for ...** to
+exclude it; undo restores it.
+
+**Photos > Find Similar Photos** opens a temporary page of visually similar
+photos.  The optional **Categories** sidebar section groups common subjects
+such as animals, food, nature and objects into rounded tiles; double-click a
+tile to see its photos, and use the tile context menu to hide a category.
+
+Content search is useful for common objects and scenes, but it is not a
+caption reader or a guarantee.  It is weakest for rare concepts, fine-grained
+counts, text-heavy images, non-English queries and abstract phrases.  Scores
+are relative to each query, so **Balanced** intentionally uses a relative
+margin rather than a fixed probability.  A model trained mainly on English
+captions will not translate Spanish, German or other query languages.  The
+feature never writes labels or embeddings into your tags or original files, and
+embeddings from different model packs are never compared.
+
 ## Viewing and editing
 
 Double-click a photo to open it. Use the left and right arrow keys to move
