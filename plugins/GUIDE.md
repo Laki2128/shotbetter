@@ -103,7 +103,6 @@ PLUGINS := \
 	shotbetter-example \
 	shotbetter-face-analysis \
 	shotbetter-find-duplicates \
-	shotbetter-labels \
 	shotbetter-ocr \
 	shotbetter-transitions
 ```
@@ -183,10 +182,9 @@ disabled by default, so face analysis stays opt-in. The helper uses YuNet and
 SFace models supplied by the user and returns normalized face boxes, five
 landmarks, confidence and an L2-normalized embedding, plus the model ID.
 
-`plugins/shotbetter-labels/` is still a disabled scaffolding provider for
-`OBJECT_LABELS | SCENE_LABELS`. It loads and appears in Preferences but
-deliberately returns no results. Use it as a starting point for local
-classifiers.
+`plugins/shotbetter-label-analysis/` is the optional CLIP-style embedding
+provider. It is bundled but disabled by default and runs the local
+`shotbetter-labeld` helper out of process.
 
 The former **Undated Photos** sidebar view is archived in
 `plugins/old/shotbetter-undated/` and is no longer built. It remains a useful

@@ -209,8 +209,9 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   disabled by default so face analysis stays opt-in. It runs the
   `faced/shotbetter-faced` helper out of process; see the face recognition
   section below.
-- `plugins/shotbetter-labels/` advertises `OBJECT_LABELS | SCENE_LABELS` and
-  returns no results. It is disabled by default.
+- `plugins/shotbetter-label-analysis/` is the optional CLIP-style embedding
+  provider. It is bundled but disabled by default and runs the local
+  `shotbetter-labeld` helper out of process.
 - The old `shotbetter-face-detection` and `shotbetter-people` template plugins
   have been removed. The People view is being rebuilt in core in later stages.
 - `plugins/shotbetter-find-duplicates/` is an optional sidebar view. The host
