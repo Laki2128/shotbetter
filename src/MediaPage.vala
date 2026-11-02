@@ -108,7 +108,8 @@ public abstract class MediaPage : CheckerboardPage {
         TITLE = 1,
         EXPOSURE_DATE = 2,
         RATING = 3,
-        MAX = 3
+        RELEVANCE = 4,
+        MAX = 4
     }
 
     protected class ZoomSliderAssembly : Gtk.ToolItem {
@@ -406,6 +407,12 @@ public abstract class MediaPage : CheckerboardPage {
         rate_five.label = Resources.rating_menu(Rating.FIVE);
         actions += rate_five;
 
+        Gtk.ActionEntry reject_content = { "RejectContentMatch", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_reject_content_match };
+        reject_content.label = _("This Isn't a Match");
+        reject_content.tooltip = _("Exclude the selected photos from this content search");
+        actions += reject_content;
+        
         Gtk.ActionEntry edit_title = { "EditTitle", null, TRANSLATABLE, "F2", TRANSLATABLE,
             on_edit_title };
         edit_title.label = Resources.EDIT_TITLE_MENU;
@@ -485,6 +492,12 @@ public abstract class MediaPage : CheckerboardPage {
         by_rating.tooltip = _("Sort photos by rating");
         sort_crit_actions += by_rating;
         
+        Gtk.RadioActionEntry by_relevance = { "SortByRelevance", null, TRANSLATABLE, null,
+            TRANSLATABLE, SortBy.RELEVANCE };
+        by_relevance.label = _("Best _Match");
+        by_relevance.tooltip = _("Sort photos by content-search relevance");
+        sort_crit_actions += by_relevance;
+        
         action_group.add_radio_actions(sort_crit_actions, sort_by, on_sort_changed);
         
         Gtk.RadioActionEntry[] sort_order_actions = new Gtk.RadioActionEntry[0];
@@ -526,6 +539,14 @@ public abstract class MediaPage : CheckerboardPage {
         
         set_action_sensitive("PlayVideo", selected_count == 1
             && get_view().get_selected_source_at(0) is Video);
+        
+        string? content_query = get_content_query_key();
+        set_action_visible("SortByRelevance",
+            ContentSearch.SearchService.get_instance().has_relevance_scores());
+        set_action_details("RejectContentMatch", _("This Isn't a Match for \"%s\"").printf(
+            content_query ?? ""), _("Exclude the selected photos from this content search"),
+            content_query != null && selected_count > 0);
+        set_action_visible("RejectContentMatch", content_query != null);
         
         update_flag_action(selected_count);
         
@@ -1055,7 +1076,50 @@ public abstract class MediaPage : CheckerboardPage {
     protected virtual void on_sort_changed() {
         get_view().set_comparator(get_sort_comparator(), get_sort_comparator_predicate());
 
-        set_config_photos_sort(get_sort_order() == SORT_ORDER_ASCENDING, get_sort_criteria());
+        // Best Match is a transient search order, not a page preference.
+        if (get_sort_criteria() != SortBy.RELEVANCE)
+            set_config_photos_sort(get_sort_order() == SORT_ORDER_ASCENDING,
+                get_sort_criteria());
+    }
+    
+    public void refresh_content_sort() {
+        bool has_scores = ContentSearch.SearchService.get_instance().has_relevance_scores();
+        set_action_visible("SortByRelevance", has_scores);
+        
+        if (!has_scores && get_sort_criteria() == SortBy.RELEVANCE) {
+            bool sort_order;
+            int sort_by;
+            get_config_photos_sort(out sort_order, out sort_by);
+            Gtk.RadioAction? action = (Gtk.RadioAction) ui.get_action(get_sortby_path(sort_by));
+            if (action != null) {
+                action.set_current_value(sort_by);
+                on_sort_changed();
+            }
+        } else if (has_scores && get_sort_criteria() == SortBy.RELEVANCE) {
+            get_view().set_comparator(get_sort_comparator(), get_sort_comparator_predicate());
+        }
+    }
+    
+    protected virtual string? get_content_query_key() {
+        SearchViewFilter? filter = get_search_view_filter();
+        
+        return (filter != null) ? filter.get_content_search_key() : null;
+    }
+    
+    private void on_reject_content_match() {
+        string? query_key = get_content_query_key();
+        if (query_key == null || get_view().get_selected_count() == 0)
+            return;
+        
+        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
+        foreach (DataSource source in get_view().get_selected_sources()) {
+            if (source is LibraryPhoto)
+                photos.add((LibraryPhoto) source);
+        }
+        
+        if (photos.size > 0)
+            get_command_manager().execute(new ContentSearch.RejectSearchMatchCommand(
+                photos, query_key));
     }
 
     protected override void set_display_titles(bool display) {
@@ -1112,6 +1176,9 @@ public abstract class MediaPage : CheckerboardPage {
                 else
                     return Thumbnail.rating_descending_comparator;
             
+            case SortBy.RELEVANCE:
+                return relevance_descending_comparator;
+            
             default:
                 error("Unknown sort criteria: %s", get_sort_criteria().to_string());
         }
@@ -1128,11 +1195,39 @@ public abstract class MediaPage : CheckerboardPage {
             case SortBy.RATING:
                 return Thumbnail.rating_comparator_predicate;
             
+            case SortBy.RELEVANCE:
+                return relevance_comparator_predicate;
+            
             default:
                 error("Unknown sort criteria: %s", get_sort_criteria().to_string());
         }
     }
           
+    private static int64 relevance_descending_comparator(void *a, void *b) {
+        Thumbnail thumbnail_a = (Thumbnail) a;
+        Thumbnail thumbnail_b = (Thumbnail) b;
+        MediaSource? source_a = thumbnail_a.get_media_source();
+        MediaSource? source_b = thumbnail_b.get_media_source();
+        if (!(source_a is Photo) || !(source_b is Photo))
+            return 0;
+        
+        float score_a = ContentSearch.SearchService.get_instance().get_relevance_score(
+            ((Photo) source_a).get_photo_id().id);
+        float score_b = ContentSearch.SearchService.get_instance().get_relevance_score(
+            ((Photo) source_b).get_photo_id().id);
+        if (score_a > score_b)
+            return -1;
+        if (score_a < score_b)
+            return 1;
+        
+        return 0;
+    }
+    
+    private static bool relevance_comparator_predicate(DataObject object,
+        Alteration alteration) {
+        return false;
+    }
+    
     protected string get_sortby_path(int sort_by) {
         switch(sort_by) {
             case SortBy.TITLE:
@@ -1143,6 +1238,9 @@ public abstract class MediaPage : CheckerboardPage {
             
             case SortBy.RATING:
                 return "/MenuBar/ViewMenu/SortPhotos/SortByRating";
+            
+            case SortBy.RELEVANCE:
+                return "/MenuBar/ViewMenu/SortPhotos/SortByRelevance";
             
             default:
                 error("Unknown sort criteria: %d", sort_by);
