@@ -37,6 +37,8 @@ public class SearchService : Object {
     private Spit.MediaAnalysis.TextEmbedding? last_embedding = null;
     private string? last_query = null;
     private string? last_query_key = null;
+    private Gee.HashMap<int64?, float?> relevance_scores = new Gee.HashMap<int64?, float?>();
+    private Gee.HashMap<int64?, float?> similar_scores = new Gee.HashMap<int64?, float?>();
     
     private SearchService() {
         sensitivity = sensitivity_from_string(
@@ -61,6 +63,35 @@ public class SearchService : Object {
     
     public SearchIndex get_index() {
         return index;
+    }
+    
+    public bool has_relevance_scores() {
+        return !relevance_scores.is_empty;
+    }
+    
+    public float get_relevance_score(int64 photo_id) {
+        return relevance_scores.has_key(photo_id) ? (relevance_scores.get(photo_id) ?? 0.0f) : 0.0f;
+    }
+    
+    public void clear_relevance_scores() {
+        relevance_scores.clear();
+    }
+    
+    /**
+     * Cancels any in-flight content query and forgets the cached last query.
+     * Used when the search box is cleared or its text changes.
+     */
+    public void reset_query_state() {
+        next_serial++;
+        cancel_active();
+        last_embedding = null;
+        last_query = null;
+        last_query_key = null;
+        relevance_scores.clear();
+    }
+    
+    public float get_similar_score(int64 photo_id) {
+        return similar_scores.has_key(photo_id) ? (similar_scores.get(photo_id) ?? 0.0f) : 0.0f;
     }
     
     public Sensitivity get_sensitivity() {
@@ -131,6 +162,7 @@ public class SearchService : Object {
         cancel_active();
         active_serial = serial;
         active_cancellable = new Cancellable();
+        similar_scores.clear();
         
         string? model_id = index.get_model_id();
         if (model_id == null) {
@@ -254,6 +286,7 @@ public class SearchService : Object {
             debug("Content search: query \"%s\", %u rejection(s), %d result(s), "
                 + "%.1f ms", score.query_key, rejected.size, response.results.size,
                 score.scoring_ms);
+            relevance_scores.clear();
             foreach (SearchResult result in score.selection.results) {
                 bool is_rejected = false;
                 foreach (int64? rejected_id in rejected) {
@@ -267,7 +300,10 @@ public class SearchService : Object {
                     continue;
                 }
                 response.results.add(result);
+                relevance_scores.set(result.photo_id, result.score);
             }
+        } else {
+            relevance_scores.clear();
         }
         
         results_ready(response);
@@ -285,10 +321,13 @@ public class SearchService : Object {
         response.model_id = similar.model_id;
         response.scoring_ms = similar.scoring_ms;
         
+        similar_scores.clear();
         if (similar.selection != null) {
             foreach (SearchResult result in similar.selection.results) {
-                if (result.photo_id != similar.photo_id)
+                if (result.photo_id != similar.photo_id) {
                     response.results.add(result);
+                    similar_scores.set(result.photo_id, result.score);
+                }
             }
         }
         

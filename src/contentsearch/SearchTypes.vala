@@ -20,12 +20,12 @@ public const int MIN_RESULTS = 12;
 public const int MAX_RESULTS = 2000;
 public const int QUERY_CACHE_CAPACITY = 100;
 
-public const float STRICT_ABS_MIN = 0.25f;
-public const float STRICT_MARGIN = 0.03f;
-public const float BALANCED_ABS_MIN = 0.22f;
-public const float BALANCED_MARGIN = 0.06f;
-public const float BROAD_ABS_MIN = 0.18f;
-public const float BROAD_MARGIN = 0.10f;
+public const float STRICT_ABS_MIN = 0.27f;
+public const float STRICT_MARGIN = 0.02f;
+public const float BALANCED_ABS_MIN = 0.255f;
+public const float BALANCED_MARGIN = 0.03f;
+public const float BROAD_ABS_MIN = 0.21f;
+public const float BROAD_MARGIN = 0.08f;
 
 // Find-similar has its own scale because the query vector is an image rather
 // than a text prompt.

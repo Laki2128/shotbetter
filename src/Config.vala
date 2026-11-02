@@ -1101,6 +1101,24 @@ public class Config {
         string_changed(STRING_CONTENT_SEARCH_SENSITIVITY, value);
     }
     
+    public bool get_content_search_category_hidden(string label_id) {
+        return get_bool("/apps/shotbetter/preferences/search/categories/%s/hidden".printf(
+            label_id), false);
+    }
+    
+    public void set_content_search_category_hidden(string label_id, bool hidden) {
+        set_bool("/apps/shotbetter/preferences/search/categories/%s/hidden".printf(
+            label_id), hidden);
+    }
+    
+    public bool get_content_search_show_hidden_categories() {
+        return get_bool("/apps/shotbetter/preferences/search/categories/show_hidden", false);
+    }
+    
+    public void set_content_search_show_hidden_categories(bool show) {
+        set_bool("/apps/shotbetter/preferences/search/categories/show_hidden", show);
+    }
+    
     public string get_import_dir() {
         return get_string(STRING_IMPORT_DIRECTORY, null);
     }

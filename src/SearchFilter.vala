@@ -64,6 +64,11 @@ public abstract class SearchViewFilter : ViewFilter {
     private string? face_search_word = null;
     private Gee.HashSet<int64?>? face_search_matches = null;
     
+    // Content-search matches for the current query.  These are a union with the
+    // keyword predicates: a photo may match either source.
+    private Gee.HashSet<int64?>? content_search_matches = null;
+    private string? content_search_key = null;
+    
     // Returns a bitmask of SearchFilterCriteria.
     // IMPORTANT: There is no signal on this, changing this value after the
     // view filter is installed will NOT update the GUI.
@@ -185,6 +190,33 @@ public abstract class SearchViewFilter : ViewFilter {
         return ocr_search_matches.contains(((Photo) source).get_photo_id().id);
     }
     
+    public void set_content_search_matches(Gee.Collection<int64?> matches, string query_key) {
+        content_search_matches = new Gee.HashSet<int64?>();
+        foreach (int64? photo_id in matches)
+            content_search_matches.add(photo_id);
+        content_search_key = query_key;
+    }
+    
+    public void clear_content_search_matches() {
+        content_search_matches = null;
+        content_search_key = null;
+    }
+    
+    public bool has_content_search_matches() {
+        return content_search_matches != null && !content_search_matches.is_empty;
+    }
+    
+    public unowned string? get_content_search_key() {
+        return content_search_key;
+    }
+    
+    protected bool matches_content_search(MediaSource source) {
+        if (!(source is Photo) || content_search_matches == null)
+            return false;
+        
+        return content_search_matches.contains(((Photo) source).get_photo_id().id);
+    }
+    
     protected bool matches_face_person(MediaSource source, string word) {
         if (!(source is LibraryPhoto))
             return false;
@@ -260,6 +292,7 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
             Gee.List<Tag>? tags = Tag.global.fetch_for_source(source);
             int tags_size = (tags != null) ? tags.size : 0;
             
+            bool keyword_match = true;
             foreach (unowned string word in get_search_filter_words()) {
                 if (media_keywords != null && media_keywords.contains(word))
                     continue;
@@ -288,10 +321,14 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
                 if (matches_face_person(source, word))
                     continue;
                 
-                // failed all tests (this even works if none of the Indexables have strings,
-                // as they fail the implicit AND test)
-                return false;
+                // failed all keyword tests; content search may still include it
+                keyword_match = false;
+                
+                break;
             }
+            
+            if (!keyword_match && !matches_content_search(source))
+                return false;
         }
         
         return true;
@@ -755,6 +792,9 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     // filter_icon_plus_width is the width (in px) of the plus icon
     private const int FILTER_ICON_PLUS_WIDTH = 20;
     
+    // Content search waits for the typing to settle before asking the model.
+    private const uint CONTENT_SEARCH_DEBOUNCE_MS = 350;
+    
     private class LabelToolItem : Gtk.ToolItem {
         private Gtk.Label label;
         
@@ -773,6 +813,15 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         
         public void set_color(Gdk.Color color) {
             label.modify_fg(Gtk.StateType.NORMAL, color);
+        }
+        
+        public void set_text(string text) {
+            label.set_text(text);
+        }
+        
+        public void set_ellipsized() {
+            label.set_ellipsize(Pango.EllipsizeMode.END);
+            label.set_max_width_chars(42);
         }
     }
     
@@ -944,10 +993,20 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private RatingFilterToolButton toolbtn_rating_rejected;
     private Gtk.SeparatorToolItem sepr_mediatype_flagged;
     private Gtk.SeparatorToolItem sepr_flagged_rating;
+    private LabelToolItem content_status;
+    private Gtk.ToolItem content_sensitivity_item;
+    private Gtk.ComboBox content_sensitivity_combo;
+    private ContentSearch.SearchService content_service;
+    private uint content_debounce_id = 0;
+    private uint content_serial = 0;
+    private string? content_query = null;
+    private bool content_searching = false;
+    private Gee.ArrayList<int64?>? last_content_ids = null;
     
     public SearchFilterToolbar(SearchFilterActions actions) {
         this.actions = actions;
         search_box = new SearchBox(actions.text);
+        content_service = ContentSearch.SearchService.get_instance();
         
         set_name("search-filter-toolbar");
         set_icon_size(Gtk.IconSize.SMALL_TOOLBAR);
@@ -975,6 +1034,16 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         // Keep the text box first so the toolbar's overflow menu never hides it when the
         // window is narrow; filter buttons can move into the overflow menu instead.
         insert(search_box, -1);
+        
+        content_status = new LabelToolItem("");
+        content_status.set_ellipsized();
+        content_status.set_color(Config.get_instance().get_unselected_color());
+        content_status.visible = false;
+        insert(content_status, -1);
+        
+        insert(new Gtk.SeparatorToolItem(), -1);
+        setup_content_sensitivity_control();
+        insert(content_sensitivity_item, -1);
         insert(new Gtk.SeparatorToolItem(), -1);
         
         // Media type toggles
@@ -1058,6 +1127,16 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         actions.text_changed.connect(on_search_text_changed);
         actions.criteria_changed.connect(on_criteria_changed);
         
+        // Content search: the service owns model queries; the toolbar only
+        // debounces text and applies the returned set to the active filter.
+        content_service.results_ready.connect(on_content_results_ready);
+        content_service.search_failed.connect(on_content_search_failed);
+        Plugins.Notifier.get_instance().pluggable_activation.connect(
+            on_content_plugin_activation);
+        Analysis.LabelIndexer.get_instance().started.connect(on_content_index_started);
+        Analysis.LabelIndexer.get_instance().progress.connect(on_content_index_progress);
+        Analysis.LabelIndexer.get_instance().finished.connect(on_content_index_finished);
+        
         // #3260 part II Hook up close menu.
         popup_context_menu.connect(on_context_menu_requested);        
     }
@@ -1074,6 +1153,16 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         actions.text_changed.disconnect(on_search_text_changed);
         actions.criteria_changed.disconnect(on_criteria_changed);
         
+        if (content_debounce_id != 0)
+            Source.remove(content_debounce_id);
+        content_service.results_ready.disconnect(on_content_results_ready);
+        content_service.search_failed.disconnect(on_content_search_failed);
+        Plugins.Notifier.get_instance().pluggable_activation.disconnect(
+            on_content_plugin_activation);
+        Analysis.LabelIndexer.get_instance().started.disconnect(on_content_index_started);
+        Analysis.LabelIndexer.get_instance().progress.disconnect(on_content_index_progress);
+        Analysis.LabelIndexer.get_instance().finished.disconnect(on_content_index_finished);
+        
         popup_context_menu.disconnect(on_context_menu_requested); 
     }
     
@@ -1082,6 +1171,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         modify_base(Gtk.StateType.NORMAL, Config.get_instance().get_bg_color());
         search_box.set_bg_color(Gtk.StateType.NORMAL, Config.get_instance().get_bg_color());
         label_rating.set_color(Config.get_instance().get_unselected_color());
+        content_status.set_color(Config.get_instance().get_unselected_color());
     }
     
     private void recompute_style_cascade() {
@@ -1151,7 +1241,211 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     }
     
     private void on_search_text_changed() {
+        cancel_content_search_timeout();
+        content_searching = false;
+        content_service.reset_query_state();
+        content_query = null;
+        last_content_ids = null;
+        
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        if (filter != null)
+            filter.clear_content_search_matches();
+        
+        // Keyword matches are shown immediately; content matches are added when
+        // the debounced model query finishes.
         update();
+        schedule_content_search();
+        update_content_status();
+        refresh_current_page_content_sort();
+    }
+    
+    private void setup_content_sensitivity_control() {
+        Gtk.HBox box = new Gtk.HBox(false, 4);
+        Gtk.Label label = new Gtk.Label(_("Sensitivity:"));
+        label.set_alignment(0, 0.5f);
+        box.pack_start(label, false, false, 0);
+        
+        content_sensitivity_combo = new Gtk.ComboBox.text();
+        content_sensitivity_combo.append_text(_("Strict"));
+        content_sensitivity_combo.append_text(_("Balanced"));
+        content_sensitivity_combo.append_text(_("Broad"));
+        content_sensitivity_combo.set_active((int) content_service.get_sensitivity());
+        content_sensitivity_combo.changed.connect(on_content_sensitivity_changed);
+        content_sensitivity_combo.set_tooltip_text(
+            _("Content search sensitivity: Strict, Balanced or Broad"));
+        box.pack_start(content_sensitivity_combo, false, false, 0);
+        
+        content_sensitivity_item = new Gtk.ToolItem();
+        content_sensitivity_item.add(box);
+        content_sensitivity_item.visible = false;
+    }
+    
+    private void on_content_sensitivity_changed() {
+        int active = content_sensitivity_combo.get_active();
+        if (active < 0)
+            return;
+        
+        content_service.set_sensitivity((ContentSearch.Sensitivity) active);
+        update_content_status();
+    }
+    
+    private DefaultSearchViewFilter? get_default_search_filter() {
+        return search_filter as DefaultSearchViewFilter;
+    }
+    
+    private bool content_search_available() {
+        Spit.MediaAnalysis.Capabilities capabilities = Analysis.get_capabilities();
+        
+        return (capabilities & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
+            | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0;
+    }
+    
+    private void cancel_content_search_timeout() {
+        if (content_debounce_id != 0) {
+            Source.remove(content_debounce_id);
+            content_debounce_id = 0;
+        }
+    }
+    
+    private void schedule_content_search() {
+        cancel_content_search_timeout();
+        
+        if (!content_search_available() || get_default_search_filter() == null)
+            return;
+        
+        string? normalized = ContentSearch.normalize_query(actions.text.value);
+        if (normalized == null)
+            return;
+        
+        content_debounce_id = Timeout.add(CONTENT_SEARCH_DEBOUNCE_MS, () => {
+            content_debounce_id = 0;
+            string? current = ContentSearch.normalize_query(actions.text.value);
+            if (current == null)
+                return false;
+            
+            content_query = current;
+            content_searching = true;
+            update_content_status();
+            content_serial = content_service.search(current);
+            
+            return false;
+        });
+    }
+    
+    private void on_content_results_ready(ContentSearch.SearchResponse response) {
+        string? current = ContentSearch.normalize_query(actions.text.value);
+        if (current == null || response.query != current)
+            return;
+        if (response.serial < content_serial)
+            return;
+        
+        content_serial = response.serial;
+        content_searching = false;
+        content_query = current;
+        debug("Content search: %d result(s) for \"%s\"", response.results.size, current);
+        
+        Gee.ArrayList<int64?> ids = new Gee.ArrayList<int64?>();
+        foreach (ContentSearch.SearchResult result in response.results)
+            ids.add(result.photo_id);
+        last_content_ids = ids;
+        
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        if (filter != null) {
+            filter.set_content_search_matches(ids, current);
+            filter.refresh();
+        }
+        
+        update_content_status();
+        refresh_current_page_content_sort();
+    }
+    
+    private void on_content_search_failed(uint serial, string query, string message) {
+        if (serial < content_serial)
+            return;
+        
+        content_searching = false;
+        last_content_ids = null;
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        if (filter != null) {
+            filter.clear_content_search_matches();
+            filter.refresh();
+        }
+        
+        update_content_status();
+        refresh_current_page_content_sort();
+    }
+    
+    private void on_content_plugin_activation(Spit.Pluggable pluggable, bool enabled) {
+        update_content_status();
+    }
+    
+    private void on_content_index_started(int total) {
+        update_content_status();
+    }
+    
+    private void on_content_index_progress(int completed, int total) {
+        update_content_status();
+    }
+    
+    private void on_content_index_finished(int total) {
+        update_content_status();
+    }
+    
+    private void update_content_status() {
+        if (content_status == null)
+            return;
+        
+        bool has_text = !is_string_empty(actions.text.value);
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        
+        if (filter == null) {
+            content_sensitivity_item.visible = false;
+            content_status.visible = false;
+            
+            return;
+        }
+        
+        content_sensitivity_item.visible = content_search_available();
+        content_sensitivity_combo.set_active((int) content_service.get_sensitivity());
+        
+        if (!has_text) {
+            content_status.visible = false;
+            
+            return;
+        }
+        
+        if (!content_search_available()) {
+            content_status.set_text(_("Content search unavailable"));
+            content_status.visible = true;
+            
+            return;
+        }
+        
+        if (content_searching) {
+            content_status.set_text(_("Searching photos..."));
+            content_status.visible = true;
+            
+            return;
+        }
+        
+        int total_photos = PhotoTable.get_instance().get_row_count();
+        int analysed = PhotoEmbeddingTable.get_instance().count();
+        if (total_photos > 0 && analysed < total_photos) {
+            content_status.set_text(_("Content search: %d of %d photos analysed").printf(
+                analysed, total_photos));
+            content_status.visible = true;
+            
+            return;
+        }
+        
+        content_status.visible = false;
+    }
+    
+    private void refresh_current_page_content_sort() {
+        Page? page = LibraryWindow.get_app().get_current_page();
+        MediaPage? media_page = page as MediaPage;
+        if (media_page != null)
+            media_page.refresh_content_sort();
     }
     
     private void on_rating_changed() {
@@ -1219,7 +1513,15 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         // Enable/disable toolbar features depending on what the filter offers
         actions.set_sensitive_for_search_criteria((SearchFilterCriteria) search_filter.get_criteria());
         
+        // Keep the current content result union when switching between photo pages.
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        if (filter != null && last_content_ids != null && content_query != null
+            && content_query == ContentSearch.normalize_query(actions.text.value)) {
+            filter.set_content_search_matches(last_content_ids, content_query);
+        }
+        
         update();
+        update_content_status();
     }
     
     public void unset_view_filter() {
