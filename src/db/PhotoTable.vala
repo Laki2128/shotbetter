@@ -336,6 +336,7 @@ public class PhotoTable : DatabaseTable {
         try {
             PhotoEmbeddingTable.get_instance().remove_for_photo(row.photo_id);
             LabelScanTable.get_instance().remove_for_photo(row.photo_id);
+            SearchRejectionTable.get_instance().remove_for_photo(row.photo_id);
         } catch (DatabaseError err) {
             GLib.warning("Unable to remove content-search data for reimported photo: %s",
                 err.message);
@@ -621,6 +622,7 @@ public class PhotoTable : DatabaseTable {
             try {
                 PhotoEmbeddingTable.get_instance().remove_for_photo(photo_id);
                 LabelScanTable.get_instance().remove_for_photo(photo_id);
+                SearchRejectionTable.get_instance().remove_for_photo(photo_id);
             } catch (DatabaseError err) {
                 GLib.warning("Unable to remove content-search data for %s: %s",
                     file.get_path(), err.message);
@@ -651,6 +653,7 @@ public class PhotoTable : DatabaseTable {
         FaceScanTable.get_instance().remove_for_photo(photo_id);
         PhotoEmbeddingTable.get_instance().remove_for_photo(photo_id);
         LabelScanTable.get_instance().remove_for_photo(photo_id);
+        SearchRejectionTable.get_instance().remove_for_photo(photo_id);
         delete_by_id(photo_id.id);
     }
     

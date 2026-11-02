@@ -275,6 +275,16 @@ private VerifyResult upgrade_database(int version) {
 
     version = 16;
 
+    //
+    // Version 17:
+    // * Added SearchRejectionTable for user "this is not a match" corrections.
+    // The table is created on demand by its table class.
+    //
+
+    SearchRejectionTable.get_instance();
+
+    version = 17;
+
     assert(version == DatabaseTable.SCHEMA_VERSION);
     VersionTable.get_instance().update_version(version, Resources.APP_VERSION);
     
