@@ -56,8 +56,7 @@ merges.txt
 
 Only `model_id` and `embedding_dim` are required; the values above are the
 defaults for the other fields.  `image_input_size` may be a number or a
-`[height, width]` pair.  `resize_mode` may be `shortest_center_crop` (default),
-`longest_center_crop` or `stretch`.
+`[height, width]` pair.  `resize_mode` may be `shortest_center_crop` (default) or `stretch`.
 
 Optional fields are useful for ONNX exports with non-default tensor names or
 outputs:

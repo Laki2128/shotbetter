@@ -47,6 +47,10 @@ The build uses the self-contained legacy toolchain in the sibling directory
 available through `pkg-config opencv4`. The Vala build does not depend on it;
 when OpenCV is missing the build prints a skip message.
 
+`shotbetter-labeld` is built from `labeld/` when OpenCV and the ONNX Runtime
+development files are available. It is also independent of the Vala build and
+is skipped with a clear message when the dependencies are missing.
+
 To run a development build without touching a real library:
 
 ```sh
@@ -93,7 +97,9 @@ src/                      Valve/Vala sources, one directory per unit
   events/ tags/ albums/   sidebar branches and pages
   searches/               saved-search and search filter UI
   edit/ (PhotoPage etc.)  non-destructive editing pipeline
-plugins/                  bundled SPIT plugins (OCR, views, templates, transitions)
+plugins/                  bundled SPIT plugins (OCR, labels, faces, views, transitions)
+labeld/                   out-of-process CLIP-style embedding helper
+tools/                    development-only pack building tools
 ui/                       GTK UI definitions
 thumbnailer/              video thumbnailer
 packaging/                .deb/.rpm/tarball scripts
@@ -317,6 +323,28 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - `sqlite` face data is biometric data: keep processing local, keep automatic
   indexing opt-in, and provide the delete-all action. Do not upload images or
   embeddings.
+
+## Current label embedding integration
+
+- `labeld/shotbetter-labeld` is an optional C++17/ONNX Runtime helper built by
+  `./build.sh all` when OpenCV and the ONNX Runtime development files are
+  present.  It reads a user-supplied model pack (pack.json, image.onnx,
+  text.onnx, vocab.json, merges.txt) and never downloads anything.
+- `plugins/shotbetter-label-analysis/` is bundled but disabled by default.  It
+  advertises `OBJECT_LABELS | SCENE_LABELS`, runs one long-lived
+  `shotbetter-labeld serve` process and additionally implements the optional
+  `Spit.MediaAnalysis.TextQuery` interface.  The plugin never opens the
+  database, so persistence belongs to the host in a later stage.
+- Image and text requests are serialised through one mutex and one helper
+  process; this keeps one copy of both encoders in memory.  A 60 s watchdog
+  cancels a stuck request, kills the helper and restarts it with exponential
+  backoff on the next request.
+- `Spit.MediaAnalysis.Result.vector()` carries the model id, and text queries
+  return `Spit.MediaAnalysis.TextEmbedding` with the same model id.  Never
+  compare embeddings from different model ids.
+- `tools/make-label-pack.py` is development-only and must not be part of the
+  application build.  Model weights are not committed; keep their licence
+  files with the pack.
 
 ## Current OCR integration
 

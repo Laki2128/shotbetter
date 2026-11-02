@@ -70,7 +70,7 @@ def main(argv):
     parser.add_argument("--std", default=",".join(str(v) for v in DEFAULT_STD),
                         help="comma-separated image standard deviation (1 or 3 values)")
     parser.add_argument("--resize-mode", default="shortest_center_crop",
-                        choices=["shortest_center_crop", "longest_center_crop", "stretch"])
+                        choices=["shortest_center_crop", "stretch"])
     parser.add_argument("--context-length", type=int, default=77)
     parser.add_argument("--license", default="unknown",
                         help="licence of the model weights, copied into pack.json")
