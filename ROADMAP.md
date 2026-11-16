@@ -76,7 +76,17 @@ Mostly plumbing and UI, high visible impact.
       caption, keywords, and GPS, with XMP round-tripping. `MetadataWriter`
       already handles keyword writes.
 
-      duplicate detection using hashing
+-     duplicate detection using hashing
+-     pet detection
+-     add people to favourites
+-     some kind of image priority (looks at high quality image and uses that)
+-     "this is not the person" needs to tell training data that anyone that looks like that is not that person
+-     slight issues, e.g. when clicking on a face with the box it only shows up sometimes
+add is this x person functionality
+
+-     add sidebar, bottom bar and fullscreen to view tab - DONE, but FIX implementation
+export and save database feature
+
 
 ## 2. Smart library
 
@@ -87,7 +97,7 @@ helper, the opt-in Label Analysis plugin, content search, Find Similar and the
 Categories view are implemented.  Remaining work is model tiers, auto-tagging
 into user tags, smart albums driven by content, and multilingual model packs.
 
-- [x] **Face detection and People view** *(L)* — local YuNet/SFace face
+- [ ] **Face detection and People view** *(L)* — local YuNet/SFace face
       detection and embeddings through the `shotbetter-faced` helper, clustered
       into people with naming, merging, hidden people, per-person pages,
       suggestions, search integration, face overlays and undoable corrections.
@@ -99,7 +109,7 @@ into user tags, smart albums driven by content, and multilingual model packs.
       and the normal search box unions content matches with keyword matches.
       *Remaining: auto-tagging into the tag tree, content-based smart albums,
       and multilingual models.*
-- [x] **OCR text search** *(M)* — the bundled Tesseract plugin recognizes text
+- [ ] **OCR text search** *(M)* — the bundled Tesseract plugin recognizes text
       on import, **Photos → Recognize Text** re-indexes a selection, and the
       text is searchable alongside titles, filenames, events, and tags. The
       index is still in-memory rather than SQLite FTS.
