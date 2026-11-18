@@ -9,6 +9,7 @@ class AppDirs {
     
     private static File exec_dir;
     private static File data_dir = null;
+    private static File? resolved_install_dir = null;
     
     // Because this is called prior to Debug.init(), this function cannot do any logging calls
     public static void init(string arg0) {
@@ -54,14 +55,25 @@ class AppDirs {
     // The relative check makes tarball/AppImage-style layouts and staged package
     // builds work regardless of the prefix the binary was compiled with.
     public static File? get_install_dir() {
+        // This is called for every resource, icon and plugin lookup.  Resolve
+        // it once so a bundle on slow storage does not stat the same directory
+        // hundreds of times during startup.
+        if (resolved_install_dir != null)
+            return resolved_install_dir;
+
         File? prefix = exec_dir.get_parent();
         if (prefix != null) {
             File share_dir = prefix.get_child("share").get_child("shotbetter");
-            if (share_dir.query_exists())
-                return prefix;
+            if (share_dir.query_exists(null)) {
+                resolved_install_dir = prefix;
+
+                return resolved_install_dir;
+            }
         }
 
-        return get_sys_install_dir(exec_dir);
+        resolved_install_dir = get_sys_install_dir(exec_dir);
+
+        return resolved_install_dir;
     }
     
     public static File get_data_dir() {

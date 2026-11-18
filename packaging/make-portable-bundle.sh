@@ -192,15 +192,27 @@ GST_PLUGIN_PATH_1_0="$LIB/gstreamer-1.0"
 GST_PLUGIN_SYSTEM_PATH_1_0="$LIB/gstreamer-1.0"
 GST_PLUGIN_SCANNER_1_0="$HERE/libexec/gst-plugin-scanner"
 GST_REGISTRY_1_0="$CACHE/gstreamer-registry.bin"
-GTK_DATA_PREFIX="$HERE"
+# Do not set GTK_DATA_PREFIX: that would hide /usr/share/themes.  GTK_PATH
+# only adds our engine directory, so the system GTK2 theme is still used.
+GTK_PATH="$HERE/lib:${GTK_PATH:-}"
+# Avoid waiting for an accessibility bus or gvfs daemons that may not exist on
+# an older machine; both can make GTK apps look frozen at startup.
+NO_AT_BRIDGE=1
+GIO_USE_VFS=local
+GIO_USE_VOLUME_MONITOR=unix
+GIO_USE_FILE_MONITOR=inotify
 GTK_IM_MODULE=gtk-im-context-simple
 CAMLIBS="$(echo "$LIB"/libgphoto2/*)"
 IOLIBS="$(echo "$LIB"/libgphoto2_port/*)"
 XDG_DATA_DIRS="$HERE/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-LD_LIBRARY_PATH="$LIB:$HERE/lib/shotbetter${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# Do not export LD_LIBRARY_PATH here: the bundled loader already has
+# --library-path, and exporting it would make every child process (browser,
+# tesseract, ...) load the bundled GTK/glib.  The wrapper scripts below set it
+# only for their own loader invocation.
 export GCONV_PATH GST_PLUGIN_PATH_1_0 GST_PLUGIN_SYSTEM_PATH_1_0 \
-    GST_PLUGIN_SCANNER_1_0 GST_REGISTRY_1_0 GTK_DATA_PREFIX GTK_IM_MODULE \
-    CAMLIBS IOLIBS XDG_DATA_DIRS LD_LIBRARY_PATH
+    GST_PLUGIN_SCANNER_1_0 GST_REGISTRY_1_0 GTK_PATH NO_AT_BRIDGE \
+    GIO_USE_VFS GIO_USE_VOLUME_MONITOR GIO_USE_FILE_MONITOR GTK_IM_MODULE \
+    CAMLIBS IOLIBS XDG_DATA_DIRS
 
 exec "$LIB/ld-linux-x86-64.so.2" \
     --library-path "$LIB:$HERE/lib/shotbetter" \
