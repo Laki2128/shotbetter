@@ -17,7 +17,7 @@ cd /home/laki/Other/Programs/shotbetter && ./update-installed.sh
 ### Debian or Ubuntu
 
 ```sh
-sudo apt install ./shotbetter_0.10.1-2_amd64.deb
+sudo apt install ./shotbetter_0.1-3_amd64.deb
 ```
 
 If `apt` refuses the local file, use `sudo dpkg -i` and then
@@ -26,13 +26,13 @@ If `apt` refuses the local file, use `sudo dpkg -i` and then
 ### Fedora, openSUSE or another RPM distribution
 
 ```sh
-sudo rpm -i shotbetter-0.10.1-2.x86_64.rpm
+sudo rpm -i shotbetter-0.1-3.x86_64.rpm
 ```
 
 or:
 
 ```sh
-sudo dnf install ./shotbetter-0.10.1-2.x86_64.rpm
+sudo dnf install ./shotbetter-0.1-3.x86_64.rpm
 ```
 
 ### Tarball
@@ -40,8 +40,8 @@ sudo dnf install ./shotbetter-0.10.1-2.x86_64.rpm
 The portable tarball can run from any directory:
 
 ```sh
-tar xzf shotbetter-0.10.1-linux-x86_64.tar.gz
-cd shotbetter-0.10.1
+tar xzf shotbetter-0.1-linux-x86_64.tar.gz
+cd shotbetter-0.1
 ./bin/shotbetter
 ```
 
@@ -400,8 +400,8 @@ then commit and tag the release:
 
 ```sh
 git add -A
-git commit -m "Prepare 0.10.1-4"
-git tag -a v0.10.1-4 -m "Shotbetter 0.10.1 release 4"
+git commit -m "Prepare 0.1-4"
+git tag -a v0.1-4 -m "Shotbetter 0.1 release 4"
 ./packaging/build-packages.sh
 ```
 
@@ -433,7 +433,7 @@ Debian file:
 
 ```sh
 ./packaging/build-packages.sh
-sudo apt install --reinstall ./dist/shotbetter_0.10.1-3_amd64.deb
+sudo apt install --reinstall ./dist/shotbetter_0.1-3_amd64.deb
 ```
 
 ## License and credits
