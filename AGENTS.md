@@ -440,6 +440,21 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   plus the photo-ID array and SQLite copy.  There is currently no lazy or
   float16 index; very large libraries should be documented as the practical
   limit.
+- The index is loaded asynchronously.  `SearchService.ensure_index()` starts a
+  `LoadJob`; `SearchIndex.install()` swaps in a prebuilt snapshot and
+  `index_loaded` fires on the GTK loop.  `read_embedding_vectors()` in
+  `SearchIndex.vala` is the only worker-side database access: it opens its own
+  connection and relies on WAL for a consistent snapshot.  Never touch
+  `DatabaseTable.db` from that job.  Queries and Find Similar that arrive
+  before the load completes are parked and dispatched after `index_loaded`;
+  cancelling or changing the query must clear that parked state.
+- `PhotoEmbeddingRow.embedding` and `SearchIndex.update()` use `float[]`;
+  only the plugin-facing `Spit.MediaAnalysis` results use `double[]`.  Do not
+  reintroduce per-photo `double[]` decoding into the index path.
+- libgee 0.6 compares boxed value-type keys by pointer.  Every
+  `Gee.HashMap<int64?, ...>` and `Gee.HashSet<int64?>` must be constructed with
+  `Int64Keys.hash` and `Int64Keys.equal` (`src/util/Util.vala`), otherwise
+  `has_key`/`contains`/`get` silently fail.
 - `SHOTBETTER_DEBUG_SEARCH="query,query"` runs the development query logger;
   it reports text/scoring timings, sensitivity counts, top/bottom matches and
   the highest photo cut off by the relative margin.  Sensitivity presets and

@@ -7,8 +7,8 @@
 namespace ContentSearch {
 
 public void init() throws Error {
-    // Loading the index here happens before the main loop, so query scoring
-    // never has to read the database from a worker thread.
+    // The service starts loading the index on a worker immediately.  Queries
+    // that arrive first wait for index_loaded instead of scoring an empty set.
     SearchService.get_instance();
     DebugSearchRunner.start_if_requested();
 }

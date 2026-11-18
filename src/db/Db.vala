@@ -15,6 +15,16 @@ public void preconfigure(File? db_file) {
     filename = (db_file != null) ? db_file.get_path() : IN_MEMORY_NAME;
 }
 
+// Returns the on-disk catalogue path, or null before preconfigure() or for an
+// in-memory database.  A worker may open its own connection to this path; it
+// must never touch DatabaseTable.db from another thread.
+public string? get_filename() {
+    if (filename == null || filename == IN_MEMORY_NAME)
+        return null;
+
+    return filename;
+}
+
 public void init() throws Error {
     assert(filename != null);
     

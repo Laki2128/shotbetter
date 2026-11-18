@@ -8,7 +8,7 @@ public class PhotoEmbeddingRow : Object {
     public int64 photo_id = 0;
     public string model_id = "";
     public int dim = 0;
-    public double[] embedding = new double[0];
+    public float[] embedding = new float[0];
     public time_t created_at = 0;
 }
 
@@ -210,19 +210,32 @@ public class PhotoEmbeddingTable : DatabaseTable {
         return bytes;
     }
     
-    private static double[] decode_embedding(Sqlite.Statement stmt, int column, int dim,
+    private static float[] decode_embedding(Sqlite.Statement stmt, int column, int dim,
         int64 photo_id, string model_id) {
         int length = stmt.column_bytes(column);
         if (dim <= 0 || length != dim * 4) {
             GLib.warning("PhotoEmbeddingTable: invalid vector length %d for dim %d "
                 + "(photo %s, model %s)", length, dim, photo_id.to_string(), model_id);
             
-            return new double[0];
+            return new float[0];
         }
         
-        double[] embedding = new double[dim];
+        float[] embedding = new float[dim];
         unowned uint8* raw = (uint8*) stmt.column_blob(column);
-        for (int ctr = 0; ctr < dim; ctr++) {
+        decode_vector(raw, length, dim, embedding, 0);
+
+        return embedding;
+    }
+
+    /**
+     * Decodes a little-endian float32 blob into destination.  Shared with the
+     * background index loader, which decodes straight into its flat buffer and
+     * therefore never materializes one object per photo.
+     */
+    public static void decode_vector(uint8* raw, int length, int dim,
+        float[] destination, int destination_offset) {
+        int available = int.min(dim, length / 4);
+        for (int ctr = 0; ctr < available; ctr++) {
             int offset = ctr * 4;
             uint32 bits = (uint32) raw[offset]
                 | ((uint32) raw[offset + 1] << 8)
@@ -230,9 +243,7 @@ public class PhotoEmbeddingTable : DatabaseTable {
                 | ((uint32) raw[offset + 3] << 24);
             float value = 0.0f;
             Memory.copy(&value, &bits, 4);
-            embedding[ctr] = value;
+            destination[destination_offset + ctr] = value;
         }
-        
-        return embedding;
     }
 }

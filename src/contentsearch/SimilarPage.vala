@@ -32,7 +32,7 @@ public class SimilarPage : CollectionPage {
     }
     
     private LibraryPhoto source_photo;
-    private Gee.HashSet<int64?> result_ids = new Gee.HashSet<int64?>();
+    private Gee.HashSet<int64?> result_ids = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
     private uint request_serial = 0;
     private Gtk.HBox header;
     private Gtk.Label count_label;

@@ -62,7 +62,7 @@ public class SearchRejectionTable : DatabaseTable {
     }
     
     public Gee.HashSet<int64?> get_rejected_photo_ids(string query_key) {
-        Gee.HashSet<int64?> ids = new Gee.HashSet<int64?>();
+        Gee.HashSet<int64?> ids = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
         
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT photo_id FROM SearchRejectionTable "

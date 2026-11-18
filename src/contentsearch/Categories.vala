@@ -88,11 +88,13 @@ public class CategoryStore : Object {
         load_vocabulary();
         Analysis.LabelIndexer.get_instance().finished.connect(on_index_finished);
         SearchService.get_instance().rejections_changed.connect(on_rejections_changed);
+        SearchService.get_instance().index_loaded.connect(on_index_loaded);
     }
     
     ~CategoryStore() {
         Analysis.LabelIndexer.get_instance().finished.disconnect(on_index_finished);
         SearchService.get_instance().rejections_changed.disconnect(on_rejections_changed);
+        SearchService.get_instance().index_loaded.disconnect(on_index_loaded);
     }
     
     public static CategoryStore get_instance() {
@@ -128,7 +130,7 @@ public class CategoryStore : Object {
     }
     
     public string? current_model_id() {
-        string? model_id = SearchService.get_instance().get_index().get_model_id();
+        string? model_id = SearchService.get_instance().get_active_model_id();
         if (model_id == null)
             model_id = LabelScanTable.get_instance().get_latest_model_id();
         
@@ -154,8 +156,16 @@ public class CategoryStore : Object {
             return;
         
         SearchIndex index = SearchService.get_instance().get_index();
-        if (index.get_model_id() != model_id)
-            index.load(model_id);
+        if (index.get_model_id() != model_id) {
+            // The catalogue is being read on a worker; on_index_loaded() will
+            // call us again with a ready index.
+            if (SearchService.get_instance().ensure_index(model_id) && !loading) {
+                loading = true;
+                loading_changed();
+            }
+
+            return;
+        }
         
         Gee.HashMap<string, LabelVector>? existing_vectors = null;
         if (vectors_by_model.has_key(model_id)) {
@@ -253,6 +263,19 @@ public class CategoryStore : Object {
             changed();
     }
     
+    private void on_index_loaded(string model_id) {
+        if (model_id != current_model_id())
+            return;
+
+        // An in-flight job was scored against the previous snapshot.
+        if (job != null) {
+            job.cancel();
+            job = null;
+        }
+        loading = false;
+        ensure_loaded(true);
+    }
+
     private void on_index_finished(int total) {
         // Embeddings changed; keep label vectors but rescore matches now and on
         // the next Categories visit.
@@ -344,10 +367,14 @@ private class CategoryJob : BackgroundJob {
         if (is_cancelled())
             return;
         
+        SearchIndex index = SearchService.get_instance().get_index();
+        if (index.get_model_id() != model_id)
+            return;
+
         vectors = (existing_vectors != null) ? existing_vectors
             : new Gee.HashMap<string, LabelVector>();
         matches = new Gee.ArrayList<CategoryMatch>();
-        SearchIndex index = SearchService.get_instance().get_index();
+
         string? actual_model_id = model_id;
         
         foreach (LabelDefinition definition in definitions) {

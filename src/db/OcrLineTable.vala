@@ -163,7 +163,7 @@ public class OcrLineTable : DatabaseTable {
      * by the in-memory search predicate as an additional text source.
      */
     public Gee.HashSet<int64?> search(string word) {
-        Gee.HashSet<int64?> matches = new Gee.HashSet<int64?>();
+        Gee.HashSet<int64?> matches = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
         if (word == "")
             return matches;
         

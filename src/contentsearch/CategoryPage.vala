@@ -26,8 +26,8 @@ public class CategoryPage : CollectionPage {
     }
     
     private CategoryMatch match;
-    private Gee.HashSet<int64?> all_ids = new Gee.HashSet<int64?>();
-    private Gee.HashSet<int64?> visible_ids = new Gee.HashSet<int64?>();
+    private Gee.HashSet<int64?> all_ids = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
+    private Gee.HashSet<int64?> visible_ids = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
     private Gtk.HBox header;
     private Gtk.Label count_label;
     private RoundedCover header_cover;
