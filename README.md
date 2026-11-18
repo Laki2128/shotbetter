@@ -104,6 +104,8 @@ exposure information for the current selection.
 Use **File > Import From Folder** to add a folder, or drag files and folders
 from your file manager onto the Shotbetter window. You can also import directly
 from a camera when it appears in the sidebar. Shotbetter scans subfolders too.
+For scripted imports, `shotbetter --import DIR` imports the folder and quits
+when it finishes.
 
 During an import you can choose to copy the photos into the library or leave
 them where they are. Leaving them in place is useful if you already have a

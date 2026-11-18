@@ -86,9 +86,12 @@ The practical verification loop is:
 1. `./build.sh all` exits 0 and `./build.sh test` passes.
 2. Run the binary from the source tree and check the debug log for module
    loading and warnings.
-3. For UI or import changes, exercise the feature with `--datadir` pointed at
+3. For UI, schema or import changes, run `./build.sh check-integration`
+   (needs a display or `xvfb-run`); it upgrades a version-12 fixture and
+   performs a real `--import`.
+4. For UI or import changes, exercise the feature with `--datadir` pointed at
    a throwaway directory.
-4. Do not commit generated `.c`, `.o`, `.so`, `.vapi`, `.h`, packaging output,
+5. Do not commit generated `.c`, `.o`, `.so`, `.vapi`, `.h`, packaging output,
    or the local build environment; `.gitignore` already covers them.
 
 ## Repository layout

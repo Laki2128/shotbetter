@@ -246,7 +246,11 @@ void library_exec(string[] mounts) {
 
     library_window.show_all();
 
-    if (Config.get_instance().get_show_welcome_dialog() &&
+    if (CommandlineOptions.import_dir != null) {
+        // Automation/scripting: import the requested folder, then quit.  The
+        // welcome dialog would otherwise block an unattended run.
+        run_commandline_import(CommandlineOptions.import_dir);
+    } else if (Config.get_instance().get_show_welcome_dialog() &&
         LibraryPhoto.global.get_count() == 0) {
         WelcomeDialog welcome = new WelcomeDialog(library_window);
         Config.get_instance().set_show_welcome_dialog(
@@ -299,6 +303,25 @@ private void report_system_pictures_import(ImportManifest manifest, BatchImportR
     ImportUI.report_manifest(manifest, true);
 }
 
+// Imports one folder for --import.  The completion callback quits so the
+// process can be used from scripts and integration tests.
+public void run_commandline_import(string path) {
+    Gee.ArrayList<FileImportJob> jobs = new Gee.ArrayList<FileImportJob>();
+    jobs.add(new FileImportJob(File.new_for_path(path), false));
+
+    LibraryWindow library_window = (LibraryWindow) AppWindow.get_instance();
+    BatchImport batch_import = new BatchImport(jobs, "commandline_import",
+        on_commandline_import_completed, null, null, null, null);
+    library_window.enqueue_batch_import(batch_import, true);
+    library_window.switch_to_import_queue_page();
+}
+
+private void on_commandline_import_completed(ImportManifest manifest, BatchImportRoll import_roll) {
+    debug("Command-line import finished: %d imported, %d failed",
+        manifest.imported.size, manifest.failed.size);
+    Application.get_instance().exit();
+}
+
 void editing_exec(string filename) {
     File initial_file = File.new_for_commandline_arg(filename);
     
@@ -342,6 +365,7 @@ bool no_mimicked_images = false;
 string data_dir = null;
 bool show_version = false;
 bool no_runtime_monitoring = false;
+string import_dir = null;
 
 private OptionEntry[]? entries = null;
 
@@ -365,6 +389,10 @@ public OptionEntry[] get_options() {
         N_("Don't display startup progress meter"), null };
     entries += no_startup;
     
+    OptionEntry import_from = { "import", 0, 0, OptionArg.FILENAME, &import_dir,
+        N_("Import a folder and quit when the import finishes"), N_("DIRECTORY") };
+    entries += import_from;
+
     OptionEntry version = { "version", 'V', 0, OptionArg.NONE, &show_version, 
         N_("Show the application's version"), null };
     entries += version;

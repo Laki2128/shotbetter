@@ -478,6 +478,13 @@ check: check-tests
 check-tests:
 	@./tests/run-tests.sh
 
+# Drives the real binary: schema upgrades and a headless import.  Needs a
+# display (or xvfb-run) and a built ./shotbetter.
+check-integration:
+	@./tests/integration-test.sh
+
+check-all: check check-integration
+
 
 include src/plugins/mk/interfaces.mk
 

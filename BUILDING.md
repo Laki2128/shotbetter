@@ -147,3 +147,16 @@ or open a library:
 The runner is `tests/run-tests.sh`. It uses `../shotbetter-buildenv` when
 present and otherwise falls back to the system `valac` with `gee-0.8`.
 `.github/workflows/ci.yml` runs the same suite plus a few repository checks.
+
+Integration tests drive the built binary and cover the schema upgrade path and
+a real import. They need a display (or `xvfb-run`), `python3`, and a built
+`./shotbetter`:
+
+```sh
+./build.sh check-integration
+```
+
+The migration fixture is a schema-version-12 database created by
+`tests/fixtures/make-old-v12.py`; the test asserts that the upgrade preserves
+rows and adds the newer columns/tables. The import test runs
+`shotbetter --import DIR` and checks the catalogue row and generated thumbnails.
