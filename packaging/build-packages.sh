@@ -327,5 +327,10 @@ if [ -x "$ROOT/packaging/make-offline-installer.sh" ]; then
     "$ROOT/packaging/make-offline-installer.sh"
 fi
 
+if [ -x "$ROOT/packaging/make-portable-bundle.sh" ]; then
+    say "Bundling portable runtime"
+    "$ROOT/packaging/make-portable-bundle.sh"
+fi
+
 say "Done"
 ls -lh "$DIST"/*.deb "$DIST"/*.rpm "$DIST"/*.tar.gz "$DIST"/*.tar.xz 2>/dev/null || true

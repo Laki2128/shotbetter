@@ -135,6 +135,30 @@ loader configuration.
 
 ## Installing on another machine
 
+The easiest option is the self-contained runtime bundle:
+
+```text
+dist/shotbetter-<version>-portable-runtime-x86_64.tar.gz
+```
+
+It contains the application, plugins, GTK2, GdkPixbuf loaders, GStreamer
+plugins, libgphoto2 drivers, a private glibc and every shared library it
+needs. Copy it to the other machine, extract it, and run:
+
+```sh
+tar -xzf shotbetter-0.1-portable-runtime-x86_64.tar.gz
+./shotbetter-0.1/shotbetter
+```
+
+`./shotbetter-0.1/install.sh` links the launcher into `~/.local/bin` and
+installs a desktop entry. Nothing is compiled and no packages are installed;
+the bundle is about 110 MB compressed and works on older x86_64 distributions
+as long as the kernel is 3.2 or newer. The optional face/label helpers and
+Tesseract are external programs and are not bundled.
+
+If the target is not x86_64, or you prefer a normal installation, use the
+offline installer below, which builds against the target machine.
+
 `./packaging/build-packages.sh` also writes an offline installer bundle:
 
 ```text

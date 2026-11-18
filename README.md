@@ -42,10 +42,15 @@ sudo dnf install ./shotbetter-0.1-3.x86_64.rpm
 
 ### Another machine (including older distributions)
 
-Copy `dist/shotbetter-0.1-offline-installer-x86_64.tar.gz` to the machine,
-extract it, and run `./shotbetter-0.1-offline-installer-x86_64/install.sh`.
-It installs the build dependencies, builds against that machine's libraries,
-and installs into `~/.local`. See `BUILDING.md` for options.
+Copy `dist/shotbetter-0.1-portable-runtime-x86_64.tar.gz` to the machine,
+extract it, and run `./shotbetter-0.1/shotbetter`. It contains the application,
+GTK2, GStreamer, image loaders, camera drivers and a private glibc, so it does
+not install packages or compile anything. Run `./shotbetter-0.1/install.sh`
+to link it into `~/.local/bin`.
+
+If the machine is not x86_64, use
+`dist/shotbetter-0.1-offline-installer-x86_64.tar.gz` instead: it builds
+against the target machine's libraries. See `BUILDING.md` for options.
 
 ### Tarball
 
