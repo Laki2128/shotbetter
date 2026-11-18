@@ -72,6 +72,51 @@ strip_binaries
 
 installed_size="$(du -sk "$STAGE/usr" | cut -f1)"
 
+# Debian package names move between releases (the t64 transition renamed many
+# of them).  Ask dpkg which package owns each library the binaries link, so a
+# package built on an older system gets that system's names.
+compute_deb_depends() {
+    local -a packages=()
+    local binary soname path real pkg
+
+    for binary in "$STAGE/usr/bin/shotbetter" \
+                  "$STAGE/usr/bin/shotbetter-video-thumbnailer" \
+                  "$STAGE"/usr/lib/shotbetter/plugins/builtin/*.so; do
+        [ -e "$binary" ] || continue
+        # Ask dpkg about direct NEEDED libraries only; transitive packages
+        # come in through their own dependencies and would bloat the list.
+        while read -r soname; do
+            [ -n "$soname" ] || continue
+            path="$(LD_LIBRARY_PATH="$STAGE/usr/lib/shotbetter" \
+                ldd "$binary" 2>/dev/null | awk -v s="$soname" '$1==s { print $3 }')"
+            [ -n "$path" ] || continue
+            real="$(readlink -f "$path" 2>/dev/null)" || continue
+            pkg="$(dpkg-query -S "$real" 2>/dev/null | head -1 | cut -d: -f1)"
+            [ -n "$pkg" ] || continue
+            case "$pkg" in
+                libc6|libgcc-s1|libstdc++6)
+                    # Essential base packages; apt always has them.
+                    ;;
+                *)
+                    packages+=("$pkg")
+                    ;;
+            esac
+        done < <(readelf -d "$binary" 2>/dev/null \
+            | awk '/NEEDED/ { gsub(/\[|\]/, "", $NF); print $NF }')
+    done
+
+    if [ "${#packages[@]}" -eq 0 ]; then
+        return 1
+    fi
+
+    printf '%s\n' "${packages[@]}" | sort -u | paste -sd, - | sed 's/,/, /g'
+}
+
+DEB_DEPENDS="$(compute_deb_depends || true)"
+if [ -z "$DEB_DEPENDS" ]; then
+    DEB_DEPENDS="libgtk2.0-0 | libgtk2.0-0t64, libglib2.0-0 | libglib2.0-0t64, libgdk-pixbuf-2.0-0, libgexiv2-2, libgphoto2-6 | libgphoto2-6t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libraw23 | libraw23t64, libsqlite3-0, libxml2, libexif12"
+fi
+
 say "Building portable binary tarball"
 PORTABLE="$DIST/portable/shotbetter-$VERSION"
 mkdir -p "$PORTABLE"
@@ -120,7 +165,7 @@ Priority: optional
 Architecture: $DEB_ARCH
 Maintainer: $MAINTAINER
 Installed-Size: $installed_size
-Depends: libgtk2.0-0t64, libglib2.0-0t64, libgdk-pixbuf-2.0-0, libatk1.0-0t64, libcairo2, libcairo-gobject2, libpango-1.0-0, libpangocairo-1.0-0, libgexiv2-2, libgphoto2-6t64, libgphoto2-port12t64, libgudev-1.0-0, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libraw23t64, libsqlite3-0, libxml2, libexif12
+Depends: $DEB_DEPENDS
 Recommends: gstreamer1.0-plugins-good, gstreamer1.0-plugins-base, gstreamer1.0-libav, adwaita-icon-theme
 Homepage: $HOMEPAGE
 Description: GTK2 photo manager for the GNOME desktop
@@ -238,9 +283,12 @@ fi
 %{_prefix}/lib/shotbetter/libgee.so.2
 SPEC_EOF
 
-    "$RPMBUILD" --define "_topdir $RPMTOP" -bb "$RPMTOP/SPECS/shotbetter.spec" \
-        >/dev/null 2>&1
-    find "$RPMTOP/RPMS" -name '*.rpm' -exec cp {} "$DIST/" \;
+    if ! "$RPMBUILD" --define "_topdir $RPMTOP" -bb "$RPMTOP/SPECS/shotbetter.spec" \
+            >/dev/null 2>&1; then
+        echo "warning: rpmbuild failed; skipping RPM package" >&2
+    else
+        find "$RPMTOP/RPMS" -name '*.rpm' -exec cp {} "$DIST/" \;
+    fi
 else
     echo "warning: rpmbuild not found; skipping RPM package" >&2
 fi
@@ -248,6 +296,8 @@ fi
 say "Building source tarball"
 tar -C "$ROOT" \
     --exclude=./dist \
+    --exclude=./.git \
+    --exclude=./tests/build \
     --exclude=./locale-langpack \
     --exclude=./src/.unitize \
     --exclude=./src/.stamp \

@@ -54,7 +54,7 @@ On Debian or Ubuntu:
 sudo apt install build-essential pkg-config libgtk2.0-dev libglib2.0-dev \
     libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgexiv2-dev \
     libsqlite3-dev libexif-dev libxml2-dev libgudev-1.0-dev libgphoto2-dev \
-    libraw-dev libcairo2-dev libcairo-gobject2
+    libraw-dev libcairo2-dev libcairo-gobject2 libjson-glib-dev
 ```
 
 On Fedora:
@@ -63,14 +63,14 @@ On Fedora:
 sudo dnf install gcc make pkgconf gtk2-devel glib2-devel \
     gstreamer1-devel gstreamer1-plugins-base-devel gexiv2-devel \
     sqlite-devel libexif-devel libxml2-devel libgudev-devel \
-    libgphoto2-devel LibRaw-devel cairo-devel cairo-gobject-devel
+    libgphoto2-devel LibRaw-devel cairo-devel cairo-gobject-devel json-glib-devel
 ```
 
 On Arch:
 
 ```sh
 sudo pacman -S base-devel pkgconf gtk2 glib2 gstreamer gst-plugins-base \
-    gexiv2 sqlite libexif libxml2 libgudev libgphoto2 libraw cairo
+    gexiv2 sqlite libexif libxml2 libgudev libgphoto2 libraw cairo json-glib
 ```
 
 The optional face recognition helper needs OpenCV 4 development headers and
