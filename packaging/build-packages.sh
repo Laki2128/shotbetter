@@ -322,5 +322,10 @@ if [ -d "$ENVDIR" ]; then
         "$(basename "$ENVDIR")"
 fi
 
+if [ -x "$ROOT/packaging/make-offline-installer.sh" ]; then
+    say "Bundling offline installer"
+    "$ROOT/packaging/make-offline-installer.sh"
+fi
+
 say "Done"
 ls -lh "$DIST"/*.deb "$DIST"/*.rpm "$DIST"/*.tar.gz "$DIST"/*.tar.xz 2>/dev/null || true

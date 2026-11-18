@@ -133,6 +133,29 @@ loader configuration.
 - Video support was ported from GStreamer 0.10 to GStreamer 1.0 and is only
   lightly tested.
 
+## Installing on another machine
+
+`./packaging/build-packages.sh` also writes an offline installer bundle:
+
+```text
+dist/shotbetter-<version>-offline-installer-x86_64.tar.gz
+```
+
+Copy that file to the other machine, extract it, and run the installer:
+
+```sh
+tar -xzf shotbetter-0.1-offline-installer-x86_64.tar.gz
+./shotbetter-0.1-offline-installer-x86_64/install.sh
+```
+
+It installs the build dependencies with the system package manager, compiles
+against that machine's libraries (so older glibc/library versions are fine),
+and installs into `~/.local` without needing sudo for the install. Use
+`--system` for `/usr` or `--prefix DIR` for another location; `--skip-deps`
+skips the package-manager step. The bundled `.deb` and portable tarball are
+built against this machine's libraries and are only suitable for systems with
+compatible glibc and package names.
+
 ## Tests
 
 The pure-logic tests cover query normalization, sensitivity thresholds,

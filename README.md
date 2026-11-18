@@ -40,6 +40,13 @@ or:
 sudo dnf install ./shotbetter-0.1-3.x86_64.rpm
 ```
 
+### Another machine (including older distributions)
+
+Copy `dist/shotbetter-0.1-offline-installer-x86_64.tar.gz` to the machine,
+extract it, and run `./shotbetter-0.1-offline-installer-x86_64/install.sh`.
+It installs the build dependencies, builds against that machine's libraries,
+and installs into `~/.local`. See `BUILDING.md` for options.
+
 ### Tarball
 
 The portable tarball can run from any directory:
