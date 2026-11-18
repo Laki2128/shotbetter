@@ -264,6 +264,9 @@ The photo view gives you rotate, crop, straighten, red-eye removal, colour
 adjustment and auto-enhance. Edits are non-destructive: Shotbetter keeps the
 original file and writes a developed copy when you export or share. You can
 undo and redo changes from the **Edit** menu while the photo is open.
+For very large photos the zoom view works from a screen-sized copy, so 1:1
+is slightly softened on originals much larger than the display; this keeps
+zooming responsive and memory use bounded.
 
 Crop, straighten, auto-enhance, colour adjustments and red-eye are stored in
 the Shotbetter catalogue (`~/.shotbetter/data/photo.db`); they are not painted

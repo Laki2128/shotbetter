@@ -225,6 +225,21 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   and supplies a host config interface for the extension point's
   `config_domain`, which must match the domain used at runtime.
 
+## Zoom and preview rules
+
+- `ZoomBuffer` works from a capped source (`MAX_SOURCE_EDGE`, reduced by a
+  power of two so JPEG decoders can honour the size while decoding). The cap
+  keeps the zoom memory spike near one screen-friendly pixbuf instead of
+  several full-resolution copies. Raise the constant if 100% sharpness on very
+  large originals matters more than memory.
+- Do not scale, copy or transform full-size pixbufs on the GTK loop. The
+  source fetch builds its reduced copy on the worker, and `TransformationJob`
+  copies and transforms in `execute()`. Photos without colour adjustments skip
+  the transformation copy entirely and release the source after use.
+- During wheel zoom, drag panning and keyboard panning, draw the preview
+  (`on_interactive_zoom`) and let `zoom_quality_scheduler` run one high-quality
+  repaint after 120 ms. Do not call `repaint()` synchronously per event.
+
 ## Editing conventions
 
 - Match surrounding code style: Vala 0.56 syntax, 4-space indentation,

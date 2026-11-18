@@ -16,6 +16,7 @@ public class ZoomBuffer : Object {
         private Photo to_fetch;
         
         public Gdk.Pixbuf? fetched = null;
+        public Gdk.Pixbuf? reduced = null;
 
         public IsoSourceFetchJob(ZoomBuffer owner, Photo to_fetch,
             CompletionCallback completion_callback) {
@@ -26,8 +27,31 @@ public class ZoomBuffer : Object {
         
         public override void execute() {
             try {
-                fetched = to_fetch.get_pixbuf_with_options(Scaling.for_original(),
-                    Photo.Exception.ADJUST);
+                Dimensions dimensions = to_fetch.get_dimensions();
+                Scaling scaling = Scaling.for_original();
+                int long_edge = int.max(dimensions.width, dimensions.height);
+                if (long_edge > MAX_SOURCE_EDGE) {
+                    // Prefer a power-of-two reduction: JPEG decoders can honour half,
+                    // quarter and eighth sizes while decoding instead of allocating the
+                    // full image and scaling it afterwards.
+                    int divisor = 2;
+                    while ((long_edge / divisor) > MAX_SOURCE_EDGE)
+                        divisor *= 2;
+
+                    scaling = Scaling.for_best_fit(long_edge / divisor, false);
+                }
+
+                fetched = to_fetch.get_pixbuf_with_options(scaling, Photo.Exception.ADJUST);
+                if (fetched != null)
+                    debug("ZoomBuffer: loaded %dx%d (%s) from %s", fetched.width,
+                        fetched.height, scaling.to_string(), to_fetch.to_string());
+                if (fetched != null
+                    && ((int64) fetched.width * fetched.height) > USE_REDUCED_THRESHOLD) {
+                    // Do this here, not in the completion callback: scaling a full-resolution
+                    // image on the GTK loop causes a visible stall on the first zoom.
+                    reduced = fetched.scale_simple(fetched.width / 2, fetched.height / 2,
+                        Gdk.InterpType.BILINEAR);
+                }
             } catch (Error fetch_error) {
                 critical("IsoSourceFetchJob: execute( ): can't get pixbuf from backing photo");
             }
@@ -45,6 +69,7 @@ public class ZoomBuffer : Object {
         private Cancellable cancellable;
         
         public Gdk.Pixbuf transformed = null;
+        public Gdk.Pixbuf? reduced = null;
 
         public TransformationJob(ZoomBuffer owner, Gdk.Pixbuf to_transform, PixelTransformer?
             transformer, CompletionCallback completion_callback, Cancellable cancellable) {
@@ -53,18 +78,37 @@ public class ZoomBuffer : Object {
             this.cancellable = cancellable;
             this.to_transform = to_transform;
             this.transformer = transformer;
-            this.transformed = to_transform.copy();
         }
         
         public override void execute() {
-            if (transformer != null) {
+            if (is_cancelled())
+                return;
+
+            // Copy on the worker.  A full-resolution copy in the constructor runs on the GTK
+            // loop and blocks it for the duration of the copy.
+            transformed = to_transform.copy();
+            if (transformer != null)
                 transformer.transform_to_other_pixbuf(to_transform, transformed, cancellable);
+
+            if (is_cancelled() || transformed == null)
+                return;
+
+            if (((int64) transformed.width * transformed.height) > USE_REDUCED_THRESHOLD) {
+                reduced = transformed.scale_simple(transformed.width / 2,
+                    transformed.height / 2, Gdk.InterpType.BILINEAR);
             }
         }
     }
     
     private const int MEGAPIXEL = 1048576;
     private const int USE_REDUCED_THRESHOLD = (int) 2.0 * MEGAPIXEL;
+    // The zoom view never shows more than a screenful per frame, so keeping a
+    // 50 MP original decoded costs hundreds of megabytes.  Cap the working
+    // copy at a generous screen-friendly edge.  Very large originals are
+    // slightly softened at 100% zoom; a full-resolution working copy more than
+    // triples the memory spike, so this is the deliberate trade-off.  Raise
+    // this constant if pixel-level sharpness matters more than memory.
+    private const int MAX_SOURCE_EDGE = 4096;
 
     private Gdk.Pixbuf iso_source_image = null;
     private Gdk.Pixbuf? reduced_source_image = null;
@@ -97,11 +141,21 @@ public class ZoomBuffer : Object {
         }
 
         iso_source_image = fetch_job.fetched;
-        if ((iso_source_image.width * iso_source_image.height) > USE_REDUCED_THRESHOLD) {
-            reduced_source_image = iso_source_image.scale_simple(iso_source_image.width / 2,
-                iso_source_image.height / 2, Gdk.InterpType.BILINEAR);
-        }
+        reduced_source_image = fetch_job.reduced;
         object_state = ObjectState.SOURCE_NOT_TRANSFORMED;
+
+        // Most photos have no colour adjustments.  In that case the transformed image is the
+        // source image and the expensive full-resolution copy/transform job is pure overhead.
+        if (!backing_photo.has_color_adjustments()) {
+            iso_transformed_image = iso_source_image;
+            reduced_transformed_image = reduced_source_image;
+            object_state = ObjectState.TRANSFORMED_READY;
+
+            if (!is_interactive_redraw_in_progress)
+                parent_page.repaint();
+
+            return;
+        }
 
         if (!is_interactive_redraw_in_progress)
             parent_page.repaint();
@@ -121,12 +175,19 @@ public class ZoomBuffer : Object {
         }
 
         iso_transformed_image = transform_job.transformed;
-        if ((iso_transformed_image.width * iso_transformed_image.height) > USE_REDUCED_THRESHOLD) {
-            reduced_transformed_image = iso_transformed_image.scale_simple(
-                iso_transformed_image.width / 2, iso_transformed_image.height / 2,
-                Gdk.InterpType.BILINEAR);
-        }
+        reduced_transformed_image = transform_job.reduced;
+
+        // The transformed image is final; the full-resolution source is no longer needed and
+        // can cost tens of megabytes.  A new ZoomBuffer is built when the photo or adjustments
+        // change, so this does not need to be kept for re-transformation.
+        iso_source_image = null;
+        reduced_source_image = null;
+
         object_state = ObjectState.TRANSFORMED_READY;
+
+        // The user may have been shown the unadjusted source while this job ran.
+        if (!is_interactive_redraw_in_progress)
+            parent_page.repaint();
     }
     
     private void on_demand_transform_complete(BackgroundJob job) {
@@ -411,6 +472,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private PixbufCache master_cache = null;
     private DragAndDropHandler dnd_handler = null;
     private bool enable_interactive_zoom_refresh = false;
+    private OneShotScheduler? zoom_quality_scheduler = null;
     private Gdk.Point zoom_pan_start_point;
     private bool is_pan_in_progress = false;
     private double saved_slider_val = 0.0;
@@ -433,6 +495,10 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         this.sources = sources;
         
+        // Coalesce the expensive high-quality zoom/pan repaint until the user pauses.
+        zoom_quality_scheduler = new OneShotScheduler("EditingHostPage zoom repaint",
+            on_zoom_quality_repaint);
+
         // when photo is altered need to update it here
         sources.items_altered.connect(on_photos_altered);
         Analysis.FaceIndexer.get_instance().changed.connect(on_faces_indexed);
@@ -570,6 +636,19 @@ public abstract class EditingHostPage : SinglePhotoPage {
         editing_signals_connected = false;
     }
     
+    private void schedule_zoom_quality_repaint() {
+        // Wait for the interaction to settle; rescheduling keeps a burst of wheel or key
+        // events from running several full-resolution projections.
+        zoom_quality_scheduler.after_timeout(120, true);
+    }
+
+    private void on_zoom_quality_repaint() {
+        if (get_zoom_state().is_default())
+            return;
+
+        repaint();
+    }
+
     private void on_zoom_slider_value_changed() {
         ZoomState new_zoom_state = ZoomState.rescale(get_zoom_state(), zoom_slider.get_value());
 
@@ -583,8 +662,10 @@ public abstract class EditingHostPage : SinglePhotoPage {
                 cancel_zoom();
             } else {
                 set_zoom_state(new_zoom_state);
+                // Draw the cheap preview now and defer the full-resolution projection.
+                on_interactive_zoom(new_zoom_state);
+                schedule_zoom_quality_repaint();
             }
-            repaint();
         }
         
         update_cursor_for_zoom_context();
@@ -695,7 +776,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
         new_zoom_state = ZoomState.pan(new_zoom_state, desired_new_viewport_center);
 
         set_zoom_state(new_zoom_state);
-        repaint();
+        on_interactive_zoom(new_zoom_state);
+        schedule_zoom_quality_repaint();
 
         update_cursor_for_zoom_context();
     }
@@ -1563,7 +1645,9 @@ public abstract class EditingHostPage : SinglePhotoPage {
 
             ZoomState zoom_state = ZoomState.pan(get_zoom_state(), viewport_center);
             set_zoom_state(zoom_state);
+            zoom_quality_scheduler.cancel();
             get_zoom_buffer().flush_demand_cache(zoom_state);
+            repaint();
 
             is_pan_in_progress = false;
             restore_cursor_hiding();
@@ -1646,7 +1730,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
 
             ZoomState zoom_state = ZoomState.pan(get_zoom_state(), viewport_center);
 
-            on_interactive_pan(zoom_state);
+            on_interactive_zoom(zoom_state);
+            schedule_zoom_quality_repaint();
             return true;
         }
         
@@ -1703,7 +1788,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
 
         ZoomState new_zoom_state = ZoomState.pan(current_zoom_state, viewport_center);
         set_zoom_state(new_zoom_state);
-        repaint();
+        on_interactive_zoom(new_zoom_state);
+        schedule_zoom_quality_repaint();
 
         return true;
     }
