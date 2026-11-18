@@ -101,7 +101,13 @@ private class SettingsStore : GLib.Object {
             if (!GLib.FileUtils.test(dir, GLib.FileTest.IS_DIR))
                 GLib.DirUtils.create_with_parents(dir, 0700);
 
-            keyfile.save_to_file(filename);
+            // Write to a temporary file and rename it into place.  Writing the
+            // real file directly can leave a truncated settings file if the
+            // process dies during the save.
+            size_t length;
+            string data = keyfile.to_data(out length);
+            GLib.FileUtils.set_contents_full(filename, data, (ssize_t) length,
+                GLib.FileSetContentsFlags.CONSISTENT, 0600);
         } catch (GLib.Error err) {
             GLib.warning("Unable to save Shotbetter settings: %s", err.message);
         }

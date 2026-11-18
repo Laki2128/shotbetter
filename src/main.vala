@@ -106,6 +106,11 @@ void library_exec(string[] mounts) {
         return;
     }
     
+    // Apply a restore that was staged from the UI on the previous run.  This
+    // must happen before Config is loaded and before the database is opened,
+    // so the swapped files are the ones this process actually uses.
+    Backup.apply_pending_restore();
+
     // preconfigure units
     Db.preconfigure(AppDirs.get_data_subdir("data").get_child("photo.db"));
     
@@ -460,11 +465,13 @@ void main(string[] args) {
     // it gets corrupted in the next session.  Don't do this if another shotbetter
     // is open or if we're in direct mode.
     if (is_string_empty(filename) && !was_already_running) {
-        string orig_path = AppDirs.get_data_subdir("data").get_child("photo.db").get_path();
-        string backup_path = orig_path + ".bak";
-        string cmdline = "cp " + orig_path + " " + backup_path;
-        Posix.system(cmdline);
-        Posix.system("sync");
+        File db_file = AppDirs.get_data_subdir("data").get_child("photo.db");
+        if (db_file.query_exists(null)) {
+            File backup_file = File.new_for_path(db_file.get_path() + ".bak");
+            string? backup_error = null;
+            if (!Backup.copy_file(db_file, backup_file, out backup_error))
+                warning("Unable to back up the photo database: %s", backup_error);
+        }
     }
 }
 

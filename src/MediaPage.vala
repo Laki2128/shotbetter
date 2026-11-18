@@ -279,6 +279,16 @@ public abstract class MediaPage : CheckerboardPage {
             TRANSLATABLE, on_export };
         export.label = Resources.EXPORT_MENU;
         actions += export;
+
+        Gtk.ActionEntry backup_library = { "BackupLibrary", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_backup_library };
+        backup_library.label = Resources.BACKUP_LIBRARY_MENU;
+        actions += backup_library;
+
+        Gtk.ActionEntry restore_library = { "RestoreLibrary", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_restore_library };
+        restore_library.label = Resources.RESTORE_LIBRARY_MENU;
+        actions += restore_library;
        
         Gtk.ActionEntry send_to = { "SendTo", "document-send", TRANSLATABLE, null, 
             TRANSLATABLE, on_send_to };
@@ -837,6 +847,116 @@ public abstract class MediaPage : CheckerboardPage {
     }
     
     protected abstract void on_export();
+
+    private void show_library_message(Gtk.MessageType message_type, string message) {
+        Gtk.MessageDialog dialog = new Gtk.MessageDialog(AppWindow.get_instance(),
+            Gtk.DialogFlags.MODAL, message_type, Gtk.ButtonsType.OK, "%s", message);
+        dialog.title = Resources.APP_TITLE;
+        dialog.run();
+        dialog.destroy();
+    }
+
+    private void on_backup_library() {
+        Gtk.FileChooserDialog dialog = new Gtk.FileChooserDialog(_("Back Up Library"),
+            AppWindow.get_instance(), Gtk.FileChooserAction.SAVE, Gtk.Stock.CANCEL,
+            Gtk.ResponseType.CANCEL, Gtk.Stock.SAVE, Gtk.ResponseType.ACCEPT);
+        dialog.set_do_overwrite_confirmation(true);
+        dialog.set_current_name("shotbetter-backup-%s%s".printf(
+            new DateTime.now_local().format("%Y-%m-%d"), Backup.EXTENSION));
+
+        Gtk.FileFilter filter = new Gtk.FileFilter();
+        filter.set_name(_("Shotbetter backup files"));
+        filter.add_pattern("*" + Backup.EXTENSION);
+        dialog.add_filter(filter);
+
+        Gtk.Label note = new Gtk.Label(_("The backup contains the photo catalogue and "
+            + "settings. Original photo files are not included."));
+        note.set_line_wrap(true);
+        note.set_max_width_chars(50);
+        dialog.set_extra_widget(note);
+
+        int response = dialog.run();
+        string? filename = dialog.get_filename();
+        dialog.destroy();
+        if (response != Gtk.ResponseType.ACCEPT || filename == null)
+            return;
+
+        AppWindow.get_instance().set_busy_cursor();
+        string? error_message = null;
+        bool success = Backup.export_to(File.new_for_path(filename), out error_message);
+        AppWindow.get_instance().set_normal_cursor();
+
+        if (!success) {
+            show_library_message(Gtk.MessageType.ERROR,
+                _("Unable to back up the library: %s").printf(error_message ?? _("unknown error")));
+            return;
+        }
+
+        show_library_message(Gtk.MessageType.INFO,
+            _("Library backup written to:\n%s").printf(filename));
+    }
+
+    private void on_restore_library() {
+        Gtk.FileChooserDialog dialog = new Gtk.FileChooserDialog(_("Restore Library Backup"),
+            AppWindow.get_instance(), Gtk.FileChooserAction.OPEN, Gtk.Stock.CANCEL,
+            Gtk.ResponseType.CANCEL, Gtk.Stock.OPEN, Gtk.ResponseType.ACCEPT);
+
+        Gtk.FileFilter filter = new Gtk.FileFilter();
+        filter.set_name(_("Shotbetter backup files"));
+        filter.add_pattern("*" + Backup.EXTENSION);
+        dialog.add_filter(filter);
+
+        int response = dialog.run();
+        string? filename = dialog.get_filename();
+        dialog.destroy();
+        if (response != Gtk.ResponseType.ACCEPT || filename == null)
+            return;
+
+        File source = File.new_for_path(filename);
+        Backup.Manifest? manifest;
+        string? error_message = null;
+        if (!Backup.read_manifest(source, out manifest, out error_message) || manifest == null) {
+            show_library_message(Gtk.MessageType.ERROR,
+                _("This is not a valid Shotbetter backup: %s").printf(
+                    error_message ?? _("unknown error")));
+            return;
+        }
+
+        string summary;
+        if (manifest.photo_count >= 0) {
+            summary = _("This backup was created on %s by Shotbetter %s and contains %d photos.")
+                .printf(manifest.created, manifest.app_version, manifest.photo_count);
+        } else {
+            summary = _("This backup was created on %s by Shotbetter %s.")
+                .printf(manifest.created, manifest.app_version);
+        }
+
+        Gtk.MessageDialog confirm = new Gtk.MessageDialog(AppWindow.get_instance(),
+            Gtk.DialogFlags.MODAL, Gtk.MessageType.QUESTION, Gtk.ButtonsType.OK_CANCEL,
+            "%s", summary + "\n\n" + _("Restoring it replaces your current catalogue and "
+            + "settings. Shotbetter keeps the current catalogue as photo.db.pre-restore-<date> "
+            + "in its data folder. Your original photo files are not changed.") + "\n\n"
+            + _("Shotbetter will close now. Start it again to finish restoring the backup."));
+        confirm.title = Resources.APP_TITLE;
+        response = confirm.run();
+        confirm.destroy();
+        if (response != Gtk.ResponseType.OK)
+            return;
+
+        AppWindow.get_instance().set_busy_cursor();
+        error_message = null;
+        bool staged = Backup.stage_restore(source, out error_message);
+        AppWindow.get_instance().set_normal_cursor();
+
+        if (!staged) {
+            show_library_message(Gtk.MessageType.ERROR,
+                _("Unable to restore the backup: %s").printf(
+                    error_message ?? _("unknown error")));
+            return;
+        }
+
+        Application.get_instance().exit();
+    }
 
     protected virtual void on_increase_size() {
         increase_zoom_level();

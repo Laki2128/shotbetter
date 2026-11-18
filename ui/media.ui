@@ -5,6 +5,9 @@
             <menuitem name="Import" action="CommonFileImport" />
             <menuitem name="Export" action="Export" />
             <separator />
+            <menuitem name="BackupLibrary" action="BackupLibrary" />
+            <menuitem name="RestoreLibrary" action="RestoreLibrary" />
+            <separator />
             <placeholder name="FileExtrasPlaceholder" />
             <separator />
             <menuitem name="JumpToFile" action="CommonJumpToFile" />

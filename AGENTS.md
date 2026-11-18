@@ -132,6 +132,22 @@ entry units.
   the worker thread.
 - Never destroy a user's library to work around a schema mistake. Add a
   migration or an `ensure_column` call.
+- The catalogue runs in SQLite WAL mode with `synchronous=NORMAL`
+  (`DatabaseTable.prepare_db`). Do not lower it to `synchronous=OFF`. Call
+  `DatabaseTable.checkpoint()` before copying `photo.db`; otherwise unflushed
+  WAL pages are left out of the copy.
+- `src/BackupManager.vala` implements **File > Back Up Library...** and
+  **File > Restore Library Backup...**. A backup is a versioned `.sbb`
+  container holding `photo.db` and `settings.ini`, with SHA-256 per entry; it
+  never contains original photo files. Restores are staged in
+  `<data>/restore` and applied by `Backup.apply_pending_restore()` before the
+  database is opened, so the running process never swaps files underneath
+  itself. A failed import must leave the current catalogue untouched and clean
+  the staging directory. Keep the format versioned and reject newer schemas.
+- Settings are written atomically through `FileUtils.set_contents_full` with
+  `FileSetContentsFlags.CONSISTENT`; do not write `settings.ini` directly.
+- Use `Backup.copy_file` (temporary file plus rename) for database copies;
+  never build shell commands with `Posix.system` for file operations.
 
 ## Date display rules
 

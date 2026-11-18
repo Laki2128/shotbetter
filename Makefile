@@ -43,6 +43,7 @@ include plugins/plugins.mk
 UNUNITIZED_SRC_FILES = \
 	main.vala \
 	AppWindow.vala \
+	BackupManager.vala \
 	CollectionPage.vala \
 	Thumbnail.vala \
 	ThumbnailCache.vala \

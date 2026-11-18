@@ -296,10 +296,30 @@ Preferences are under **Edit > Preferences**. Settings are kept in
 
 - `~/.shotbetter/data/photo.db` is the photo catalogue.
 - `~/.shotbetter/thumbs` holds generated thumbnails.
-- `~/.shotbetter/shotbetter.log` is written when logging is enabled.
+- `~/.cache/shotbetter/shotbetter.log` is written when logging is enabled.
 
-To back up your catalogue, close Shotbetter and copy the whole `~/.shotbetter`
-folder. The original photos are not inside it if you imported them in place.
+The catalogue uses SQLite's write-ahead log, so a `photo.db-wal` file can
+appear next to `photo.db` while Shotbetter is open. It is folded back into
+`photo.db` when the application closes.
+
+## Backing up and restoring
+
+Use **File > Back Up Library...** to save your catalogue and settings to a
+single `.sbb` backup file. The backup contains `photo.db` (photos, events,
+tags, albums, faces, recognized text and edits) and `settings.ini`. It does
+**not** contain your original photo files; back those up with your normal file
+backup tools, especially if you imported them in place.
+
+**File > Restore Library Backup...** validates the chosen backup, then replaces
+the catalogue and settings. Before replacing anything, Shotbetter keeps a copy
+of the current catalogue as `photo.db.pre-restore-<date>` in the library data
+folder, and the same for `settings.ini`. A restore is applied on the next
+start, so Shotbetter asks to close after you confirm. Backups whose schema is
+newer than the installed Shotbetter are rejected, and a damaged backup is
+refused instead of being restored.
+
+You can also stop Shotbetter and copy the whole `~/.shotbetter` folder; the
+original photos are not inside it if you imported them in place.
 
 ## Troubleshooting
 

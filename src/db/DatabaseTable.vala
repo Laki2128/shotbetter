@@ -64,22 +64,58 @@ public abstract class DatabaseTable {
             + "user_data TEXT NULL"
             + ")", -1, out stmt);
 
-        // Query on db failed, copy over backup and open it
+        // Query on db failed; keep the unreadable file for manual recovery and try the
+        // backup written at the end of the previous clean run.
         if(res != Sqlite.OK) {
             db = null;
             
             string backup_path = filename + ".bak";
-            string cmdline = "cp " + backup_path + " " + filename;
-            Posix.system(cmdline);    
+            string corrupt_path = filename + ".corrupt";
+            if (FileUtils.rename(filename, corrupt_path) != 0)
+                GLib.warning("Unable to keep the unreadable database at %s", corrupt_path);
+
+            // A leftover write-ahead log would be applied to the restored file.
+            remove_database_sidecars(filename);
+
+            string? copy_error = null;
+            if (!Backup.copy_file(File.new_for_path(backup_path), File.new_for_path(filename),
+                    out copy_error)) {
+                GLib.warning("Unable to restore %s from %s: %s", filename, backup_path, copy_error);
+            }
 
             prepare_db(filename);
         }
 
-        // disable synchronized commits for performance reasons ... this is not vital, hence we
-        // don't error out if this fails
-        res = db.exec("PRAGMA synchronous=OFF");
+        // WAL with synchronous=NORMAL survives a crash without the risk of silent
+        // corruption that synchronous=OFF has.  The catalogue is small compared with
+        // the photo files, so the extra durability is cheap.
+        res = db.exec("PRAGMA journal_mode=WAL");
         if (res != Sqlite.OK)
-            warning("Unable to disable synchronous mode", res);
+            GLib.warning("Unable to enable write-ahead logging: %d", res);
+
+        res = db.exec("PRAGMA synchronous=NORMAL");
+        if (res != Sqlite.OK)
+            GLib.warning("Unable to set synchronous mode: %d", res);
+    }
+
+    private static void remove_database_sidecars(string filename) {
+        FileUtils.remove(filename + "-wal");
+        FileUtils.remove(filename + "-shm");
+    }
+
+    // Folds the write-ahead log into the main database file so an external copy of the
+    // file (a backup) is complete.  Safe to call when the database is closed.
+    public static bool checkpoint() {
+        if (db == null)
+            return false;
+
+        int res = db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+        if (res != Sqlite.OK) {
+            GLib.warning("Unable to checkpoint database: %d", res);
+            return false;
+        }
+
+        return true;
     }
     
     public static void terminate() {

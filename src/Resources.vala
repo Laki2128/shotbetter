@@ -234,6 +234,9 @@ along with Shotbetter; if not, write to the Free Software Foundation, Inc.,
 
     public const string EXPORT_MENU = _("_Export...");
     
+    public const string BACKUP_LIBRARY_MENU = _("_Back Up Library...");
+    public const string RESTORE_LIBRARY_MENU = _("_Restore Library Backup...");
+
     public const string PRINT_MENU = _("_Print...");
     
     public const string SHARE_MENU = _("_Share...");
