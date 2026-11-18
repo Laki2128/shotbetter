@@ -136,9 +136,13 @@ public static ScoredSelection select_similar(ScoreSnapshot snapshot, int64 sourc
     return selection;
 }
 
+#if GEE_0_8
+private static int compare_scores(SearchScore first, SearchScore second) {
+#else
 private static int compare_scores(void *a, void *b) {
     SearchScore first = (SearchScore) a;
     SearchScore second = (SearchScore) b;
+#endif
     if (first.score > second.score)
         return -1;
     if (first.score < second.score)

@@ -12,7 +12,12 @@ when you import them unless you ask Shotbetter to copy them into its library.
 
 ## Installing
 
-cd /home/laki/Other/Programs/shotbetter && ./update-installed.sh
+From the source tree, install the current build with:
+
+```sh
+cd shotbetter
+./update-installed.sh
+```
 
 ### Debian or Ubuntu
 
@@ -366,6 +371,12 @@ Quick build:
 
 ```sh
 ./build.sh
+```
+
+Run the pure-logic test suite:
+
+```sh
+./build.sh test
 ```
 
 Release packages:

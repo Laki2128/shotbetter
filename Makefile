@@ -462,13 +462,21 @@ all: $(PLUGINS_DIR) $(PROGRAM) $(PC_FILE)
 valadate_check: 
 	$(call check_valadate_version)
 
-check: valadate_check $(PLUGINS_DIR) lib$(PROGRAM).so $(PROGRAM) $(PC_FILE)
+check-valadate: valadate_check $(PLUGINS_DIR) lib$(PROGRAM).so $(PROGRAM) $(PC_FILE)
 	valadate -L shotbetter --dir=vapi --dir=. --verbose-search -f src/libshotbetter.vapi
 
 else
 all: $(PLUGINS_DIR) $(PROGRAM) $(PC_FILE)
 endif
 endif
+
+# Pure-logic tests.  These need only valac, libgee and sqlite3, so they run
+# without a GUI, Valadate or an existing library.
+check: check-tests
+	@echo "All unit tests passed."
+
+check-tests:
+	@./tests/run-tests.sh
 
 
 include src/plugins/mk/interfaces.mk

@@ -11,6 +11,7 @@ UNIT_DIR := util
 #
 # NOTE: Do *not* include the unit's master file, i.e. UNIT_NAME.vala.
 UNIT_FILES := \
+	Float32Codec.vala \
 	file.vala \
 	image.vala \
 	misc.vala \

@@ -278,7 +278,7 @@ public static EmbeddingVectors? read_embedding_vectors(string db_path, string mo
         data.photo_ids[position] = photo_id;
 
         unowned uint8* raw = (uint8*) stmt.column_blob(1);
-        PhotoEmbeddingTable.decode_vector(raw, length, dim, data.vectors, position * dim);
+        Float32Codec.decode(raw, length, dim, data.vectors, position * dim);
         data.count++;
     }
 

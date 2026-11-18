@@ -1,0 +1,57 @@
+name: CI
+
+# The full application needs the legacy toolchain from ../shotbetter-buildenv
+# (Vala 0.56 plus libgee 0.6), which is not part of this repository.  CI runs
+# the pure-logic test suite against the distribution's Vala and libgee, plus
+# cheap repository checks.  Run ./build.sh all locally before releasing.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            valac libgee-0.8-dev libsqlite3-dev libglib2.0-dev pkg-config
+
+      - name: Run pure-logic tests
+        run: ./tests/run-tests.sh
+
+  hygiene:
+    name: Repository hygiene
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check shell syntax
+        run: |
+          bash -n build.sh
+          bash -n update-installed.sh
+          bash -n packaging/build-packages.sh
+          bash -n tests/run-tests.sh
+
+      - name: Reject committed build products
+        run: |
+          tracked="$(git ls-files | grep -E '\.(c|o|so)$' || true)"
+          if [ -n "$tracked" ]; then
+            echo "Generated build products must not be tracked:" >&2
+            echo "$tracked" >&2
+            exit 1
+          fi
+
+      - name: Reject merge conflict markers
+        run: |
+          if git grep -nE '^(<<<<<<< |>>>>>>> )' -- ':!po' ':!help'; then
+            echo "Resolve the conflict markers above before merging." >&2
+            exit 1
+          fi

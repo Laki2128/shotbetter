@@ -21,6 +21,17 @@ namespace Util {
 // lookup when constructed with the defaults.  Pass both functions wherever an
 // int64 value is used as a key or set member.
 public class Int64Keys {
+#if GEE_0_8
+    // libgee 0.8 supplies typed hash/equality delegates; the value is already
+    // unboxed by the time these are called.
+    public static uint hash(int64? key) {
+        return (uint) (key ?? 0);
+    }
+
+    public static bool equal(int64? a, int64? b) {
+        return (a ?? 0) == (b ?? 0);
+    }
+#else
     public static uint hash(void *key) {
         return (uint) (*(int64*) key);
     }
@@ -28,4 +39,5 @@ public class Int64Keys {
     public static bool equal(void *a, void *b) {
         return *(int64*) a == *(int64*) b;
     }
+#endif
 }

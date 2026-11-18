@@ -29,3 +29,4 @@
 /labeld/*.o
 /tools/__pycache__/
 /plugins/shotbetter-plugin-dev-1.0.*
+/tests/build/

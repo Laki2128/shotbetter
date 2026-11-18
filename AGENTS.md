@@ -40,8 +40,16 @@ The build uses the self-contained legacy toolchain in the sibling directory
 ```sh
 ./build.sh              # build the application
 ./build.sh all          # application + bundled plugins + shotbetter-faced (if OpenCV is installed)
+./build.sh test         # pure-logic unit tests (alias for `make check`)
 ./build.sh clean        # clean
 ```
+
+`tests/run-tests.sh` compiles the pure-logic suite without GTK or a library.
+It uses `../shotbetter-buildenv` when available and otherwise falls back to
+the system `valac` with `gee-0.8`; `#if GEE_0_8` guards the few delegate
+signatures that differ. `.github/workflows/ci.yml` runs this suite plus
+repository checks. Add a test when you add pure logic such as scoring, query
+parsing, codecs or index maintenance.
 
 `shotbetter-faced` is built from `faced/` when OpenCV 4.5.4 or newer is
 available through `pkg-config opencv4`. The Vala build does not depend on it;
@@ -75,7 +83,7 @@ Packaging instructions are in `BUILDING.md`; packages are written to `dist/`.
 
 The practical verification loop is:
 
-1. `./build.sh all` exits 0.
+1. `./build.sh all` exits 0 and `./build.sh test` passes.
 2. Run the binary from the source tree and check the debug log for module
    loading and warnings.
 3. For UI or import changes, exercise the feature with `--datadir` pointed at

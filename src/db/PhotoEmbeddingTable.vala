@@ -129,7 +129,7 @@ public class PhotoEmbeddingTable : DatabaseTable {
             throw new DatabaseError.ERROR("PhotoEmbeddingTable.replace_for_photo: "
                 + "empty model or embedding");
         
-        uint8[] bytes = encode_embedding(embedding);
+        uint8[] bytes = Float32Codec.encode(embedding);
         
         Sqlite.Statement stmt;
         int res = db.prepare_v2("INSERT OR REPLACE INTO PhotoEmbeddingTable "
@@ -194,22 +194,6 @@ public class PhotoEmbeddingTable : DatabaseTable {
         return row;
     }
     
-    private static uint8[] encode_embedding(double[] embedding) {
-        uint8[] bytes = new uint8[embedding.length * 4];
-        for (int ctr = 0; ctr < embedding.length; ctr++) {
-            float value = (float) embedding[ctr];
-            uint32 bits = 0;
-            Memory.copy(&bits, &value, 4);
-            int offset = ctr * 4;
-            bytes[offset] = (uint8) (bits & 0xFF);
-            bytes[offset + 1] = (uint8) ((bits >> 8) & 0xFF);
-            bytes[offset + 2] = (uint8) ((bits >> 16) & 0xFF);
-            bytes[offset + 3] = (uint8) ((bits >> 24) & 0xFF);
-        }
-        
-        return bytes;
-    }
-    
     private static float[] decode_embedding(Sqlite.Statement stmt, int column, int dim,
         int64 photo_id, string model_id) {
         int length = stmt.column_bytes(column);
@@ -222,28 +206,9 @@ public class PhotoEmbeddingTable : DatabaseTable {
         
         float[] embedding = new float[dim];
         unowned uint8* raw = (uint8*) stmt.column_blob(column);
-        decode_vector(raw, length, dim, embedding, 0);
+        Float32Codec.decode(raw, length, dim, embedding, 0);
 
         return embedding;
     }
 
-    /**
-     * Decodes a little-endian float32 blob into destination.  Shared with the
-     * background index loader, which decodes straight into its flat buffer and
-     * therefore never materializes one object per photo.
-     */
-    public static void decode_vector(uint8* raw, int length, int dim,
-        float[] destination, int destination_offset) {
-        int available = int.min(dim, length / 4);
-        for (int ctr = 0; ctr < available; ctr++) {
-            int offset = ctr * 4;
-            uint32 bits = (uint32) raw[offset]
-                | ((uint32) raw[offset + 1] << 8)
-                | ((uint32) raw[offset + 2] << 16)
-                | ((uint32) raw[offset + 3] << 24);
-            float value = 0.0f;
-            Memory.copy(&value, &bits, 4);
-            destination[destination_offset + ctr] = value;
-        }
-    }
 }

@@ -132,3 +132,18 @@ loader configuration.
   bindings do not work reliably with current LibRaw releases.
 - Video support was ported from GStreamer 0.10 to GStreamer 1.0 and is only
   lightly tested.
+
+## Tests
+
+The pure-logic tests cover query normalization, sensitivity thresholds,
+float32 embedding encoding, the int64-keyed containers, index maintenance and
+match selection. They need only Vala, libgee and SQLite and do not start a GUI
+or open a library:
+
+```sh
+./build.sh test
+```
+
+The runner is `tests/run-tests.sh`. It uses `../shotbetter-buildenv` when
+present and otherwise falls back to the system `valac` with `gee-0.8`.
+`.github/workflows/ci.yml` runs the same suite plus a few repository checks.

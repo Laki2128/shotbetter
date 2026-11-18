@@ -38,6 +38,11 @@ LDFLAGS="-L$SYSROOT/lib $LEGACY_LDFLAGS -lcairo-gobject -Wl,-rpath,'\$\$ORIGIN/l
 target="${1:-all}"
 shift || true
 
+# "test" is a convenience alias for the unit-test target.
+if [ "$target" = "test" ]; then
+    target=check
+fi
+
 make -C "$ROOT" "$target" -j"$(nproc)" \
     VALAC="$ENVDIR/valac" \
     CFLAGS="$CFLAGS" \
