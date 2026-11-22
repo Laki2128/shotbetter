@@ -173,6 +173,9 @@ git push origin main --tags
 The workflow needs network access to GitHub only once, to cache
 `appimagetool` under `~/.cache/shotbetter-ci/`.
 
+`CI.md` is the day-to-day guide: cutting a release, re-running one, runner
+operations and troubleshooting.
+
 ## Notes for future work
 
 - Plugins are built and installed with the application.  See

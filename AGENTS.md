@@ -101,7 +101,7 @@ variable `SHOTBETTER_BUILDENV` points at the legacy toolchain and
 publishes `.deb`, `.rpm`, `.AppImage`, portable and source tarballs through
 `.gitea/workflows/release.yml`. `packaging/make-appimage.sh` builds the
 AppImage from the portable runtime bundle and needs `appimagetool`. See
-`BUILDING.md` for the runner setup.
+`BUILDING.md` for the runner setup and `CI.md` for the day-to-day guide.
 
 ## Repository layout
 

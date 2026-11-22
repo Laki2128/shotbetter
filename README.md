@@ -455,7 +455,8 @@ SHOTBETTER_VERSION=0.1 SHOTBETTER_RELEASE=4 ./packaging/build-packages.sh
 ```
 
 The remote is `origin` at `git.lakiweb.net`; the runner and repository
-configuration are documented in `BUILDING.md`.
+configuration are documented in `BUILDING.md`, with a day-to-day guide in
+`CI.md`.
 
 ## Updating an installed build
 
