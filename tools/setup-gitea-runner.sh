@@ -57,6 +57,7 @@ fi
     --name "$NAME" \
     --labels "$LABELS" \
     --config "$CONFIG")
+chmod 600 "$RUNNER_FILE" 2>/dev/null || true
 
 cat > "$UNIT_DIR/gitea-runner.service" <<UNIT_EOF
 [Unit]
