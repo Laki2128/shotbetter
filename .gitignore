@@ -1,7 +1,7 @@
 # Build products
 /shotbetter
 /libshotbetter.so
-/shotbetter-plugin-dev-1.0.*
+/shotbetter-plugin-dev-1.0.pc
 /src/**/*.c
 /src/**/*.o
 /src/.stamp
