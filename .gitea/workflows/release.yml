@@ -33,8 +33,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
-          fetch-depth: 0
-          fetch-tags: true
+          fetch-depth: 1
 
       - name: Determine version from tag
         run: |
@@ -120,11 +119,24 @@ jobs:
           fi
           api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
 
-          previous="$(git describe --tags --abbrev=0 "refs/tags/${TAG}^" 2>/dev/null || true)"
-          if [ -n "$previous" ]; then
-            range="${previous}..refs/tags/${TAG}"
-          else
-            range="refs/tags/${TAG}"
+          # The checkout is shallow, so build the change list from the API.
+          notes=""
+          previous="$(curl -sS -H "Authorization: token $TOKEN" \
+            "$api/releases?limit=1" | jq -r '.[0].tag_name // empty')"
+          if [ -n "$previous" ] && [ "$previous" != "$TAG" ]; then
+            notes="$(curl -sS -H "Authorization: token $TOKEN" \
+              "$api/compare/${previous}...${TAG}" \
+              | jq -r '.commits[]? | "- " + (.commit.message | split("\n")[0]) + " (" + (.sha[0:7]) + ")"' \
+              2>/dev/null || true)"
+          fi
+          if [ -z "$notes" ]; then
+            notes="$(curl -sS -H "Authorization: token $TOKEN" \
+              "$api/commits?sha=${TAG}&limit=100" \
+              | jq -r '.[]? | "- " + (.commit.message | split("\n")[0]) + " (" + (.sha[0:7]) + ")"' \
+              2>/dev/null || true)"
+          fi
+          if [ -z "$notes" ]; then
+            notes="- See the commit history for changes."
           fi
 
           body="$(
@@ -132,13 +144,13 @@ jobs:
             printf 'Builds are produced on Debian 13 (trixie) and bundle the\n'
             printf 'legacy GTK2/libgee runtime they need.\n\n'
             printf '### Changes\n\n'
-            git log --no-merges --max-count=100 --pretty='- %s (%h)' "$range"
-            printf '\n\n### Downloads\n\n'
+            printf '%s\n' "$notes"
+            printf '\n### Downloads\n\n'
             printf -- '- `shotbetter_%s-%s_amd64.deb` - Debian/Ubuntu package\n' "$VERSION" "$SHOTBETTER_RELEASE"
             printf -- '- `shotbetter-%s-%s.x86_64.rpm` - Fedora/RHEL package\n' "$VERSION" "$SHOTBETTER_RELEASE"
             printf -- '- `shotbetter-%s-%s.AppImage` - self-contained, no install\n' "$VERSION" "x86_64"
             printf -- '- `shotbetter-%s-linux-x86_64.tar.gz` - portable tarball\n' "$VERSION"
-            printf -- '- `shotbetter-%s-source.tar.gz` - source + offline installer input\n' "$VERSION"
+            printf -- '- `shotbetter-%s-source.tar.gz` - source tarball\n' "$VERSION"
           )"
 
           jq -n --arg tag "$TAG" --arg name "Shotbetter $VERSION" \
