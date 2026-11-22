@@ -67,9 +67,10 @@ fi
 
 cat > "$APPDIR/AppRun" <<'APPRUN_EOF'
 #!/bin/sh
-# The portable launcher resolves its own location, so it works unchanged from
-# the read-only AppImage mount point.
-exec "$APPDIR/shotbetter" "$@"
+# Resolve the mount directory from our own path so this also works when the
+# AppDir is run directly (extracted) instead of through the AppImage runtime.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/shotbetter" "$@"
 APPRUN_EOF
 chmod +x "$APPDIR/AppRun"
 
