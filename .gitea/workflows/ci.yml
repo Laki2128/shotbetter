@@ -1,0 +1,74 @@
+name: CI
+
+# Runs on the self-hosted runner in ~/.config/gitea-runner on the build host,
+# which has the legacy Vala/libgee toolchain in ../shotbetter-buildenv.
+# Pull requests from forks are deliberately not built: the runner executes
+# jobs directly on the host and must not run untrusted code.
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SHOTBETTER_BUILDENV: ${{ vars.SHOTBETTER_BUILDENV }}
+
+jobs:
+  unit-tests:
+    name: Unit tests
+    runs-on: debian-trixie
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          if [ ! -x "${SHOTBETTER_BUILDENV:-}/valac" ]; then
+            echo "error: SHOTBETTER_BUILDENV is not set or has no valac." >&2
+            echo "Set the repository variable SHOTBETTER_BUILDENV to the" >&2
+            echo "directory containing valac and sysroot/." >&2
+            exit 1
+          fi
+          "$SHOTBETTER_BUILDENV/valac" --version
+          rpmbuild --version || true
+
+      - name: Run pure-logic tests
+        run: ./tests/run-tests.sh
+
+  hygiene:
+    name: Repository hygiene
+    runs-on: debian-trixie
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Check shell syntax
+        run: |
+          bash -n build.sh
+          bash -n update-installed.sh
+          bash -n packaging/build-packages.sh
+          bash -n packaging/make-appimage.sh
+          bash -n packaging/make-offline-installer.sh
+          bash -n packaging/make-portable-bundle.sh
+          bash -n tests/run-tests.sh
+
+      - name: Reject committed build products
+        run: |
+          tracked="$(git ls-files | grep -E '\.(c|o|so)$' || true)"
+          if [ -n "$tracked" ]; then
+            echo "Generated build products must not be tracked:" >&2
+            echo "$tracked" >&2
+            exit 1
+          fi
+
+      - name: Reject merge conflict markers
+        run: |
+          if git grep -nE '^(<<<<<<< |>>>>>>> )' -- ':!po' ':!help'; then
+            echo "Resolve the conflict markers above before merging." >&2
+            exit 1
+          fi

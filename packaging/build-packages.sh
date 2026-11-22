@@ -14,8 +14,11 @@ ENVDIR="${SHOTBETTER_BUILDENV:-$ROOT/../shotbetter-buildenv}"
 SYSROOT="$ENVDIR/sysroot"
 DIST="$ROOT/dist"
 STAGE="$DIST/stage"
-VERSION="$(sed -n 's/^VERSION *= *//p' "$ROOT/Makefile" | head -1)"
-RELEASE=3
+# Release builds set SHOTBETTER_VERSION from the pushed tag.  The application
+# version (compiled in by the Makefile) follows VERSION from the environment.
+VERSION="${SHOTBETTER_VERSION:-$(sed -n 's/^VERSION *[?:]*= *//p' "$ROOT/Makefile" | head -1)}"
+RELEASE="${SHOTBETTER_RELEASE:-3}"
+export VERSION
 ARCH="$(uname -m)"
 DEB_ARCH="$(dpkg --print-architecture 2>/dev/null || echo "$ARCH")"
 MAINTAINER="laki"
@@ -280,7 +283,7 @@ fi
 %{_datadir}/locale/*/LC_MESSAGES/shotbetter.mo
 %{_datadir}/locale/*/LC_MESSAGES/shotbetter-extras.mo
 %{_datadir}/doc/shotbetter
-%{_prefix}/lib/shotbetter/libgee.so.2
+%{_prefix}/lib/shotbetter
 SPEC_EOF
 
     if ! "$RPMBUILD" --define "_topdir $RPMTOP" -bb "$RPMTOP/SPECS/shotbetter.spec" \
@@ -332,5 +335,15 @@ if [ -x "$ROOT/packaging/make-portable-bundle.sh" ]; then
     "$ROOT/packaging/make-portable-bundle.sh"
 fi
 
+# The AppImage reuses the portable runtime bundle, so it needs appimagetool
+# (not packaged by every distribution).  Skip it with a warning when the
+# tool is unavailable; ./packaging/make-appimage.sh documents how to get it.
+if [ -x "$ROOT/packaging/make-appimage.sh" ]; then
+    say "Bundling AppImage"
+    "$ROOT/packaging/make-appimage.sh" || \
+        echo "warning: AppImage not built (appimagetool missing or failed)" >&2
+fi
+
 say "Done"
-ls -lh "$DIST"/*.deb "$DIST"/*.rpm "$DIST"/*.tar.gz "$DIST"/*.tar.xz 2>/dev/null || true
+ls -lh "$DIST"/*.deb "$DIST"/*.rpm "$DIST"/*.AppImage \
+    "$DIST"/*.tar.gz "$DIST"/*.tar.xz 2>/dev/null || true

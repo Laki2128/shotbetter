@@ -101,16 +101,77 @@ to `dist/` by `packaging/build-packages.sh`.
 
 The script builds and stages everything and writes these files to `dist/`:
 
-- `shotbetter_<version>-2_<arch>.deb`
-- `shotbetter-<version>-2.<arch>.rpm`
+- `shotbetter_<version>-<release>_<arch>.deb`
+- `shotbetter-<version>-<release>.<arch>.rpm`
+- `shotbetter-<version>-<arch>.AppImage`
 - `shotbetter-<version>-linux-<arch>.tar.gz`
 - `shotbetter-<version>-source.tar.gz`
+- `shotbetter-<version>-offline-installer-<arch>.tar.gz`
+- `shotbetter-<version>-portable-runtime-<arch>.tar.gz`
 - `shotbetter-<version>-buildenv-<arch>.tar.xz`
+
+The default version comes from the `Makefile` and the release number defaults
+to 3. Release builds override both:
+
+```sh
+SHOTBETTER_VERSION=0.2.0 SHOTBETTER_RELEASE=1 ./packaging/build-packages.sh
+```
+
+`SHOTBETTER_VERSION` is exported so the `Makefile` compiles the same version
+into the application.
+
+The AppImage is built from the portable runtime bundle, so it contains every
+library it needs. It requires `appimagetool`; `packaging/make-appimage.sh`
+prints the download command when the tool is missing, and
+`packaging/build-packages.sh` skips it with a warning in that case.
 
 The binary and thumbnailer are linked with an
 `$ORIGIN/../lib/shotbetter` runpath, and `libgee.so.2` is installed in
 `/usr/lib/shotbetter`, so the packages do not need to modify the system
 loader configuration.
+
+## Continuous integration and releases
+
+CI runs on a self-hosted Gitea Actions runner on the development machine, not
+on the Gitea server. The runner executes jobs directly on the host (host
+mode), so it reuses the installed development packages and the
+`shotbetter-buildenv` directory. Register it with a repository runner token
+from **Settings → Actions → Runners**:
+
+```sh
+./tools/setup-gitea-runner.sh <registration-token>
+```
+
+The runner is labelled `debian-trixie` and installed as a systemd user
+service. The scripts check that the build environment exists before building.
+
+Repository configuration (Settings → Actions):
+
+- **Variable** `SHOTBETTER_BUILDENV` — absolute path to the directory that
+  contains `valac` and `sysroot/`, for example
+  `/home/laki/Other/Programs/shotbetter-buildenv`. The workflows pass it to
+  `build.sh` and `tests/run-tests.sh`.
+- **Secret** `RELEASE_TOKEN` — an access token with `write:repository` scope.
+  The release workflow uses it to create the release and upload assets. Any
+  Gitea token belonging to a user who can push to the repository works.
+
+`ci.yml` runs the unit tests and repository hygiene checks on every branch
+push. Pull requests are deliberately not built because host-mode jobs run
+untrusted code as your user.
+
+`release.yml` triggers on `v*` tags (or manually with an existing tag). It
+runs the tests, builds every package, and creates or updates the Gitea
+release with the `.deb`, `.rpm`, `.AppImage`, portable tarball, source
+tarball and offline installer attached. Tag `v0.2.0` means version `0.2.0`
+and release `1`; `v0.2.0-2` means version `0.2.0` and release `2`.
+
+```sh
+git tag -a v0.2.0 -m "Shotbetter 0.2.0"
+git push origin main --tags
+```
+
+The workflow needs network access to GitHub only once, to cache
+`appimagetool` under `~/.cache/shotbetter-ci/`.
 
 ## Notes for future work
 
@@ -193,7 +254,7 @@ or open a library:
 
 The runner is `tests/run-tests.sh`. It uses `../shotbetter-buildenv` when
 present and otherwise falls back to the system `valac` with `gee-0.8`.
-`.github/workflows/ci.yml` runs the same suite plus a few repository checks.
+`.gitea/workflows/ci.yml` runs the same suite plus a few repository checks.
 
 Integration tests drive the built binary and cover the schema upgrade path and
 a real import. They need a display (or `xvfb-run`), `python3`, and a built

@@ -47,9 +47,9 @@ The build uses the self-contained legacy toolchain in the sibling directory
 `tests/run-tests.sh` compiles the pure-logic suite without GTK or a library.
 It uses `../shotbetter-buildenv` when available and otherwise falls back to
 the system `valac` with `gee-0.8`; `#if GEE_0_8` guards the few delegate
-signatures that differ. `.github/workflows/ci.yml` runs this suite plus
-repository checks. Add a test when you add pure logic such as scoring, query
-parsing, codecs or index maintenance.
+signatures that differ. `.gitea/workflows/ci.yml` runs this suite plus
+repository checks on the self-hosted runner. Add a test when you add pure
+logic such as scoring, query parsing, codecs or index maintenance.
 
 `shotbetter-faced` is built from `faced/` when OpenCV 4.5.4 or newer is
 available through `pkg-config opencv4`. The Vala build does not depend on it;
@@ -93,6 +93,15 @@ The practical verification loop is:
    a throwaway directory.
 5. Do not commit generated `.c`, `.o`, `.so`, `.vapi`, `.h`, packaging output,
    or the local build environment; `.gitignore` already covers them.
+
+Gitea Actions runs on a self-hosted host-mode runner on this machine
+(`tools/setup-gitea-runner.sh`, label `debian-trixie`). The repository
+variable `SHOTBETTER_BUILDENV` points at the legacy toolchain and
+`RELEASE_TOKEN` is used for publishing. Pushing a `v*` tag builds and
+publishes `.deb`, `.rpm`, `.AppImage`, portable and source tarballs through
+`.gitea/workflows/release.yml`. `packaging/make-appimage.sh` builds the
+AppImage from the portable runtime bundle and needs `appimagetool`. See
+`BUILDING.md` for the runner setup.
 
 ## Repository layout
 

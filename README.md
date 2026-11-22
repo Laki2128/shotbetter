@@ -402,7 +402,18 @@ Release packages:
 ./packaging/build-packages.sh
 ```
 
-The packages are written to `dist/`.
+The packages are written to `dist/`:
+
+- `shotbetter_<version>-<release>_amd64.deb`
+- `shotbetter-<version>-<release>.x86_64.rpm`
+- `shotbetter-<version>-x86_64.AppImage`
+- `shotbetter-<version>-linux-x86_64.tar.gz` (portable tarball)
+- `shotbetter-<version>-source.tar.gz`
+- `shotbetter-<version>-offline-installer-x86_64.tar.gz`
+- `shotbetter-<version>-portable-runtime-x86_64.tar.gz` (self-contained)
+
+The AppImage is built when `appimagetool` is available; see
+`packaging/make-appimage.sh` for the download link.
 
 ## Version control
 
@@ -423,22 +434,28 @@ git commit -m "Describe the change"
 git log --oneline --decorate
 ```
 
-When preparing a release, bump `RELEASE` in `packaging/build-packages.sh`,
-then commit and tag the release:
+Releases are built by Gitea Actions on the self-hosted runner. Push a `v*`
+tag; the tag name supplies the version and packaging revision:
 
 ```sh
-git add -A
-git commit -m "Prepare 0.1-4"
 git tag -a v0.1-4 -m "Shotbetter 0.1 release 4"
-./packaging/build-packages.sh
+git push origin main --tags
 ```
 
-No remote is configured by default. To keep a copy on a Git host:
+`v0.1-4` becomes version `0.1`, package release `4`. A tag without a
+revision suffix (`v0.2.0`) uses release `1`. The release workflow runs the
+tests, builds the Debian package, RPM, AppImage, portable and source
+tarballs, and attaches them to the Gitea release. You can also start it
+manually from the Actions tab with an existing tag.
+
+Build locally with the same version numbers:
 
 ```sh
-git remote add origin git@github.com:YOURUSER/shotbetter.git
-git push -u origin main --tags
+SHOTBETTER_VERSION=0.1 SHOTBETTER_RELEASE=4 ./packaging/build-packages.sh
 ```
+
+The remote is `origin` at `git.lakiweb.net`; the runner and repository
+configuration are documented in `BUILDING.md`.
 
 ## Updating an installed build
 

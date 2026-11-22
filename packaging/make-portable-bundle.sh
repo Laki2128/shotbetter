@@ -12,7 +12,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST="$ROOT/dist"
 STAGE="$DIST/stage/usr"
-VERSION="$(sed -n 's/^VERSION *= *//p' "$ROOT/Makefile" | head -1)"
+VERSION="${SHOTBETTER_VERSION:-$(sed -n 's/^VERSION *[?:]*= *//p' "$ROOT/Makefile" | head -1)}"
 ARCH="$(uname -m)"
 BUNDLE="$DIST/portable-runtime/shotbetter-$VERSION"
 
