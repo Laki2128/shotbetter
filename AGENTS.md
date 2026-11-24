@@ -383,6 +383,16 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   `./build.sh all` when OpenCV and the ONNX Runtime development files are
   present.  It reads a user-supplied model pack (pack.json, image.onnx,
   text.onnx, vocab.json, merges.txt) and never downloads anything.
+- The helper reads the text encoder's integer input type from the graph, so
+  both `int64` float exports and `int32` INT8-quantized exports work, and it
+  masks the padded part of the context window in `attention_mask`.  Text
+  prompts are prompt-ensembled over four templates and averaged.  The
+  recommended small pack is the INT8 CLIP ViT-B/32 conversion from ReFra
+  (`clip-vit-b32-quant-int8`, 512-d); see `labeld/README.md`.
+- Content-search absolute floors in `src/contentsearch/SearchTypes.vala` are
+  calibrated for INT8 CLIP score bands (`0.16..0.32`).  Do not raise
+  `BALANCED_ABS_MIN` back toward float32 ViT-L values without re-measuring:
+  doing so makes semantic search return nothing for the small packs.
 - `plugins/shotbetter-label-analysis/` is bundled but disabled by default.  It
   advertises `OBJECT_LABELS | SCENE_LABELS`, runs one long-lived
   `shotbetter-labeld serve` process and additionally implements the optional

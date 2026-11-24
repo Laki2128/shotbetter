@@ -30,6 +30,7 @@ public:
     std::string decode(const std::vector<int64_t> &ids) const;
 
     int context_length() const { return context_length_; }
+    int end_token() const { return end_id_; }
 
 private:
     std::string clean_and_lowercase(const std::string &text) const;

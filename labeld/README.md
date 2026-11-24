@@ -78,6 +78,18 @@ outputs:
 `text_pool` is `eot` (default), `mean`, `first` or `last`, and is only used when
 the text model returns a sequence of token features instead of a single vector.
 
+The text encoder's integer input type is read from the ONNX graph, so packs
+whose `input_ids` / `attention_mask` are `int32` (common for INT8-quantized
+exports, e.g. the CLIP ViT-B/32 pack used by ReFra) work without extra
+configuration.  The helper pads both tensors to `context_length` and sets the
+attention mask to `1` up to and including the end-of-text token and `0` for the
+padding, matching the reference tokenizer.
+
+Every text prompt is embedded with prompt ensembling: `{q}`, `a photo of {q}`,
+`a photo of a {q}` and `a close-up photo of {q}` are encoded, L2-normalized and
+averaged.  Keep this in mind when writing category prompts; bare noun phrases
+("dog", "mountain") work best.
+
 The pack lookup order is:
 
 1. `--pack DIR`
@@ -133,6 +145,16 @@ weights.  No model files are part of this repository.
   `CLIP-ViT-B-32-laion2B-s34B-b79K` (MIT).  OpenAI's official CLIP repository
   is MIT-licensed; the Hugging Face `openai/clip-vit-base-patch32` model card
   does not declare a licence in its metadata, so verify it yourself.
+- **Small, INT8:** the quantized CLIP ViT-B/32 encoders distributed by the
+  ReFra Android gallery (`visual_quant.onnx` 88 MB, `textual_quant.onnx`
+  64 MB, standard CLIP `vocab.json` / `merges.txt`).  They are 512-dimensional,
+  224 px, exported by `onnxruntime.quant` with `int32` `input_ids` and an
+  `attention_mask`.  Rename them to `image.onnx` / `text.onnx` (or set
+  `image_model` / `text_model` in `pack.json`) and use model ID
+  `clip-vit-b32-quant-int8`.  Measured on the same library they rank at least
+  as well as the INT8 ViT-L/14 pack while using one third of the disk, and
+  their scores spread across `0.15..0.32` instead of clustering below the old
+  absolute floor.
 - **Larger:** LAION `CLIP-ViT-L-14-laion2B-s32B-b82K` (768 dimensions, 224 px,
   MIT).  You may need to export it to ONNX yourself.
 - **Not recommended for redistribution:** Apple MobileCLIP is published under

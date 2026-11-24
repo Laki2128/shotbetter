@@ -23,12 +23,16 @@ public const int MIN_RESULTS = 12;
 public const int MAX_RESULTS = 2000;
 public const int QUERY_CACHE_CAPACITY = 100;
 
-public const float STRICT_ABS_MIN = 0.27f;
+// Absolute floors are calibrated for INT8 CLIP packs: quantized ViT-B/32
+// scores sit roughly in 0.15..0.32, so a 0.255 floor (valid for float32
+// ViT-L/14) silently rejects almost every query.  The relative margin still
+// keeps irrelevant photos from riding along with the best match.
+public const float STRICT_ABS_MIN = 0.265f;
 public const float STRICT_MARGIN = 0.02f;
-public const float BALANCED_ABS_MIN = 0.255f;
-public const float BALANCED_MARGIN = 0.03f;
-public const float BROAD_ABS_MIN = 0.21f;
-public const float BROAD_MARGIN = 0.08f;
+public const float BALANCED_ABS_MIN = 0.22f;
+public const float BALANCED_MARGIN = 0.04f;
+public const float BROAD_ABS_MIN = 0.16f;
+public const float BROAD_MARGIN = 0.07f;
 
 // Find-similar has its own scale because the query vector is an image rather
 // than a text prompt.

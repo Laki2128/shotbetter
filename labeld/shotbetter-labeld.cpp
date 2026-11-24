@@ -76,6 +76,7 @@ struct SessionNames {
     std::vector<const char *> inputs;
     std::vector<const char *> outputs;
     std::vector<int64_t> first_input_shape;
+    std::vector<ONNXTensorElementDataType> input_types;
     ONNXTensorElementDataType first_input_type = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
 };
 
@@ -293,6 +294,8 @@ SessionNames read_session_names(Ort::Session &session) {
     for (size_t ctr = 0; ctr < input_count; ++ctr) {
         auto allocated = session.GetInputNameAllocated(ctr, allocator);
         names.input_storage.emplace_back(allocated.get());
+        names.input_types.push_back(session.GetInputTypeInfo(ctr).GetTensorTypeAndShapeInfo()
+            .GetElementType());
     }
 
     size_t output_count = session.GetOutputCount();
@@ -572,8 +575,24 @@ bool run_text(Ort::Session &session, SessionNames &names, const Pack &pack,
 
         std::vector<int64_t> ids = tokenizer.encode(prompt);
 
-        std::vector<std::vector<int64_t>> int_inputs;
-        int_inputs.reserve(names.input_storage.size());
+        // Quantized CLIP text encoders are exported with int32 input_ids (the
+        // Android/ONNX-Runtime quantizer produces that), while most float
+        // exports use int64.  Read the element type from the graph instead of
+        // assuming one.  Attention masks must also hide the padded context
+        // window, otherwise the CLS/EOT pooling attends over pad tokens.
+        int64_t last_content = static_cast<int64_t>(ids.size()) - 1;
+        int end_token = tokenizer.end_token();
+        for (int64_t ctr = static_cast<int64_t>(ids.size()) - 1; ctr >= 0; --ctr) {
+            if (ids[static_cast<size_t>(ctr)] == end_token) {
+                last_content = ctr;
+                break;
+            }
+        }
+
+        std::vector<std::vector<int64_t>> int64_inputs;
+        std::vector<std::vector<int32_t>> int32_inputs;
+        int64_inputs.reserve(names.input_storage.size());
+        int32_inputs.reserve(names.input_storage.size());
         std::vector<Ort::Value> inputs;
         Ort::MemoryInfo memory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator,
             OrtMemTypeDefault);
@@ -582,7 +601,6 @@ bool run_text(Ort::Session &session, SessionNames &names, const Pack &pack,
             const std::string &name = names.input_storage[ctr];
             bool attention = name.find("attention") != std::string::npos
                 || name.find("mask") != std::string::npos;
-            bool token_type = name.find("token_type") != std::string::npos;
             bool use_ids = (ctr == 0) || name.find("input_ids") != std::string::npos
                 || (!pack.text_input.empty() && name == pack.text_input);
 
@@ -590,18 +608,29 @@ bool run_text(Ort::Session &session, SessionNames &names, const Pack &pack,
             if (use_ids) {
                 values = ids;
             } else if (attention) {
-                std::fill(values.begin(), values.end(), 1);
-            } else if (token_type) {
-                std::fill(values.begin(), values.end(), 0);
-            } else {
-                std::fill(values.begin(), values.end(), 0);
+                for (size_t position = 0; position < values.size(); ++position)
+                    values[position] = static_cast<int64_t>(position)
+                        <= last_content ? 1 : 0;
             }
 
-            int_inputs.push_back(values);
-            std::vector<int64_t> &storage = int_inputs.back();
-            std::vector<int64_t> shape = { 1, static_cast<int64_t>(storage.size()) };
-            inputs.push_back(Ort::Value::CreateTensor<int64_t>(memory, storage.data(),
-                storage.size(), shape.data(), shape.size()));
+            ONNXTensorElementDataType type = (ctr < names.input_types.size())
+                ? names.input_types[ctr] : ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64;
+            std::vector<int64_t> shape = { 1, static_cast<int64_t>(values.size()) };
+            if (type == ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32) {
+                int32_inputs.emplace_back(values.begin(), values.end());
+                std::vector<int32_t> &storage = int32_inputs.back();
+                inputs.push_back(Ort::Value::CreateTensor<int32_t>(memory, storage.data(),
+                    storage.size(), shape.data(), shape.size()));
+            } else if (type == ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64
+                || type == ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED) {
+                int64_inputs.push_back(values);
+                std::vector<int64_t> &storage = int64_inputs.back();
+                inputs.push_back(Ort::Value::CreateTensor<int64_t>(memory, storage.data(),
+                    storage.size(), shape.data(), shape.size()));
+            } else {
+                *error = "unsupported text input type for " + name;
+                return false;
+            }
         }
 
         std::vector<const char *> output_names;
