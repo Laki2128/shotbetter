@@ -208,6 +208,7 @@ public class LibraryWindow : AppWindow {
         sidebar_tree.destroying_page.connect(on_destroying_page);
         sidebar_tree.entry_selected.connect(on_sidebar_entry_selected);
         sidebar_tree.selected_entry_removed.connect(on_sidebar_selected_entry_removed);
+        log_startup_stage("LibraryWindow: sidebar tree");
         
         hidden_sidebar_keys.add_all(Config.get_instance().get_sidebar_hidden());
         
@@ -228,6 +229,7 @@ public class LibraryWindow : AppWindow {
         update_people_branch();
         update_categories_branch();
         apply_sidebar_order();
+        log_startup_stage("LibraryWindow: sidebar branches");
         
         ocr_panel.boxes_toggled.connect(on_ocr_boxes_toggled);
         
@@ -244,9 +246,11 @@ public class LibraryWindow : AppWindow {
         
         // create the main layout & start at the Library page
         create_layout(library_branch.get_main_page());
+        log_startup_stage("LibraryWindow: layout");
         
         // settings that should persist between sessions
         load_configuration();
+        log_startup_stage("LibraryWindow: load configuration");
         
         foreach (MediaSourceCollection media_sources in MediaCollectionRegistry.get_instance().get_all()) {
             media_sources.trashcan_contents_altered.connect(on_trashcan_contents_altered);
@@ -275,6 +279,7 @@ public class LibraryWindow : AppWindow {
         LibraryMonitorPool.get_instance().monitor_destroyed.connect(on_library_monitor_destroyed);
         
         CameraTable.get_instance().camera_added.connect(on_camera_added);
+        log_startup_stage("LibraryWindow: ready");
     }
     
     ~LibraryWindow() {

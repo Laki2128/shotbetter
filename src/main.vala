@@ -73,7 +73,19 @@ Unique.Response on_shotbetter_message(Unique.App shotbetter, int command, Unique
 }
 
 private Timer startup_timer = null;
+private double startup_stage_mark = 0.0;
 private bool was_already_running = false;
+
+// Logs the time spent since the previous startup stage.  The helper is silent
+// unless SHOTBETTER_DEBUG is set, so normal runs pay only a getenv call.
+void log_startup_stage(string stage) {
+    if (startup_timer == null || Environment.get_variable("SHOTBETTER_DEBUG") == null)
+        return;
+    
+    double elapsed = startup_timer.elapsed();
+    debug("startup: %s at %.3f s (+%.3f s)", stage, elapsed, elapsed - startup_stage_mark);
+    startup_stage_mark = elapsed;
+}
 
 void library_exec(string[] mounts) {
     // Only one library instance may run at a time.  Two instances sharing the
@@ -110,6 +122,7 @@ void library_exec(string[] mounts) {
     // must happen before Config is loaded and before the database is opened,
     // so the swapped files are the ones this process actually uses.
     Backup.apply_pending_restore();
+    log_startup_stage("restore check");
 
     // preconfigure units
     Db.preconfigure(AppDirs.get_data_subdir("data").get_child("photo.db"));
@@ -122,6 +135,7 @@ void library_exec(string[] mounts) {
         
         return;
     }
+    log_startup_stage("Library.app_init");
     
     // validate the databases prior to using them
     message("Verifying database ...");
@@ -168,8 +182,10 @@ void library_exec(string[] mounts) {
         
         return;
     }
+    log_startup_stage("verify database");
 
     Video.init();
+    log_startup_stage("Video.init (early)");
     
     ProgressDialog progress_dialog = null;
     AggregateProgressMonitor aggregate_monitor = null;
@@ -200,9 +216,11 @@ void library_exec(string[] mounts) {
     if (aggregate_monitor != null)
         aggregate_monitor.next_step("LibraryPhoto.init");
     LibraryPhoto.init(monitor);
+    log_startup_stage("LibraryPhoto.init");
     if (aggregate_monitor != null)
         aggregate_monitor.next_step("Video.init");
     Video.init(monitor);
+    log_startup_stage("Video.init");
     
     LibraryMonitorPool.init();
     MediaCollectionRegistry.init();
@@ -213,20 +231,25 @@ void library_exec(string[] mounts) {
     if (aggregate_monitor != null)
         aggregate_monitor.next_step("Event.init");
     Event.init(monitor);
+    log_startup_stage("Event.init");
     if (aggregate_monitor != null)
         aggregate_monitor.next_step("Tag.init");
     Tag.init(monitor);
+    log_startup_stage("Tag.init");
     if (aggregate_monitor != null)
         aggregate_monitor.next_step("Album.init");
     Album.init(monitor);
+    log_startup_stage("Album.init");
     
     MetadataWriter.init();
     DesktopIntegration.init();
+    log_startup_stage("MetadataWriter/DesktopIntegration.init");
     
     // create main library application window
     if (aggregate_monitor != null)
         aggregate_monitor.next_step("LibraryWindow");
     LibraryWindow library_window = new LibraryWindow(monitor);
+    log_startup_stage("LibraryWindow constructor");
     
     if (aggregate_monitor != null)
         aggregate_monitor.next_step("done");
@@ -245,6 +268,12 @@ void library_exec(string[] mounts) {
         library_window.mounted_camera_shell_notification(mount, true);
 
     library_window.show_all();
+    log_startup_stage("show_all");
+    // Process the initial expose synchronously: --import exits as soon as the
+    // import finishes, often before an idle can run, and we still want a
+    // first-paint number for benchmark runs.
+    Gdk.Window.process_all_updates();
+    log_startup_stage("first paint");
 
     if (CommandlineOptions.import_dir != null) {
         // Automation/scripting: import the requested folder, then quit.  The
@@ -262,6 +291,7 @@ void library_exec(string[] mounts) {
     if (do_system_pictures_import)
         run_system_pictures_import();
     
+    log_startup_stage("Gtk.main()");
     debug("%lf seconds to Gtk.main()", startup_timer.elapsed());
     
     Application.get_instance().start();

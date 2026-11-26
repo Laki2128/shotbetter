@@ -91,7 +91,11 @@ The practical verification loop is:
    performs a real `--import`.
 4. For UI or import changes, exercise the feature with `--datadir` pointed at
    a throwaway directory.
-5. Do not commit generated `.c`, `.o`, `.so`, `.vapi`, `.h`, packaging output,
+5. `tools/perf-bench.sh` prints a startup/RSS table for 5k and 50k synthetic
+   catalogues plus the pure-logic probes in `tests/perf-test.vala`.  Use
+   `--datadir <copy>` to time an existing library; never point it at the real
+   library.
+6. Do not commit generated `.c`, `.o`, `.so`, `.vapi`, `.h`, packaging output,
    or the local build environment; `.gitignore` already covers them.
 
 Gitea Actions runs on a self-hosted host-mode runner on this machine

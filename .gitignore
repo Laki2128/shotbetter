@@ -28,6 +28,7 @@
 /labeld/shotbetter-labeld
 /labeld/*.o
 /tools/__pycache__/
+/tests/fixtures/__pycache__/
 /plugins/shotbetter-plugin-dev-1.0.*
 /tests/build/
 /.runner
