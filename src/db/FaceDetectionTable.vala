@@ -170,6 +170,17 @@ public class FaceDetectionTable : DatabaseTable {
         return rows;
     }
     
+    public bool has_unassigned_auto() {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT 1 FROM FaceDetectionTable "
+            + "WHERE person_id IS NULL AND state=? LIMIT 1", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(1, FaceState.AUTO);
+        assert(res == Sqlite.OK);
+
+        return stmt.step() == Sqlite.ROW;
+    }
+
     public Gee.ArrayList<FaceDetectionRow> get_unassigned_auto() {
         Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
         

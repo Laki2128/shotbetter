@@ -34,6 +34,8 @@ public class LabelScanTable : DatabaseTable {
         assert(res == Sqlite.OK);
         if (stmt.step() != Sqlite.DONE)
             fatal("create LabelScanTable", res);
+
+        create_index("LabelScanScannedAtIndex", "scanned_at");
     }
     
     public static LabelScanTable get_instance() {

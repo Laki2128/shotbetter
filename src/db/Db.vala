@@ -295,6 +295,15 @@ private VerifyResult upgrade_database(int version) {
 
     version = 17;
 
+    //
+    // Version 17 (indexes only, no SCHEMA_VERSION bump):
+    // * PhotoTable gained indexes on md5, thumbnail_md5 and exposure_time for
+    //   duplicate detection, undated queries and date ordering.
+    // * VideoTable gained an index on md5 for duplicate detection.
+    // * LabelScanTable gained an index on scanned_at for get_latest_model_id().
+    // The table constructors create them with CREATE INDEX IF NOT EXISTS.
+    //
+
     assert(version == DatabaseTable.SCHEMA_VERSION);
     VersionTable.get_instance().update_version(version, Resources.APP_VERSION);
     

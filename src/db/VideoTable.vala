@@ -97,6 +97,7 @@ public class VideoTable : DatabaseTable {
             fatal("VideoTable constructor", res2);
 
         set_table_name("VideoTable");
+        create_index("VideoMD5Index", "md5");
     }
     
     public static VideoTable get_instance() {

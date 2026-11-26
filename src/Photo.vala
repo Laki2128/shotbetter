@@ -386,6 +386,23 @@ public abstract class Photo : PhotoSource, Dateable {
         // set the backing photo state appropriately
         backing_photo_state = (readers.editable == null) ? &this.row.master : &this.editable;
     }
+
+    /**
+     * Bulk-loaded rows omit the transformations JSON and OCR text so startup
+     * does not read and parse them for the whole catalogue.  Fetch them from
+     * the database the first time a caller needs them.
+     */
+    private void ensure_payload() {
+        if (!row.payload_deferred)
+            return;
+
+        PhotoRow? full = PhotoTable.get_instance().get_row(row.photo_id);
+        if (full != null) {
+            row.transformations = full.transformations;
+            row.ocr_text = full.ocr_text;
+        }
+        row.payload_deferred = false;
+    }
     
     protected virtual void notify_editable_replaced(File? old_file, File? new_file) {
         editable_replaced(old_file, new_file);
@@ -885,6 +902,7 @@ public abstract class Photo : PhotoSource, Dateable {
         // start with existing row and update appropriate fields
         PhotoRow updated_row = PhotoRow();
         lock (row) {
+            ensure_payload();
             updated_row = row;
         }
         
@@ -1715,6 +1733,7 @@ public abstract class Photo : PhotoSource, Dateable {
     // not been indexed (or contained no recognizable text).
     public string? get_ocr_text() {
         lock (row) {
+            ensure_payload();
             return row.ocr_text;
         }
     }
@@ -1725,6 +1744,7 @@ public abstract class Photo : PhotoSource, Dateable {
         
         bool committed = false;
         lock (row) {
+            ensure_payload();
             if (new_text == row.ocr_text)
                 return;
             
@@ -2003,6 +2023,7 @@ public abstract class Photo : PhotoSource, Dateable {
 
     public bool has_transformations() {
         lock (row) {
+            ensure_payload();
             return (row.orientation != backing_photo_state->original_orientation) 
                 ? true 
                 : (row.transformations != null);
@@ -2017,6 +2038,7 @@ public abstract class Photo : PhotoSource, Dateable {
             date_time = metadata.get_exposure_date_time();
         
         lock (row) {
+            ensure_payload();
             return row.transformations == null 
                 && (row.orientation != backing_photo_state->original_orientation 
                 || (date_time != null && row.exposure_time != date_time.get_timestamp()));
@@ -2034,6 +2056,7 @@ public abstract class Photo : PhotoSource, Dateable {
         }
         
         lock (row) {
+            ensure_payload();
             return row.transformations != null 
                 || row.orientation != backing_photo_state->original_orientation
                 || (date_time != null && row.exposure_time != date_time.get_timestamp())
@@ -2043,6 +2066,7 @@ public abstract class Photo : PhotoSource, Dateable {
     
     public PhotoTransformationState save_transformation_state() {
         lock (row) {
+            ensure_payload();
             return new PhotoTransformationStateImpl(this, row.orientation,
                 row.transformations,
                 transformer != null ? transformer.copy() : null,
@@ -2139,6 +2163,7 @@ public abstract class Photo : PhotoSource, Dateable {
 
     private bool has_transformation(string name) {
         lock (row) {
+            ensure_payload();
             return (row.transformations != null) ? row.transformations.has_key(name) : false;
         }
     }
@@ -2149,6 +2174,7 @@ public abstract class Photo : PhotoSource, Dateable {
     private KeyValueMap? get_transformation(string name) {
         KeyValueMap map = null;
         lock (row) {
+            ensure_payload();
             if (row.transformations != null) {
                 map = row.transformations.get(name);
                 if (map != null)
@@ -2161,6 +2187,7 @@ public abstract class Photo : PhotoSource, Dateable {
     
     private bool set_transformation(KeyValueMap trans) {
         lock (row) {
+            ensure_payload();
             if (row.transformations == null)
                 row.transformations = new Gee.HashMap<string, KeyValueMap>(str_hash, str_equal, direct_equal);
             
@@ -2173,6 +2200,7 @@ public abstract class Photo : PhotoSource, Dateable {
     private bool remove_transformation(string name) {
         bool altered_cache, altered_persistent;
         lock (row) {
+            ensure_payload();
             if (row.transformations != null) {
                 altered_cache = row.transformations.unset(name);
                 if (row.transformations.size == 0)

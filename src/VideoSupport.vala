@@ -322,12 +322,16 @@ public class Video : VideoSource, Flaggable, Monitorable, Dateable {
             rehydrate_backlinks(global, row.backlinks);
     }
 
-    public static void init(ProgressMonitor? monitor = null) {
+    public static void init_gstreamer() {
         // initialize GStreamer, but don't pass it our actual command line arguments -- we don't
         // want our end users to be able to parameterize the GStreamer configuration
         string[] fake_args = new string[0];
         unowned string[] fake_unowned_args = fake_args;
         Gst.init(ref fake_unowned_args);
+    }
+
+    public static void init(ProgressMonitor? monitor = null) {
+        init_gstreamer();
         
         global = new VideoSourceCollection();
         

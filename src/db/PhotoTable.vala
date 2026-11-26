@@ -125,6 +125,9 @@ public struct PhotoRow {
     // Text recognized by an OCR analyzer.  The original text is kept here; search
     // lowercases it when building indexable keywords.
     public string? ocr_text;
+    // Set by the bulk loader when transformations and ocr_text were left out
+    // of the row.  Photo loads them from the database on first use.
+    public bool payload_deferred;
     
     public PhotoRow() {
         editable_id = BackingPhotoID();
@@ -179,7 +182,12 @@ public class PhotoTable : DatabaseTable {
         if (res2 != Sqlite.DONE)
             fatal("create photo table", res2);
 
+        // Indexes for duplicate detection, date ordering and undated queries.
+        // These are additive; see the comment in Db.upgrade_database().
         set_table_name("PhotoTable");
+        create_index("PhotoMD5Index", "md5");
+        create_index("PhotoThumbnailMD5Index", "thumbnail_md5");
+        create_index("PhotoExposureTimeIndex", "exposure_time");
     }
     
     public static PhotoTable get_instance() {
@@ -439,11 +447,15 @@ public class PhotoTable : DatabaseTable {
     
     private Gee.ArrayList<PhotoRow?> get_all_with_clause(string? where_clause) {
         Sqlite.Statement stmt;
+        // Bulk load intentionally omits the transformations JSON and OCR text.
+        // They are the largest per-photo payloads and are only needed by the
+        // photo view, OCR panel and edit tooling, which load them per photo via
+        // get_row().  See Photo.ensure_payload().
         string sql =
             "SELECT id, filename, width, height, filesize, timestamp, exposure_time, orientation, "
-            + "original_orientation, import_id, event_id, transformations, md5, thumbnail_md5, "
+            + "original_orientation, import_id, event_id, md5, thumbnail_md5, "
             + "exif_md5, time_created, flags, rating, file_format, title, backlinks, time_reimported, "
-            + "editable_id, metadata_dirty, ocr_text FROM PhotoTable";
+            + "editable_id, metadata_dirty FROM PhotoTable";
         if (where_clause != null)
             sql += " WHERE " + where_clause;
         
@@ -454,6 +466,7 @@ public class PhotoTable : DatabaseTable {
         
         while ((res = stmt.step()) == Sqlite.ROW) {
             PhotoRow row = PhotoRow();
+            row.payload_deferred = true;
             row.photo_id.id = stmt.column_int64(0);
             row.master.filepath = stmt.column_text(1);
             row.master.dim = Dimensions(stmt.column_int(2), stmt.column_int(3));
@@ -464,20 +477,18 @@ public class PhotoTable : DatabaseTable {
             row.master.original_orientation = (Orientation) stmt.column_int(8);
             row.import_id.id = stmt.column_int64(9);
             row.event_id.id = stmt.column_int64(10);
-            row.transformations = marshall_all_transformations(stmt.column_text(11));
-            row.md5 = stmt.column_text(12);
-            row.thumbnail_md5 = stmt.column_text(13);
-            row.exif_md5 = stmt.column_text(14);
-            row.time_created = (time_t) stmt.column_int64(15);
-            row.flags = stmt.column_int64(16);
-            row.rating = Rating.unserialize(stmt.column_int(17));
-            row.master.file_format = PhotoFileFormat.unserialize(stmt.column_int(18));
-            row.title = stmt.column_text(19);
-            row.backlinks = stmt.column_text(20);
-            row.time_reimported = (time_t) stmt.column_int64(21);
-            row.editable_id = BackingPhotoID(stmt.column_int64(22));
-            row.metadata_dirty = stmt.column_int(23) != 0;
-            row.ocr_text = stmt.column_text(24);
+            row.md5 = stmt.column_text(11);
+            row.thumbnail_md5 = stmt.column_text(12);
+            row.exif_md5 = stmt.column_text(13);
+            row.time_created = (time_t) stmt.column_int64(14);
+            row.flags = stmt.column_int64(15);
+            row.rating = Rating.unserialize(stmt.column_int(16));
+            row.master.file_format = PhotoFileFormat.unserialize(stmt.column_int(17));
+            row.title = stmt.column_text(18);
+            row.backlinks = stmt.column_text(19);
+            row.time_reimported = (time_t) stmt.column_int64(20);
+            row.editable_id = BackingPhotoID(stmt.column_int64(21));
+            row.metadata_dirty = stmt.column_int(22) != 0;
             
             all.add(row);
         }

@@ -39,7 +39,7 @@ public void init() throws Error {
     // Settle faces written by an earlier build and print the startup summary.
     Idle.add(() => {
         log_debug_summary();
-        if (FaceDetectionTable.get_instance().get_unassigned_auto().size > 0)
+        if (FaceDetectionTable.get_instance().has_unassigned_auto())
             recluster();
         
         return false;
@@ -76,9 +76,18 @@ public void recluster() {
 }
 
 private void on_people_changed() {
+    // Person names and assignments feed the per-photo search keywords.  Only
+    // photos that actually carry a detected face can be affected, so never
+    // walk the whole library here.
+    PersonTable.get_instance().invalidate_names_cache();
+    Gee.HashSet<int64?> photo_ids =
+        PersonTable.get_instance().get_photo_ids_with_faces();
+    if (photo_ids.size == 0)
+        return;
+
     foreach (DataObject object in LibraryPhoto.global.get_all()) {
         LibraryPhoto? photo = object as LibraryPhoto;
-        if (photo != null)
+        if (photo != null && photo_ids.contains(photo.get_photo_id().id))
             photo.refresh_people_keywords();
     }
 }

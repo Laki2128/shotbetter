@@ -27,6 +27,11 @@ public class PersonRow : Object {
 public class PersonTable : DatabaseTable {
     private static PersonTable? instance = null;
     public const double DEFAULT_THRESHOLD = 0.45;
+
+    // Photo -> space-separated named people, built lazily and invalidated by
+    // person/face changes.  See get_names_for_photo().
+    private Gee.HashMap<int64?, string>? photo_names_cache = null;
+    private bool? has_named_people_cache = null;
     
     private PersonTable() {
         set_table_name("PersonTable");
@@ -150,6 +155,7 @@ public class PersonTable : DatabaseTable {
     }
     
     public int64 create(string? name, double[] embedding) throws DatabaseError {
+        invalidate_names_cache();
         Sqlite.Statement stmt;
         int res = db.prepare_v2("INSERT INTO PersonTable "
             + "(name, face_count, centroid, time_created, time_updated) "
@@ -180,6 +186,7 @@ public class PersonTable : DatabaseTable {
     
     public int64 create_group(string? name, double[] centroid, int face_count)
         throws DatabaseError {
+        invalidate_names_cache();
         Sqlite.Statement stmt;
         int res = db.prepare_v2("INSERT INTO PersonTable "
             + "(name, face_count, centroid, time_created, time_updated) "
@@ -230,6 +237,7 @@ public class PersonTable : DatabaseTable {
     }
     
     public void unassign_face(int64 person_id, double[] embedding) throws DatabaseError {
+        invalidate_names_cache();
         PersonRow? person = get(person_id);
         if (person == null)
             return;
@@ -255,6 +263,7 @@ public class PersonTable : DatabaseTable {
     }
     
     public void rename(int64 person_id, string? name) throws DatabaseError {
+        invalidate_names_cache();
         Sqlite.Statement stmt;
         int res = db.prepare_v2("UPDATE PersonTable SET name=?, time_updated=? WHERE id=?",
             -1, out stmt);
@@ -280,6 +289,7 @@ public class PersonTable : DatabaseTable {
         if (target_id == source_id)
             return;
         
+        invalidate_names_cache();
         PersonRow? target = get(target_id);
         PersonRow? source = get(source_id);
         if (target == null || source == null)
@@ -317,6 +327,7 @@ public class PersonTable : DatabaseTable {
     }
     
     public void set_hidden(int64 person_id, bool hidden) throws DatabaseError {
+        invalidate_names_cache();
         Sqlite.Statement stmt;
         int res = db.prepare_v2("UPDATE PersonTable SET hidden=?, time_updated=? "
             + "WHERE id=?", -1, out stmt);
@@ -338,6 +349,7 @@ public class PersonTable : DatabaseTable {
      */
     public void delete_person(int64 person_id, bool delete_faces = true)
         throws DatabaseError {
+        invalidate_names_cache();
         if (delete_faces)
             FaceTable.get_instance().remove_for_person(person_id);
         else
@@ -410,6 +422,7 @@ public class PersonTable : DatabaseTable {
     }
     
     public int64 create_person(string? name) throws DatabaseError {
+        invalidate_names_cache();
         Sqlite.Statement stmt;
         int res = db.prepare_v2("INSERT INTO PersonTable "
             + "(name, hidden, cover_face_id, created_at, time_created, time_updated) "
@@ -435,6 +448,7 @@ public class PersonTable : DatabaseTable {
     }
     
     public void set_name(int64 person_id, string? name) throws DatabaseError {
+        invalidate_names_cache();
         Sqlite.Statement stmt;
         int res = db.prepare_v2("UPDATE PersonTable SET name=?, time_updated=? "
             + "WHERE id=?", -1, out stmt);
@@ -473,6 +487,7 @@ public class PersonTable : DatabaseTable {
     }
     
     public void delete_person_row(int64 person_id) throws DatabaseError {
+        invalidate_names_cache();
         Sqlite.Statement stmt;
         int res = db.prepare_v2("DELETE FROM PersonTable WHERE id=?", -1, out stmt);
         assert(res == Sqlite.OK);
@@ -485,6 +500,7 @@ public class PersonTable : DatabaseTable {
     
     public void restore_person(int64 person_id, string? name, bool hidden,
         int64 cover_face_id, time_t created_at) throws DatabaseError {
+        invalidate_names_cache();
         Sqlite.Statement stmt;
         int res = db.prepare_v2("INSERT OR REPLACE INTO PersonTable "
             + "(id, name, hidden, cover_face_id, created_at, time_created, time_updated) "
@@ -516,30 +532,100 @@ public class PersonTable : DatabaseTable {
     }
     
     public string? get_names_for_photo(int64 photo_id) {
-        StringBuilder builder = new StringBuilder();
+        // Keyword building calls this once per photo.  When no person has a
+        // name (the common case for libraries without People use) this returns
+        // without touching the database at all.  Otherwise the whole
+        // photo -> names map is built with one query and kept until a people
+        // action invalidates it.
+        if (!has_named_people())
+            return null;
+
+        ensure_names_cache();
+        string? cached = photo_names_cache.get(photo_id);
+
+        return (is_string_empty(cached)) ? null : cached;
+    }
+
+    /**
+     * Returns the ids of photos that carry at least one detected face.  Used
+     * to refresh search keywords after people changes without walking the
+     * whole library.
+     */
+    public Gee.HashSet<int64?> get_photo_ids_with_faces() {
+        Gee.HashSet<int64?> ids = new Gee.HashSet<int64?>(Int64Keys.hash,
+            Int64Keys.equal);
         Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT DISTINCT p.name FROM PersonTable p "
+        int res = db.prepare_v2("SELECT DISTINCT photo_id FROM FaceDetectionTable",
+            -1, out stmt);
+        if (res != Sqlite.OK)
+            return ids;
+
+        while (stmt.step() == Sqlite.ROW)
+            ids.add(stmt.column_int64(0));
+
+        return ids;
+    }
+
+    private bool has_named_people() {
+        if (has_named_people_cache != null)
+            return has_named_people_cache;
+
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT 1 FROM PersonTable WHERE hidden=0 "
+            + "AND name IS NOT NULL AND name<>'' LIMIT 1", -1, out stmt);
+        has_named_people_cache = (res == Sqlite.OK) && (stmt.step() == Sqlite.ROW);
+
+        return has_named_people_cache;
+    }
+
+    private void ensure_names_cache() {
+        if (photo_names_cache != null)
+            return;
+
+        photo_names_cache = new Gee.HashMap<int64?, string>(Int64Keys.hash,
+            Int64Keys.equal);
+        if (!has_named_people())
+            return;
+
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT DISTINCT f.photo_id, p.name FROM PersonTable p "
             + "JOIN FaceDetectionTable f ON f.person_id=p.id "
-            + "WHERE f.photo_id=? AND p.hidden=0 AND p.name IS NOT NULL "
-            + "AND p.name <> '' ORDER BY p.name COLLATE NOCASE", -1, out stmt);
+            + "WHERE p.hidden=0 AND p.name IS NOT NULL AND p.name <> '' "
+            + "ORDER BY f.photo_id, p.name COLLATE NOCASE", -1, out stmt);
         if (res != Sqlite.OK)
-            return null;
-        
-        res = stmt.bind_int64(1, photo_id);
-        if (res != Sqlite.OK)
-            return null;
-        
+            return;
+
+        int64 current_photo = -1;
+        StringBuilder builder = new StringBuilder();
         while (stmt.step() == Sqlite.ROW) {
-            string? name = stmt.column_text(0);
+            int64 photo_id = stmt.column_int64(0);
+            string? name = stmt.column_text(1);
             if (is_string_empty(name))
                 continue;
-            
+
+            if (photo_id != current_photo) {
+                if (current_photo >= 0 && builder.len > 0)
+                    photo_names_cache.set(current_photo, builder.str);
+                current_photo = photo_id;
+                builder = new StringBuilder();
+            }
+
             if (builder.len > 0)
                 builder.append_c(' ');
             builder.append(name);
         }
-        
-        return (builder.len > 0) ? builder.str : null;
+
+        if (current_photo >= 0 && builder.len > 0)
+            photo_names_cache.set(current_photo, builder.str);
+    }
+
+    /**
+     * Drops the cached photo -> person names map.  Call after any change to
+     * person names, visibility, deletion or face assignment.
+     */
+    public void invalidate_names_cache() {
+        has_named_people_cache = null;
+        photo_names_cache = null;
     }
     
     public int64[] get_face_ids(int64 person_id) {

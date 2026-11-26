@@ -156,8 +156,16 @@ public class MetadataWriter : Object {
         enabled = Config.get_instance().get_commit_metadata_to_masters();
         Config.get_instance().bool_changed.connect(on_config_bool_changed);
         
-        // add all current photos to look for ones that are dirty and need updating
-        force_rescan();
+        // Settle dirty metadata after the first paint rather than walking
+        // every photo during MetadataWriter construction.  The pass is cheap
+        // when nothing is dirty (it only reads the in-memory metadata_dirty
+        // flag on each photo).
+        Idle.add_full(Priority.LOW, () => {
+            if (!closed)
+                force_rescan();
+            
+            return false;
+        });
         
         LibraryPhoto.global.media_import_starting.connect(on_importing_photos);
         LibraryPhoto.global.media_import_completed.connect(on_photos_imported);

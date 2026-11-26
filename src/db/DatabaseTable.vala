@@ -136,6 +136,23 @@ public abstract class DatabaseTable {
     protected void set_table_name(string table_name) {
         this.table_name = table_name;
     }
+
+    /**
+     * Creates an index if it does not exist yet.  This is additive and safe to
+     * run on every open: SQLite skips the work when the index is already there.
+     * Index-only schema changes do not need a SCHEMA_VERSION bump, but they
+     * must be noted in Db.upgrade_database().
+     */
+    protected void create_index(string index_name, string columns) {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("CREATE INDEX IF NOT EXISTS %s ON %s (%s)".printf(
+            index_name, table_name, columns), -1, out stmt);
+        assert(res == Sqlite.OK);
+
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            fatal("create index %s".printf(index_name), res);
+    }
     
     // This method will throw an error on an SQLite return code unless it's OK, DONE, or ROW, which
     // are considered normal results.

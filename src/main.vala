@@ -184,8 +184,8 @@ void library_exec(string[] mounts) {
     }
     log_startup_stage("verify database");
 
-    Video.init();
-    log_startup_stage("Video.init (early)");
+    Video.init_gstreamer();
+    log_startup_stage("Video.init_gstreamer (early)");
     
     ProgressDialog progress_dialog = null;
     AggregateProgressMonitor aggregate_monitor = null;
@@ -193,13 +193,11 @@ void library_exec(string[] mounts) {
     
     if (!CommandlineOptions.no_startup_progress) {
         // only throw up a startup progress dialog if over a reasonable amount of objects ... multiplying
-        // photos by two because there's two heavy-duty operations on them: creating the LibraryPhoto
-        // objects and then populating the initial page with them.
-        uint64 grand_total = (PhotoTable.get_instance().get_row_count() * 2) 
-            + EventTable.get_instance().get_row_count()
-            + TagTable.get_instance().get_row_count()
-            + AlbumTable.get_instance().get_row_count()
-            + VideoTable.get_instance().get_row_count();
+        // photos by three because there are two heavy-duty operations on them and a much
+        // smaller event/tag/album/video population.  A single photo count is enough to
+        // decide whether the dialog is warranted; the aggregate monitor clamps if the
+        // estimate is low.
+        uint64 grand_total = PhotoTable.get_instance().get_row_count() * 3;
         if (grand_total > 5000) {
             progress_dialog = new ProgressDialog(null, _("Loading Shotbetter"));
             progress_dialog.update_display_every(100);

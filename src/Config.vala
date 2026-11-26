@@ -253,6 +253,10 @@ public class Config {
     private GSettingsAdapter gsettings;
     private Gee.Map<string, bool> bool_defaults = new Gee.HashMap<string, bool>();
     private Gee.ArrayList<string>? blocked_folder_cache = null;
+
+    // Read inside per-item date helpers and comparators; cached so sorting does
+    // not take the SettingsStore mutex or parse the key file per comparison.
+    private bool? use_file_date_for_undated_cache = null;
     
     public signal void colors_changed();
     
@@ -314,7 +318,10 @@ public class Config {
     private bool set_bool(string path, bool value) {
         try {
             client.set_bool(path, value);
-            
+
+            if (path == BOOL_USE_FILE_DATE_FOR_UNDATED)
+                use_file_date_for_undated_cache = value;
+
             bool_changed(path, value);
             
             return true;
@@ -1183,7 +1190,11 @@ public class Config {
     }
     
     public bool get_use_file_date_for_undated() {
-        return get_registered_bool(BOOL_USE_FILE_DATE_FOR_UNDATED);
+        if (use_file_date_for_undated_cache == null)
+            use_file_date_for_undated_cache =
+                get_registered_bool(BOOL_USE_FILE_DATE_FOR_UNDATED);
+
+        return use_file_date_for_undated_cache == true;
     }
     
     public void set_use_file_date_for_undated(bool use_file_date) {

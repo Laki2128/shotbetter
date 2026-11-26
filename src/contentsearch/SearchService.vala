@@ -69,10 +69,11 @@ public class SearchService : Object {
         table.embedding_stored.connect(on_embedding_stored);
         table.embedding_removed.connect(on_embedding_removed);
         table.all_embeddings_removed.connect(on_all_embeddings_removed);
-        
-        string? model_id = LabelScanTable.get_instance().get_latest_model_id();
-        if (model_id != null)
-            ensure_index(model_id);
+
+        // Do not read the embedding table here.  The index is loaded on the
+        // first content query, Categories page, Analyze Photos or Find Similar
+        // via ensure_index(); queries that arrive before it finishes are
+        // parked and dispatched after index_loaded.
     }
     
     public static SearchService get_instance() {

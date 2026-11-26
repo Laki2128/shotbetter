@@ -71,30 +71,41 @@ public class ThumbnailCache : Object {
         }
     }
 
+    private class FetchCallbackHolder : Object {
+        public unowned AsyncFetchCallback callback;
+
+        public FetchCallbackHolder(AsyncFetchCallback callback) {
+            this.callback = callback;
+        }
+    }
+
     private class AsyncFetchJob : BackgroundJob {
         public ThumbnailCache cache;
         public string thumbnail_name;
+        public string in_flight_key;
         public PhotoFileFormat source_format;
         public Dimensions dim;
         public Gdk.InterpType interp;
-        public AsyncFetchCallback callback;
+        public Gee.ArrayList<FetchCallbackHolder> callbacks =
+            new Gee.ArrayList<FetchCallbackHolder>();
         public Gdk.Pixbuf unscaled;
         public Gdk.Pixbuf scaled = null;
         public Error err = null;
         public bool fetched = false;
         
-        public AsyncFetchJob(ThumbnailCache cache, string thumbnail_name,
+        public AsyncFetchJob(ThumbnailCache cache, string thumbnail_name, string in_flight_key,
             PhotoFileFormat source_format, Gdk.Pixbuf? prefetched, Dimensions dim,
             Gdk.InterpType interp, AsyncFetchCallback callback, Cancellable? cancellable) {
             base(cache, async_fetch_completion_callback, cancellable);
             
             this.cache = cache;
             this.thumbnail_name = thumbnail_name;
+            this.in_flight_key = in_flight_key;
             this.source_format = source_format;
             this.unscaled = prefetched;
             this.dim = dim;
             this.interp = interp;
-            this.callback = callback;
+            this.callbacks.add(new FetchCallbackHolder(callback));
         }
         
         public override BackgroundJob.JobPriority get_priority() {
@@ -143,6 +154,7 @@ public class ThumbnailCache : Object {
     private static int cycle_fetched_thumbnails = 0;
     private static int cycle_async_fetched_thumbnails = 0;
     private static int cycle_async_resized_thumbnails = 0;
+    private static int cycle_duplicate_fetches = 0;
     private static int cycle_overflow_thumbnails = 0;
     private static ulong cycle_dropped_bytes = 0;
     
@@ -151,10 +163,31 @@ public class ThumbnailCache : Object {
     private ulong max_cached_bytes;
     private Gdk.InterpType interp;
     private Jpeg.Quality quality;
+    // In-memory cache LRU is a hand-rolled doubly linked list plus a map so
+    // store, touch and evict are O(1).  libgee 0.6's ArrayList.remove(string)
+    // is a linear scan.
+    private class LruNode : Object {
+        public string name;
+        public LruNode? prev = null;
+        public LruNode? next = null;
+
+        public LruNode(string name) {
+            this.name = name;
+        }
+    }
+
     private Gee.HashMap<string, ImageData> cache_map = new Gee.HashMap<string, ImageData>(
         str_hash, str_equal, direct_equal);
-    private Gee.ArrayList<string> cache_lru = new Gee.ArrayList<string>(str_equal);
+    private Gee.HashMap<string, LruNode> lru_nodes = new Gee.HashMap<string, LruNode>(
+        str_hash, str_equal, direct_equal);
+    private LruNode? lru_head = null;
+    private LruNode? lru_tail = null;
+    private int lru_count = 0;
     private ulong cached_bytes = 0;
+    // In-flight async fetches keyed by source + requested scale, so rapid
+    // scroll/zoom does not decode and scale the same thumbnail twice.
+    private Gee.HashMap<string, AsyncFetchJob> in_flight =
+        new Gee.HashMap<string, AsyncFetchJob>(str_hash, str_equal, direct_equal);
     
     private ThumbnailCache(Size size, ulong max_cached_bytes, Gdk.InterpType interp = DEFAULT_INTERP,
         Jpeg.Quality quality = DEFAULT_QUALITY) {
@@ -305,6 +338,11 @@ public class ThumbnailCache : Object {
             cycle_async_resized_thumbnails = 0;
         }
         
+        if (cycle_duplicate_fetches > 0) {
+            debug("%d duplicate in-flight thumbnail fetches coalesced", cycle_duplicate_fetches);
+            cycle_duplicate_fetches = 0;
+        }
+        
         if (cycle_overflow_thumbnails > 0) {
             debug("%d thumbnails overflowed from memory cache", cycle_overflow_thumbnails);
             cycle_overflow_thumbnails = 0;
@@ -317,9 +355,9 @@ public class ThumbnailCache : Object {
         
         foreach (Size size in ALL_SIZES) {
             ThumbnailCache cache = get_cache_for(size);
-            ulong avg = (cache.cache_lru.size != 0) ? cache.cached_bytes / cache.cache_lru.size : 0;
+            ulong avg = (cache.lru_count != 0) ? cache.cached_bytes / cache.lru_count : 0;
             debug("thumbnail cache %d: %d thumbnails, %lu/%lu bytes, %lu bytes/thumbnail", 
-                cache.size.get_scale(), cache.cache_lru.size, cache.cached_bytes,
+                cache.size.get_scale(), cache.lru_count, cache.cached_bytes,
                 cache.max_cached_bytes, avg);
         }
 #endif
@@ -354,23 +392,30 @@ public class ThumbnailCache : Object {
             return;
         }
         
-        // TODO: Note that there exists a cache condition in this current implementation.  It's
-        // possible for two requests for the same thumbnail to come in back-to-back.  Since there's
-        // no "reservation" system to indicate that an outstanding job is fetching that thumbnail
-        // (and the other should wait until it's done), two (or more) fetches could occur on the
-        // same thumbnail file.
-        //
-        // Due to the design of Shotbetter, with one thumbnail per page, this is seen as an unlikely
-        // situation.  This may change in the future, and the caching situation will need to be 
-        // handled.
+        // Coalesce duplicate requests for the same source and requested scale
+        // onto the job that is already in flight.
+        string key = "%s|%dx%d|%d".printf(thumbnail_name, dim.width, dim.height,
+            (int) interp);
+        AsyncFetchJob? existing = in_flight.get(key);
+        if (existing != null) {
+            existing.callbacks.add(new FetchCallbackHolder(callback));
+            cycle_duplicate_fetches++;
+            schedule_debug();
+            
+            return;
+        }
         
-        fetch_workers.enqueue(new AsyncFetchJob(this, thumbnail_name, format, pixbuf, dim, interp, 
-            callback, cancellable));
+        AsyncFetchJob job = new AsyncFetchJob(this, thumbnail_name, key, format, pixbuf, dim,
+            interp, callback, cancellable);
+        in_flight.set(key, job);
+        fetch_workers.enqueue(job);
     }
     
     // Called within Gtk.main's thread context
     private static void async_fetch_completion_callback(BackgroundJob background_job) {
         AsyncFetchJob job = (AsyncFetchJob) background_job;
+        
+        job.cache.in_flight.unset(job.in_flight_key);
         
         if (job.unscaled != null) {
             if (job.fetched) {
@@ -385,7 +430,8 @@ public class ThumbnailCache : Object {
             }
         }
         
-        job.callback(job.scaled, job.unscaled, job.dim, job.interp, job.err);
+        foreach (FetchCallbackHolder holder in job.callbacks)
+            holder.callback(job.scaled, job.unscaled, job.dim, job.interp, job.err);
     }
     
     private void _import_from_source(ThumbnailSource source, bool force = false)
@@ -530,35 +576,32 @@ public class ThumbnailCache : Object {
         }
         
         cache_map.set(thumbnail_name, data);
-        cache_lru.insert(0, thumbnail_name);
+        lru_append_front(thumbnail_name);
         
         cached_bytes += data.bytes;
         
         // trim cache
         while (cached_bytes > max_cached_bytes) {
-            if (cache_lru.size == 0) {
+            string? victim_name = lru_tail_name();
+            if (victim_name == null) {
                 warning("Thumbnail cache accounting is inconsistent; resetting in-memory accounting");
                 cached_bytes = 0;
                 break;
             }
-
-            int index = cache_lru.size - 1;
             
-            string victim_name = cache_lru.get(index);
-            cache_lru.remove_at(index);
-            
-            data = cache_map.get(victim_name);
+            ImageData? victim = cache_map.get(victim_name);
+            lru_unlink(victim_name);
             
             cycle_overflow_thumbnails++;
             schedule_debug();
             
             bool removed = cache_map.unset(victim_name);
-            if (!removed || data == null) {
+            if (!removed || victim == null) {
                 warning("Thumbnail cache entry %s disappeared while trimming", victim_name);
                 continue;
             }
 
-            cached_bytes = (data.bytes <= cached_bytes) ? cached_bytes - data.bytes : 0;
+            cached_bytes = (victim.bytes <= cached_bytes) ? cached_bytes - victim.bytes : 0;
         }
     }
     
@@ -573,9 +616,46 @@ public class ThumbnailCache : Object {
         cache_map.unset(thumbnail_name);
         
         // remove from LRU
-        cache_lru.remove(thumbnail_name);
+        lru_unlink(thumbnail_name);
         
         return true;
+    }
+
+    private void lru_append_front(string name) {
+        LruNode node = new LruNode(name);
+        node.next = lru_head;
+        if (lru_head != null)
+            lru_head.prev = node;
+        lru_head = node;
+        if (lru_tail == null)
+            lru_tail = node;
+        lru_nodes.set(name, node);
+        lru_count++;
+    }
+
+    private void lru_unlink(string name) {
+        LruNode? node = lru_nodes.get(name);
+        if (node == null)
+            return;
+
+        if (node.prev != null)
+            node.prev.next = node.next;
+        else
+            lru_head = node.next;
+
+        if (node.next != null)
+            node.next.prev = node.prev;
+        else
+            lru_tail = node.prev;
+
+        node.prev = null;
+        node.next = null;
+        lru_nodes.unset(name);
+        lru_count--;
+    }
+
+    private string? lru_tail_name() {
+        return (lru_tail != null) ? lru_tail.name : null;
     }
     
     private void save_thumbnail(File file, Gdk.Pixbuf pixbuf, ThumbnailSource source) throws Error {
