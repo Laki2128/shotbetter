@@ -122,11 +122,8 @@ public struct PhotoRow {
     public time_t time_reimported;
     public BackingPhotoID editable_id;
     public bool metadata_dirty;
-    // Text recognized by an OCR analyzer.  The original text is kept here; search
-    // lowercases it when building indexable keywords.
-    public string? ocr_text;
-    // Set by the bulk loader when transformations and ocr_text were left out
-    // of the row.  Photo loads them from the database on first use.
+    // Set by the bulk loader when transformations were left out of the row.
+    // Photo loads them from the database on first use.
     public bool payload_deferred;
     
     public PhotoRow() {
@@ -163,8 +160,7 @@ public class PhotoTable : DatabaseTable {
             + "backlinks TEXT, "
             + "time_reimported INTEGER, "
             + "editable_id INTEGER DEFAULT -1, "
-            + "metadata_dirty INTEGER DEFAULT 0, "
-            + "ocr_text TEXT"
+            + "metadata_dirty INTEGER DEFAULT 0"
             + ")", -1, out stmt);
         assert(res == Sqlite.OK);
 
@@ -276,8 +272,8 @@ public class PhotoTable : DatabaseTable {
         int res = db.prepare_v2(
             "UPDATE PhotoTable SET width = ?, height = ?, filesize = ?, timestamp = ?, "
             + "exposure_time = ?, orientation = ?, original_orientation = ?, md5 = ?, " 
-            + "exif_md5 = ?, thumbnail_md5 = ?, file_format = ?, title = ?, time_reimported = ?, "
-            + "ocr_text = ? WHERE id = ?", -1, out stmt);
+            + "exif_md5 = ?, thumbnail_md5 = ?, file_format = ?, title = ?, time_reimported = ? "
+            + "WHERE id = ?", -1, out stmt);
         assert(res == Sqlite.OK);
         
         time_t time_reimported = (time_t) now_sec();
@@ -308,9 +304,7 @@ public class PhotoTable : DatabaseTable {
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(13, time_reimported);
         assert(res == Sqlite.OK);
-        res = stmt.bind_text(14, row.ocr_text);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(15, row.photo_id.id);
+        res = stmt.bind_int64(14, row.photo_id.id);
         assert(res == Sqlite.OK);
         
         res = stmt.step();
@@ -320,13 +314,7 @@ public class PhotoTable : DatabaseTable {
         row.time_reimported = time_reimported;
         row.orientation = row.master.original_orientation;
         
-        // The image may have changed, so rich OCR boxes and face data are no longer valid.
-        try {
-            OcrLineTable.get_instance().remove(row.photo_id);
-        } catch (DatabaseError err) {
-            GLib.warning("Unable to remove OCR lines for reimported photo: %s", err.message);
-        }
-        
+        // The image may have changed, so face data is no longer valid.
         try {
             FaceTable.get_instance().remove(row.photo_id);
         } catch (DatabaseError err) {
@@ -395,7 +383,7 @@ public class PhotoTable : DatabaseTable {
             "SELECT filename, width, height, filesize, timestamp, exposure_time, orientation, "
             + "original_orientation, import_id, event_id, transformations, md5, thumbnail_md5, "
             + "exif_md5, time_created, flags, rating, file_format, title, backlinks, "
-            + "time_reimported, editable_id, metadata_dirty, ocr_text "
+            + "time_reimported, editable_id, metadata_dirty "
             + "FROM PhotoTable WHERE id=?", 
             -1, out stmt);
         assert(res == Sqlite.OK);
@@ -430,7 +418,6 @@ public class PhotoTable : DatabaseTable {
         row.time_reimported = (time_t) stmt.column_int64(20);
         row.editable_id = BackingPhotoID(stmt.column_int64(21));
         row.metadata_dirty = stmt.column_int(22) != 0;
-        row.ocr_text = stmt.column_text(23);
         
         return row;
     }
@@ -447,10 +434,10 @@ public class PhotoTable : DatabaseTable {
     
     private Gee.ArrayList<PhotoRow?> get_all_with_clause(string? where_clause) {
         Sqlite.Statement stmt;
-        // Bulk load intentionally omits the transformations JSON and OCR text.
-        // They are the largest per-photo payloads and are only needed by the
-        // photo view, OCR panel and edit tooling, which load them per photo via
-        // get_row().  See Photo.ensure_payload().
+        // Bulk load intentionally omits the transformations JSON, which is one
+        // of the largest per-photo payloads and is only needed by the photo
+        // view and edit tooling, which loads it per photo via get_row().
+        // See Photo.ensure_payload().
         string sql =
             "SELECT id, filename, width, height, filesize, timestamp, exposure_time, orientation, "
             + "original_orientation, import_id, event_id, md5, thumbnail_md5, "
@@ -506,8 +493,8 @@ public class PhotoTable : DatabaseTable {
         int res = db.prepare_v2("INSERT INTO PhotoTable (filename, width, height, filesize, "
             + "timestamp, exposure_time, orientation, original_orientation, import_id, event_id, "
             + "transformations, md5, thumbnail_md5, exif_md5, time_created, flags, rating, "
-            + "file_format, title, editable_id, ocr_text) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            + "file_format, title, editable_id) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             -1, out stmt);
         assert(res == Sqlite.OK);
         
@@ -551,8 +538,6 @@ public class PhotoTable : DatabaseTable {
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(20, editable_id.id);
         assert(res == Sqlite.OK);
-        res = stmt.bind_text(21, original.ocr_text);
-        assert(res == Sqlite.OK);
         
         res = stmt.step();
         if (res != Sqlite.DONE) {
@@ -565,12 +550,6 @@ public class PhotoTable : DatabaseTable {
         PhotoID duplicate_id = PhotoID(db.last_insert_rowid());
         
         try {
-            OcrLineTable.get_instance().copy_for_photo(photo_id, duplicate_id);
-        } catch (DatabaseError err) {
-            GLib.warning("Unable to copy OCR lines for duplicated photo: %s", err.message);
-        }
-        
-        try {
             FaceTable.get_instance().copy_for_photo(photo_id, duplicate_id);
         } catch (DatabaseError err) {
             GLib.warning("Unable to copy faces for duplicated photo: %s", err.message);
@@ -581,10 +560,6 @@ public class PhotoTable : DatabaseTable {
     
     public bool set_title(PhotoID photo_id, string? new_title) {
        return update_text_by_id(photo_id.id, "title", new_title != null ? new_title : "");
-    }
-    
-    public bool set_ocr_text(PhotoID photo_id, string? text) {
-        return update_text_by_id(photo_id.id, "ocr_text", text != null ? text : "");
     }
     
     public void set_filepath(PhotoID photo_id, string filepath) throws DatabaseError {
@@ -604,7 +579,7 @@ public class PhotoTable : DatabaseTable {
     }
     
     public bool remove_by_file(File file) {
-        // Clear rich OCR data before deleting the photo row.
+        // Clear derived data before deleting the photo row.
         Sqlite.Statement select;
         int res = db.prepare_v2("SELECT id FROM PhotoTable WHERE filename=?", -1, out select);
         assert(res == Sqlite.OK);
@@ -614,13 +589,6 @@ public class PhotoTable : DatabaseTable {
         
         while ((res = select.step()) == Sqlite.ROW) {
             PhotoID photo_id = PhotoID(select.column_int64(0));
-            try {
-                OcrLineTable.get_instance().remove(photo_id);
-            } catch (DatabaseError err) {
-                GLib.warning("Unable to remove OCR lines for %s: %s", file.get_path(),
-                    err.message);
-            }
-            
             try {
                 FaceTable.get_instance().remove(photo_id);
                 FaceDetectionTable.get_instance().remove(photo_id);
@@ -658,7 +626,6 @@ public class PhotoTable : DatabaseTable {
     }
     
     public void remove(PhotoID photo_id) throws DatabaseError {
-        OcrLineTable.get_instance().remove(photo_id);
         FaceTable.get_instance().remove(photo_id);
         FaceDetectionTable.get_instance().remove(photo_id);
         FaceScanTable.get_instance().remove_for_photo(photo_id);

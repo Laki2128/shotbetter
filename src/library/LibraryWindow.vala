@@ -32,7 +32,6 @@ public class LibraryWindow : AppWindow {
     private const int REALTIME_IMPORT_PROGRESS_PRIORITY =   50;
     private const int METADATA_WRITER_PROGRESS_PRIORITY =   30;
     private const int MIMIC_MANAGER_PROGRESS_PRIORITY =     20;
-    private const int OCR_PROGRESS_PRIORITY =               15;
     private const int FACE_PROGRESS_PRIORITY =              14;
     
     // This lists the order of the toplevel items in the sidebar.  New toplevel items should be
@@ -175,7 +174,6 @@ public class LibraryWindow : AppWindow {
     private bool is_search_toolbar_visible = true;
     private bool is_sidebar_visible = true;
     private bool is_bottom_bar_visible = true;
-    private bool is_ocr_panel_visible = false;
     
     // Want to instantiate this in the constructor rather than here because the search bar has its
     // own UIManager which will suck up the accelerators, and we want them to be associated with
@@ -193,7 +191,6 @@ public class LibraryWindow : AppWindow {
     
     private Gtk.Notebook notebook = new Gtk.Notebook();
     private Gtk.HPaned content_paned = new Gtk.HPaned();
-    private OcrPanel ocr_panel = new OcrPanel();
     private Gtk.Box layout = new Gtk.VBox(false, 0);
     
     private int current_progress_priority = 0;
@@ -231,8 +228,6 @@ public class LibraryWindow : AppWindow {
         apply_sidebar_order();
         log_startup_stage("LibraryWindow: sidebar branches");
         
-        ocr_panel.boxes_toggled.connect(on_ocr_boxes_toggled);
-        
         // create and connect extended properties window
         extended_properties = new ExtendedPropertiesWindow(this);
         extended_properties.hide.connect(hide_extended_properties);
@@ -264,9 +259,6 @@ public class LibraryWindow : AppWindow {
         
         MetadataWriter.get_instance().progress.connect(on_metadata_writer_progress);
         LibraryPhoto.mimic_manager.progress.connect(on_mimic_manager_progress);
-        Analysis.OcrIndexer.get_instance().started.connect(on_ocr_started);
-        Analysis.OcrIndexer.get_instance().progress.connect(on_ocr_progress);
-        Analysis.OcrIndexer.get_instance().finished.connect(on_ocr_finished);
         Analysis.FaceIndexer.get_instance().started.connect(on_face_started);
         Analysis.FaceIndexer.get_instance().progress.connect(on_face_progress);
         Analysis.FaceIndexer.get_instance().finished.connect(on_face_finished);
@@ -300,9 +292,6 @@ public class LibraryWindow : AppWindow {
         
         MetadataWriter.get_instance().progress.disconnect(on_metadata_writer_progress);
         LibraryPhoto.mimic_manager.progress.disconnect(on_mimic_manager_progress);
-        Analysis.OcrIndexer.get_instance().started.disconnect(on_ocr_started);
-        Analysis.OcrIndexer.get_instance().progress.disconnect(on_ocr_progress);
-        Analysis.OcrIndexer.get_instance().finished.disconnect(on_ocr_finished);
         Analysis.FaceIndexer.get_instance().started.disconnect(on_face_started);
         Analysis.FaceIndexer.get_instance().progress.disconnect(on_face_progress);
         Analysis.FaceIndexer.get_instance().finished.disconnect(on_face_finished);
@@ -317,7 +306,6 @@ public class LibraryWindow : AppWindow {
         CameraTable.get_instance().camera_added.disconnect(on_camera_added);
         
         Plugins.Notifier.get_instance().pluggable_activation.disconnect(on_pluggable_activation);
-        ocr_panel.boxes_toggled.disconnect(on_ocr_boxes_toggled);
         
         plugin_view_branches.clear();
     }
@@ -701,12 +689,6 @@ public class LibraryWindow : AppWindow {
         bottom_bar.tooltip = _("Display the bottom bar");
         actions += bottom_bar;
         
-        Gtk.ToggleActionEntry ocr_panel = { "CommonDisplayOcrPanel", null, TRANSLATABLE, null,
-            TRANSLATABLE, on_display_ocr_panel, is_ocr_panel_visible };
-        ocr_panel.label = _("Text in _This Photo");
-        ocr_panel.tooltip = _("Display recognized text beside the photo");
-        actions += ocr_panel;
-        
         return actions;
     }
     
@@ -762,8 +744,6 @@ public class LibraryWindow : AppWindow {
             new_page.get_view().view_filter_installed.connect(on_view_filter_installed);
             new_page.get_view().view_filter_removed.connect(on_view_filter_removed);
         }
-        
-        update_ocr_panel(new_page);
         
         search_actions.monitor_page_contents(old_page, new_page);
     }
@@ -1290,8 +1270,6 @@ public class LibraryWindow : AppWindow {
         assert(controller.get_view().get_view_for_source(current) != null);
         if (photo_page == null) {
             photo_page = new LibraryPhotoPage();
-            photo_page.photo_view_changed.connect(on_photo_view_changed);
-            photo_page.ocr_overlay_changed.connect(on_ocr_overlay_changed);
             add_to_notebook(photo_page);
             
             // need to do this to allow the event loop a chance to map and realize the page
@@ -1329,45 +1307,6 @@ public class LibraryWindow : AppWindow {
         Library.MainPage page = library_branch.get_main_page();
         switch_to_page(page);
         switch_to_photo_page(page, photo, origin);
-    }
-    
-    private void update_ocr_panel(Page? page) {
-        LibraryPhotoPage? photo_page = page as LibraryPhotoPage;
-        if (photo_page == null || !is_ocr_panel_visible) {
-            ocr_panel.hide();
-            ocr_panel.set_photo(null);
-            
-            return;
-        }
-        
-        ocr_panel.set_photo(photo_page.get_photo());
-        ocr_panel.set_boxes_active(photo_page.has_ocr_overlay());
-        ocr_panel.show();
-    }
-    
-    private void on_display_ocr_panel(Gtk.Action action) {
-        show_ocr_panel(((Gtk.ToggleAction) action).get_active());
-    }
-    
-    public void show_ocr_panel(bool display) {
-        is_ocr_panel_visible = display;
-        Config.get_instance().set_display_ocr_panel(display);
-        
-        update_ocr_panel(get_current_page());
-    }
-    
-    private void on_photo_view_changed(Photo? photo) {
-        ocr_panel.set_photo(photo);
-    }
-    
-    private void on_ocr_overlay_changed(bool active) {
-        ocr_panel.set_boxes_active(active);
-    }
-    
-    private void on_ocr_boxes_toggled(bool active) {
-        LibraryPhotoPage? photo_page = get_current_page() as LibraryPhotoPage;
-        if (photo_page != null)
-            photo_page.set_ocr_overlay(active);
     }
     
     private void on_camera_added(DiscoveredCamera camera) {
@@ -1492,12 +1431,6 @@ public class LibraryWindow : AppWindow {
         assert(bottom_bar_action != null);
         is_bottom_bar_visible = Config.get_instance().get_show_bottom_bar();
         bottom_bar_action.set_active(is_bottom_bar_visible);
-
-        Gtk.ToggleAction? ocr_panel_action = get_common_action("CommonDisplayOcrPanel")
-            as Gtk.ToggleAction;
-        assert(ocr_panel_action != null);
-        is_ocr_panel_visible = Config.get_instance().get_display_ocr_panel();
-        ocr_panel_action.set_active(is_ocr_panel_visible);
 
         Gtk.RadioAction? sort_events_action = get_common_action("CommonSortEventsAscending")
             as Gtk.RadioAction;
@@ -1629,19 +1562,6 @@ public class LibraryWindow : AppWindow {
             MIMIC_MANAGER_PROGRESS_PRIORITY, completed, total);
     }
     
-    private void on_ocr_started(int total) {
-        start_pulse_background_progress_bar(_("Recognizing text..."), OCR_PROGRESS_PRIORITY);
-    }
-    
-    private void on_ocr_progress(int completed, int total) {
-        update_background_progress_bar(_("Recognizing text..."), OCR_PROGRESS_PRIORITY,
-            completed, total);
-    }
-    
-    private void on_ocr_finished(int total) {
-        stop_pulse_background_progress_bar(OCR_PROGRESS_PRIORITY, true);
-    }
-    
     private void on_face_started(int total) {
         start_pulse_background_progress_bar(_("Detecting faces..."), FACE_PROGRESS_PRIORITY);
     }
@@ -1711,9 +1631,6 @@ public class LibraryWindow : AppWindow {
         right_vbox.pack_start(search_toolbar, false, false, 0);
         
         content_paned.pack1(notebook, true, false);
-        content_paned.pack2(ocr_panel, false, false);
-        ocr_panel.set_no_show_all(true);
-        ocr_panel.hide();
         right_vbox.pack_start(content_paned, true, true, 0);
         
         client_paned = new Gtk.HPaned();

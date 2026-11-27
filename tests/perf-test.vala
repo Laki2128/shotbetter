@@ -127,7 +127,6 @@ private struct DecodedRow {
     public int64 time_reimported;
     public int64 editable_id;
     public int metadata_dirty;
-    public string? ocr_text;
 }
 
 private Sqlite.Database open_memory(out bool ok) {
@@ -151,7 +150,7 @@ private void probe_row_decode(int count) {
         + "transformations TEXT, md5 TEXT, thumbnail_md5 TEXT, exif_md5 TEXT, "
         + "time_created INTEGER, flags INTEGER, rating INTEGER, file_format INTEGER, "
         + "title TEXT, backlinks TEXT, time_reimported INTEGER, editable_id INTEGER, "
-        + "metadata_dirty INTEGER, ocr_text TEXT)";
+        + "metadata_dirty INTEGER)";
     if (database.exec(create) != Sqlite.OK) {
         failures++;
         stderr.printf("FAIL - row decode schema: %s\n", database.errmsg());
@@ -163,8 +162,8 @@ private void probe_row_decode(int count) {
     Sqlite.Statement insert;
     database.prepare_v2("INSERT INTO PhotoTable (filename, width, height, filesize, timestamp, "
         + "exposure_time, orientation, import_id, event_id, md5, thumbnail_md5, exif_md5, "
-        + "time_created, flags, rating, file_format, title, editable_id, metadata_dirty, ocr_text) "
-        + "VALUES (?, 4000, 3000, 123456, ?, ?, 1, 1, 1, ?, ?, ?, ?, 0, 0, 2, ?, -1, 0, ?)",
+        + "time_created, flags, rating, file_format, title, editable_id, metadata_dirty) "
+        + "VALUES (?, 4000, 3000, 123456, ?, ?, 1, 1, 1, ?, ?, ?, ?, 0, 0, 2, ?, -1, 0)",
         -1, out insert);
     for (int ctr = 0; ctr < count; ctr++) {
         string name = "/tmp/perf/photo_%06d.jpg".printf(ctr);
@@ -177,7 +176,6 @@ private void probe_row_decode(int count) {
         insert.bind_text(6, "%032x".printf(ctr + 2));
         insert.bind_int64(7, 1300000000);
         insert.bind_text(8, "Perf photo %d".printf(ctr));
-        insert.bind_text(9, (ctr % 100 == 0) ? "recognized text for the perf catalogue" : null);
         insert.step();
     }
     database.exec("COMMIT");
@@ -188,7 +186,7 @@ private void probe_row_decode(int count) {
     database.prepare_v2("SELECT id, filename, width, height, filesize, timestamp, exposure_time, "
         + "orientation, import_id, event_id, transformations, md5, thumbnail_md5, exif_md5, "
         + "time_created, flags, rating, file_format, title, backlinks, time_reimported, "
-        + "editable_id, metadata_dirty, ocr_text FROM PhotoTable", -1, out select);
+        + "editable_id, metadata_dirty FROM PhotoTable", -1, out select);
     int rows = 0;
     while (select.step() == Sqlite.ROW) {
         DecodedRow row = DecodedRow();
@@ -215,7 +213,6 @@ private void probe_row_decode(int count) {
         row.time_reimported = select.column_int64(20);
         row.editable_id = select.column_int64(21);
         row.metadata_dirty = select.column_int(22);
-        row.ocr_text = select.column_text(23);
         mix((uint64) row.id);
         rows++;
     }

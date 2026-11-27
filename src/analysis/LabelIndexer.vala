@@ -20,8 +20,8 @@ public enum LabelStatus {
  * the resulting vectors.
  *
  * Model inference happens on one worker thread.  All SQLite access happens in
- * the completion callback on the GTK loop, exactly like OcrIndexer and
- * FaceIndexer.  One worker and a low automatic priority keep this optional
+ * the completion callback on the GTK loop, exactly like FaceIndexer.  One
+ * worker and a low automatic priority keep this optional
  * background pass from competing with face analysis; the queue also waits
  * while an unpaused face scan is active.
  */

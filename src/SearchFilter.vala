@@ -55,11 +55,6 @@ public abstract class SearchViewFilter : ViewFilter {
     private string? search_filter = null;
     private string[]? search_filter_words = null;
     
-    // Cached OCR search result for the last word checked.  OCR text lives in its own
-    // table/FTS index rather than in every MediaSource's in-memory keyword string.
-    private string? ocr_search_word = null;
-    private Gee.HashSet<int64?>? ocr_search_matches = null;
-    
     // Cached person-name search.  A photo can match any named person in it.
     private string? face_search_word = null;
     private Gee.HashSet<int64?>? face_search_matches = null;
@@ -160,8 +155,6 @@ public abstract class SearchViewFilter : ViewFilter {
     public void set_search_filter(string? text) {
         search_filter = !is_string_empty(text) ? text.down() : null;
         search_filter_words = search_filter != null ? search_filter.split(" ") : null;
-        ocr_search_word = null;
-        ocr_search_matches = null;
         face_search_word = null;
         face_search_matches = null;
     }
@@ -169,25 +162,8 @@ public abstract class SearchViewFilter : ViewFilter {
     public void clear_search_filter() {
         search_filter = null;
         search_filter_words = null;
-        ocr_search_word = null;
-        ocr_search_matches = null;
         face_search_word = null;
         face_search_matches = null;
-    }
-    
-    protected bool matches_ocr(MediaSource source, string word) {
-        if (!(source is LibraryPhoto))
-            return false;
-        
-        if (ocr_search_word != word) {
-            ocr_search_word = word;
-            ocr_search_matches = OcrLineTable.get_instance().search(word);
-        }
-        
-        if (ocr_search_matches == null)
-            return false;
-        
-        return ocr_search_matches.contains(((Photo) source).get_photo_id().id);
     }
     
     public void set_content_search_matches(Gee.Collection<int64?> matches, string query_key) {
@@ -314,9 +290,6 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
                     if (found)
                         continue;
                 }
-                
-                if (matches_ocr(source, word))
-                    continue;
                 
                 if (matches_face_person(source, word))
                     continue;

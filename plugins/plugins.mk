@@ -4,7 +4,6 @@ PLUGINS := \
 	shotbetter-face-analysis \
 	shotbetter-find-duplicates \
 	shotbetter-label-analysis \
-	shotbetter-ocr \
 	shotbetter-transitions
 
 PLUGINS_RC := \

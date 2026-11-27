@@ -79,8 +79,9 @@ public abstract class MediaSource : ThumbnailSource, Indexable {
         base.notify_membership_changed(collection);
     }
     
-    // Subclasses can contribute searchable text beyond title and filename (for example
-    // text recognized by an OCR analyzer).  The text is not modified by this method.
+    // Subclasses can contribute searchable text beyond title and filename (for
+    // example the names of people tagged in a photo).  The text is not modified
+    // by this method.
     protected virtual string? get_additional_indexable_text() {
         return null;
     }

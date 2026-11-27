@@ -13,7 +13,6 @@ UNIT_DIR := db
 UNIT_FILES := \
     DatabaseTable.vala \
     PhotoTable.vala \
-    OcrLineTable.vala \
     FaceDetectionTable.vala \
     FaceScanTable.vala \
     FaceConstraintTable.vala \

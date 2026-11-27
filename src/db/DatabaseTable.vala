@@ -21,7 +21,7 @@ public abstract class DatabaseTable {
      * tables are created on demand and tables and columns are easily ignored when already present.
      * However, the change should be noted in upgrade_database() as a comment.
      ***/
-    public const int SCHEMA_VERSION = 17;
+    public const int SCHEMA_VERSION = 18;
     
     protected static Sqlite.Database db;
     
@@ -397,6 +397,44 @@ public abstract class DatabaseTable {
         message("%s", upgrade_msg);
         
         return add_column(table_name, column_name, column_constraints);
+    }
+
+    // Drops a table if it exists.  Used by migrations that remove a feature and
+    // do not want to leave orphaned rows behind.
+    public static bool drop_table(string table_name) {
+        int res = db.exec("DROP TABLE IF EXISTS %s".printf(table_name));
+        if (res != Sqlite.OK) {
+            critical("Unable to drop table %s: (%d) %s", table_name, res, db.errmsg());
+
+            return false;
+        }
+
+        return true;
+    }
+
+    // Removes a column when the linked SQLite supports ALTER TABLE DROP COLUMN.
+    // Older builds leave the column in place; callers must not depend on it
+    // after this returns either way.
+    public static bool drop_column(string table_name, string column_name) {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("ALTER TABLE %s DROP COLUMN %s".printf(table_name, column_name),
+            -1, out stmt);
+        if (res != Sqlite.OK) {
+            debug("Unable to drop column %s.%s: (%d) %s", table_name, column_name, res,
+                db.errmsg());
+
+            return false;
+        }
+
+        res = stmt.step();
+        if (res != Sqlite.DONE) {
+            debug("Unable to drop column %s.%s: (%d) %s", table_name, column_name, res,
+                db.errmsg());
+
+            return false;
+        }
+
+        return true;
     }
     
     public int get_row_count() {

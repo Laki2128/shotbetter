@@ -103,7 +103,6 @@ PLUGINS := \
 	shotbetter-example \
 	shotbetter-face-analysis \
 	shotbetter-find-duplicates \
-	shotbetter-ocr \
 	shotbetter-transitions
 ```
 
@@ -168,13 +167,6 @@ object labels and returns a caption, which demonstrates the complete API:
 Once enabled, other host code can call `Analysis.analyze()` and receive its
 results. The example is intentionally disabled by default because it has no
 core ID.
-
-`plugins/shotbetter-ocr/` is the working OCR provider. It advertises
-`Capabilities.OCR`, runs the system `tesseract` executable on the image path,
-and returns one `Result.text`. Its pluggable ID is registered as a core ID in
-`Analysis.init()`, so it is enabled by default; the host still skips indexing
-when no OCR provider is available. It also implements `Spit.Configurable` to
-expose a language setting.
 
 `plugins/shotbetter-face-analysis/` implements `FACES` with the local
 `shotbetter-faced` helper (`faced/` at the repository root). It is bundled but
@@ -624,7 +616,7 @@ the plugin portable and easy to reset.
 - A plugin should not start its own thread pool for every image. Reuse helpers
   or processes across calls.
 - Cache large models and release them when `activation(false)` arrives.
-- Keep results bounded. A single page of OCR text is fine; do not return
+- Keep results bounded. A single page of recognized text is fine; do not return
   thousands of near-duplicate labels.
 - Handle missing external programs and models with a normal error or an empty
   result. Never crash the host.
@@ -698,10 +690,10 @@ Shotbetter executable.
 
 ### Security and privacy
 
-- OCR and AI processing should be local-first and opt-in.
+- Media analysis and AI processing should be local-first and opt-in.
 - Do not upload photos without explicit user action and clear disclosure.
 - Do not store image content in global config keys.
-- Treat filenames, metadata and OCR text as untrusted input.
+- Treat filenames, metadata and recognized text as untrusted input.
 - If you write temporary files, remove them in `finally` blocks.
 
 ---

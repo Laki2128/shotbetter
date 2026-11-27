@@ -547,16 +547,15 @@ public class BatchImport : Object {
         
         flush_ready_sources();
         
-        // Queue local OCR for the newly imported photos.  This is deliberately centralized here
-        // rather than in a particular import UI, so folder, camera, watched-folder, and startup
-        // imports all behave the same way.
+        // Queue analysis for the newly imported photos.  This is deliberately
+        // centralized here rather than in a particular import UI, so folder,
+        // camera, watched-folder, and startup imports all behave the same way.
         Gee.ArrayList<LibraryPhoto> imported_photos = new Gee.ArrayList<LibraryPhoto>();
         foreach (MediaSource source in manifest.imported) {
             if (source is LibraryPhoto)
                 imported_photos.add((LibraryPhoto) source);
         }
         if (imported_photos.size > 0) {
-            Analysis.OcrIndexer.get_instance().index_imported_photos(imported_photos);
             Analysis.FaceIndexer.get_instance().index_imported_photos(imported_photos);
             Analysis.LabelIndexer.get_instance().index_imported_photos(imported_photos);
         }

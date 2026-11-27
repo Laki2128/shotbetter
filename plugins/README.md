@@ -80,7 +80,7 @@ Each pluggable implements `Spit.Pluggable` and the extension point interface.
 state.  Plugins are disabled by default unless their ID is listed as a core ID
 by the extension point, so third-party plugins are opt-in.
 
-## Writing an OCR or AI plugin
+## Writing a media analysis plugin
 
 `Spit.MediaAnalysis` is designed for local-first intelligence:
 
@@ -125,9 +125,9 @@ public class TesseractDescriptor : Object, Spit.Pluggable,
 ```
 
 The plugin only produces plain results.  The host decides where they are
-stored and how they are indexed.  This is what lets Shotbetter add OCR today
-and semantic search later without tying the application build to Tesseract,
-ONNX Runtime or a specific cloud service.
+stored and how they are indexed.  This keeps optional analysis providers
+decoupled from the application build, so a provider can be added without tying
+Shotbetter to Tesseract, ONNX Runtime or a specific cloud service.
 
 Heavy ML providers should keep the inference machinery out of process (spawn a
 helper and communicate over pipes, or load a small local library).  That keeps

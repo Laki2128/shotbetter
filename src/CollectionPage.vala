@@ -256,11 +256,10 @@ public abstract class CollectionPage : MediaPage {
     private static InjectionGroup create_photos_menu_externals_injectables() {
         InjectionGroup group = new InjectionGroup("/MenuBar/PhotosMenu/PhotosExtrasExternalsPlaceholder");
         
-        group.add_menu_item("RecognizeText");
+        group.add_menu_item("AdjustDateTime");
         group.add_menu_item("DetectFaces");
         group.add_menu_item("AnalyzePhotos");
         group.add_menu_item("FindSimilarPhotos");
-        group.add_menu_item("ShowRecognizedText");
         group.add_separator();
         group.add_menu_item("ExternalEdit");
         group.add_menu_item("ExternalEditRAW");
@@ -339,12 +338,6 @@ public abstract class CollectionPage : MediaPage {
         adjust_date_time.label = Resources.ADJUST_DATE_TIME_MENU;
         actions += adjust_date_time;
         
-        Gtk.ActionEntry recognize_text = { "RecognizeText", null, TRANSLATABLE, null,
-            TRANSLATABLE, on_recognize_text };
-        recognize_text.label = _("_Recognize Text");
-        recognize_text.tooltip = _("Extract searchable text from the selected photos using OCR");
-        actions += recognize_text;
-        
         Gtk.ActionEntry detect_faces = { "DetectFaces", null, TRANSLATABLE, null,
             TRANSLATABLE, on_detect_faces };
         detect_faces.label = _("Detect _Faces");
@@ -362,12 +355,6 @@ public abstract class CollectionPage : MediaPage {
         find_similar.label = _("Find _Similar Photos");
         find_similar.tooltip = _("Show photos that look like the selected photo");
         actions += find_similar;
-        
-        Gtk.ActionEntry show_recognized_text = { "ShowRecognizedText", null, TRANSLATABLE, null,
-            TRANSLATABLE, on_show_recognized_text };
-        show_recognized_text.label = _("Show _Recognized Text...");
-        show_recognized_text.tooltip = _("View the text found in this photo");
-        actions += show_recognized_text;
         
         Gtk.ActionEntry external_edit = { "ExternalEdit", Gtk.Stock.EDIT, TRANSLATABLE, "<Ctrl>Return",
             TRANSLATABLE, on_external_edit };
@@ -454,10 +441,6 @@ public abstract class CollectionPage : MediaPage {
         set_action_sensitive("Revert", (!selection_has_videos) && can_revert_selected());
         set_action_sensitive("Enhance", (!selection_has_videos) && has_selected);
         
-        bool has_ocr = (Analysis.get_capabilities() & Spit.MediaAnalysis.Capabilities.OCR) != 0;
-        set_action_visible("RecognizeText", has_ocr);
-        set_action_sensitive("RecognizeText", has_ocr && (!selection_has_videos) && has_selected);
-        
         bool has_faces = (Analysis.get_capabilities()
             & Spit.MediaAnalysis.Capabilities.FACES) != 0;
         set_action_visible("DetectFaces", has_faces);
@@ -473,13 +456,6 @@ public abstract class CollectionPage : MediaPage {
         set_action_visible("FindSimilarPhotos", has_labels);
         set_action_sensitive("FindSimilarPhotos", has_labels && one_selected
             && get_view().get_selected_at(0).get_source() is LibraryPhoto);
-        
-        LibraryPhoto? selected_photo = one_selected
-            ? (get_view().get_selected_at(0).get_source() as LibraryPhoto) : null;
-        bool has_recognized_text = selected_photo != null
-            && !is_string_empty(selected_photo.get_ocr_text());
-        set_action_visible("ShowRecognizedText", has_recognized_text);
-        set_action_sensitive("ShowRecognizedText", has_recognized_text);
         
         set_action_sensitive("RotateClockwise", (!selection_has_videos) && has_selected);
         set_action_sensitive("RotateCounterclockwise", (!selection_has_videos) && has_selected);
@@ -812,17 +788,6 @@ public abstract class CollectionPage : MediaPage {
         }
     }
     
-    private void on_recognize_text() {
-        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
-        foreach (DataSource source in get_view().get_selected_sources()) {
-            if (source is LibraryPhoto)
-                photos.add((LibraryPhoto) source);
-        }
-        
-        if (photos.size > 0)
-            Analysis.OcrIndexer.get_instance().index_photos(photos, true, true);
-    }
-    
     private void on_detect_faces() {
         Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
         foreach (DataSource source in get_view().get_selected_sources()) {
@@ -852,15 +817,6 @@ public abstract class CollectionPage : MediaPage {
         LibraryPhoto? photo = get_view().get_selected_at(0).get_source() as LibraryPhoto;
         if (photo != null)
             ContentSearch.SimilarPage.show_for_photo(photo);
-    }
-    
-    private void on_show_recognized_text() {
-        if (get_view().get_selected_count() != 1)
-            return;
-        
-        LibraryPhoto? photo = get_view().get_selected_at(0).get_source() as LibraryPhoto;
-        if (photo != null)
-            OcrTextDialog.show_for_photo(photo);
     }
     
     private void on_external_edit() {

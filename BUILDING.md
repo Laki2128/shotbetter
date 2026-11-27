@@ -179,10 +179,8 @@ operations and troubleshooting.
 ## Notes for future work
 
 - Plugins are built and installed with the application.  See
-  `plugins/GUIDE.md` for the complete plugin-development guide,
-  `plugins/shotbetter-example/` for a minimal media-analysis plugin, and
-  `plugins/shotbetter-ocr/` for the bundled Tesseract OCR provider.  OCR needs
-  the `tesseract` executable at runtime; it is not a build dependency.
+  `plugins/GUIDE.md` for the complete plugin-development guide and
+  `plugins/shotbetter-example/` for a minimal media-analysis plugin.
 - The original source is licensed under the LGPL 2.1 or later. Keep the
   original copyright notices in source files. Fork attribution lives in
   `NOTICE`, `AUTHORS` and `MAINTAINERS`.
@@ -217,8 +215,8 @@ tar -xzf shotbetter-0.1-portable-runtime-x86_64.tar.gz
 `./shotbetter-0.1/install.sh` links the launcher into `~/.local/bin` and
 installs a desktop entry. Nothing is compiled and no packages are installed;
 the bundle is about 110 MB compressed and works on older x86_64 distributions
-as long as the kernel is 3.2 or newer. The optional face/label helpers and
-Tesseract are external programs and are not bundled.
+as long as the kernel is 3.2 or newer. The optional face/label helpers are
+external programs and are not bundled.
 
 If the target is not x86_64, or you prefer a normal installation, use the
 offline installer below, which builds against the target machine.

@@ -304,6 +304,22 @@ private VerifyResult upgrade_database(int version) {
     // The table constructors create them with CREATE INDEX IF NOT EXISTS.
     //
 
+    //
+    // Version 18:
+    // * Removed the built-in OCR feature.  Drop the OCR line/FTS tables and the
+    //   ocr_text column.  ALTER TABLE DROP COLUMN needs SQLite 3.35 or newer;
+    //   on older builds the now-unused column is simply left in place.
+    //
+
+    DatabaseTable.drop_table("OcrFtsTable");
+    DatabaseTable.drop_table("OcrLineTable");
+    if (DatabaseTable.has_column("PhotoTable", "ocr_text")
+        && !DatabaseTable.drop_column("PhotoTable", "ocr_text")) {
+        message("upgrade_database: leaving unused ocr_text column in PhotoTable");
+    }
+
+    version = 18;
+
     assert(version == DatabaseTable.SCHEMA_VERSION);
     VersionTable.get_instance().update_version(version, Resources.APP_VERSION);
     

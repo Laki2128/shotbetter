@@ -13,7 +13,6 @@ UNIT_DIR := library
 UNIT_FILES := \
 	LibraryWindow.vala \
 	Branch.vala \
-	OcrPanel.vala \
 	PluginViewPage.vala \
 	TrashBranch.vala \
 	OfflineBranch.vala \

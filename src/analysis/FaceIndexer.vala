@@ -18,8 +18,8 @@ public enum FaceStatus {
 /**
  * Runs enabled FACES providers over library photos and stores the results.
  *
- * Like OcrIndexer, model inference happens on one worker thread but all SQLite
- * access is done from the GTK loop in the completion callback.  A photo is only
+ * Model inference happens on one worker thread but all SQLite access is done
+ * from the GTK loop in the completion callback.  A photo is only
  * marked as scanned after a successful analysis, including photos with zero
  * faces, so a restart does not reprocess the whole library.
  */

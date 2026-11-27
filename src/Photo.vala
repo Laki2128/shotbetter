@@ -388,19 +388,17 @@ public abstract class Photo : PhotoSource, Dateable {
     }
 
     /**
-     * Bulk-loaded rows omit the transformations JSON and OCR text so startup
-     * does not read and parse them for the whole catalogue.  Fetch them from
-     * the database the first time a caller needs them.
+     * Bulk-loaded rows omit the transformations JSON so startup does not read
+     * and parse it for the whole catalogue.  Fetch it from the database the
+     * first time a caller needs it.
      */
     private void ensure_payload() {
         if (!row.payload_deferred)
             return;
 
         PhotoRow? full = PhotoTable.get_instance().get_row(row.photo_id);
-        if (full != null) {
+        if (full != null)
             row.transformations = full.transformations;
-            row.ocr_text = full.ocr_text;
-        }
         row.payload_deferred = false;
     }
     
@@ -933,8 +931,6 @@ public abstract class Photo : PhotoSource, Dateable {
         updated_row.md5 = detected.md5;
         updated_row.exif_md5 = detected.exif_md5;
         updated_row.thumbnail_md5 = detected.thumbnail_md5;
-        // The image may have changed, so previously recognized text is no longer reliable.
-        updated_row.ocr_text = null;
         
         PhotoMetadata? metadata = null;
         if (detected.metadata != null) {
@@ -971,7 +967,6 @@ public abstract class Photo : PhotoSource, Dateable {
             apply_user_metadata_for_reimport(reimport_state.metadata);
         
         if (!reimport_state.metadata_only) {
-            // A reimport clears OCR text, so rebuild the search keywords as well.
             refresh_indexable_keywords();
             
             reimport_state.alterations += "image:master";
@@ -1727,44 +1722,6 @@ public abstract class Photo : PhotoSource, Dateable {
         
         if (committed)
             notify_altered(new Alteration("metadata", "name"));
-    }
-    
-    // Returns the text recognized in this photo by an OCR analyzer, or null if the photo has
-    // not been indexed (or contained no recognizable text).
-    public string? get_ocr_text() {
-        lock (row) {
-            ensure_payload();
-            return row.ocr_text;
-        }
-    }
-    
-    // This updates the database and the search index; call it from the main thread.
-    public void set_ocr_text(string? text) {
-        string? new_text = !is_string_empty(text) ? text : null;
-        
-        bool committed = false;
-        lock (row) {
-            ensure_payload();
-            if (new_text == row.ocr_text)
-                return;
-            
-            committed = PhotoTable.get_instance().set_ocr_text(row.photo_id, new_text);
-            if (committed)
-                row.ocr_text = new_text;
-        }
-        
-        if (committed) {
-            if (new_text == null) {
-                try {
-                    OcrLineTable.get_instance().remove(get_photo_id());
-                } catch (DatabaseError err) {
-                    warning("Unable to remove OCR lines for %s: %s", get_file().get_path(),
-                        err.message);
-                }
-            }
-            
-            notify_altered(new Alteration("indexable", "keywords"));
-        }
     }
     
     public void set_import_id(ImportID import_id) {

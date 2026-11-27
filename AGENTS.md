@@ -23,7 +23,7 @@ Key feature areas already present:
 - non-destructive editing (rotate, crop, straighten, red-eye, colour,
   enhance)
 - saved searches and free-text search over titles, filenames, tags, events,
-  and (when indexed) OCR text
+  and people names
 - SPIT plugins with slideshow-transition and media-analysis extension points
 - basic video, export, printing, sharing, and desktop-background integration
 
@@ -122,7 +122,7 @@ src/                      Valve/Vala sources, one directory per unit
   events/ tags/ albums/   sidebar branches and pages
   searches/               saved-search and search filter UI
   edit/ (PhotoPage etc.)  non-destructive editing pipeline
-plugins/                  bundled SPIT plugins (OCR, labels, faces, views, transitions)
+plugins/                  bundled SPIT plugins (labels, faces, views, transitions)
 labeld/                   out-of-process CLIP-style embedding helper
 tools/                    development-only pack building tools
 data/labels/              stable category vocabulary
@@ -213,10 +213,6 @@ Free-text search is an in-memory `DataView` predicate in
 `MediaDataRepresentation.update_indexable_keywords()` from its title,
 basename, and any extra text supplied by subclasses. After changing such text,
 refresh the cache and emit an `indexable:keywords` alteration.
-
-OCR text is the exception: it lives in `OcrLineTable` and is queried through
-`OcrFtsTable` (FTS5 trigram, with a LIKE fallback) once per search word. Do not
-add large OCR blobs back into every MediaSource's in-memory keyword string.
 
 ## Plugin rules
 
@@ -424,49 +420,6 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   rejection keys use the stable English identifiers; search text typed by the
   user is never translated.
 
-## Current OCR integration
-
-- `plugins/shotbetter-ocr/` implements `Spit.MediaAnalysis.Descriptor` for
-  Tesseract and advertises `OCR`. It is a core plugin, enabled by default when
-  the module is installed, but does nothing if `tesseract` is absent. It
-  applies EXIF orientation, upscales small images, normalizes to grayscale
-  with contrast stretching, and runs Tesseract's LSTM engine with TSV output.
-  It starts with PSM 3 and only tries PSM 6/11 when confidence is low.
-- `OcrIndexer` uses a small bounded worker pool (up to two Tesseract processes)
-  so multi-photo batches finish faster without saturating the machine.
-- The host-side indexer is `src/analysis/OcrIndexer.vala`. It runs analysis in
-  the background and writes results back on the GTK loop. Automatic OCR is
-  opt-in through the plugin's `auto_import` setting (off by default) and uses
-  one fast pass at low priority. **Photos → Recognize Text** and the photo
-  panel use a thorough manual run that may try alternate layout modes.
-- `OcrIndexer` tracks per-photo statuses (`QUEUED`, `RUNNING`, `DONE`, `EMPTY`,
-  `FAILED`) and supports cancelling queued or running jobs.
-- `src/library/OcrPanel.vala` is the **Text in this photo** side panel. It shows
-  status, text, line count/confidence, and provides recognize/re-run, cancel,
-  copy and box-overlay controls. It is hidden by default and toggled from
-  **View → Text in This Photo**; the choice is stored in the
-  `display_ocr_panel` setting.
-- OCR text is stored in `PhotoTable.ocr_text` (schema version 13) and exposed
-  through `Photo.get_ocr_text()` / `Photo.set_ocr_text()`. The full text is also
-  mirrored to `OcrLineTable`, which keeps per-line normalized boxes,
-  confidence and language. `OcrFtsTable` (FTS5 trigram, with a LIKE fallback)
-  provides OCR search; `SearchFilter` queries it once per search word.
-- `OcrLineTable` is created on demand, so it needs no schema-version bump.
-  Photo deletion, duplication, reimport, and clearing OCR text all maintain the
-  line/FTS rows.
-- The photo view's **View → Show Text Boxes** toggle draws the stored line
-  boxes over the image. Boxes are currently hidden while zoomed.
-- `OcrIndexer` emits `started`, `progress` and `finished`; `LibraryWindow`
-  shows them in the shared background progress bar while OCR runs.
-- **Photos → Show Recognized Text...** opens `OcrTextDialog`, a read-only,
-  copyable view of the full stored text. The action is also available in the
-  single-photo page and only appears when the photo has recognized text.
-- Tesseract language can be set in **Edit → Preferences → Plugins** (select
-  *Tesseract OCR*, then **Settings**), through the plugin config key
-  `language` (default `eng`), or with the `SHOTBETTER_OCR_LANG` environment
-  variable. OCR is local-only; no image data leaves the machine.
-- **Photos → Recognize Text** is hidden unless an enabled OCR provider is
-  available. Plugin activation changes refresh the menu immediately.
 - **Photos → Analyze Photos** forces content-search embeddings for the current
   selection. It is hidden unless an enabled `OBJECT_LABELS`/`SCENE_LABELS`
   provider exists. **Edit → Preferences → Photo Content Search** scans the
@@ -530,7 +483,7 @@ leave finished work uncommitted.
 - Stage only the files belonging to that work. Never sweep unrelated or
   pre-existing user modifications into the commit.
 - Write a short, descriptive commit message in the imperative mood, for
-  example `Add OCR text search` or `Hide OCR menu when plugin is disabled`.
+  example `Add saved-search export` or `Hide face menu when plugin is disabled`.
 - Verify the build before committing.
 - Do not commit generated build products (`*.c`, `*.o`, `*.so`, generated
   `.vapi`/`.h`, packaging output, or the local build environment).

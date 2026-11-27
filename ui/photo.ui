@@ -37,8 +37,6 @@
             <menuitem name="DisplayBottomBar" action="CommonDisplayBottomBar" />
             <separator />
             <menuitem name="ViewRatings" action="ViewRatings" />
-            <menuitem name="DisplayOcrPanel" action="CommonDisplayOcrPanel" />
-            <menuitem name="ShowOcrOverlay" action="ShowOcrOverlay" />
             <menuitem name="ShowFaceOverlay" action="ShowFaceOverlay" />
             <separator />
             <menu name="SortEvents" action="CommonSortEvents">
@@ -91,7 +89,6 @@
             <separator />
             <menuitem name="EditTitle" action="EditTitle" />
             <menuitem name="AdjustDateTime" action="AdjustDateTime" />
-            <menuitem name="ShowRecognizedText" action="ShowRecognizedText" />
             <separator />
             <menuitem name="ExternalEdit" action="ExternalEdit" />
             <menuitem name="ExternalEditRAW" action="ExternalEditRAW" />

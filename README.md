@@ -177,27 +177,6 @@ you show only favorite photos, photos at a certain rating, or photos and videos
 of a particular type. Saved searches in the sidebar keep a filter around for
 later.
 
-Shotbetter can recognize text in photos with the local Tesseract program.
-Images are automatically oriented, small images are upscaled, and contrast is
-normalized. Automatic OCR is opt-in: enable **Automatically recognize text when
-photos are imported** in the OCR plugin settings, or run **Photos > Recognize
-Text** on a selection. Automatic work uses one fast recognition pass; manual
-runs use alternate layout modes when confidence is low. The recognized text is included
-in the normal search box, so you can find receipts, signs, documents and
-screenshots by their contents. OCR runs entirely on your computer and does
-nothing if Tesseract is not installed. A progress bar appears while text is
-being recognized. To read the full text found in one photo, select it and use
-**Photos > Show Recognized Text...** (also available in the single-photo view);
-the text can be copied from that window. The single-photo view has a **Text in
-this photo** side panel showing status, recognized text, line count and
-confidence, with **Recognize/Re-run**, **Cancel**, **Copy** and **Show boxes**
-controls. The panel is hidden by default; enable it with **View > Text in This
-Photo** and the choice is remembered between sessions. **View > Show Text
-Boxes** also outlines recognized regions. OCR text
-is stored with line-level boxes and indexed for fast search. To change the OCR
-language or enable automatic OCR, select **Tesseract OCR** under **Edit >
-Preferences > Plugins** and click **Settings**.
-
 Shotbetter can also find faces and group photos by person. Enable **Face
 Analysis** under **Edit > Preferences > Plugins**, then use **Photos > Detect
 Faces** or the **Faces** preferences tab. The detector finds faces locally with
@@ -224,8 +203,7 @@ their directory. The **Face Analysis** plugin must also be enabled under
 ## Searching by content
 
 Shotbetter can search photos by what is in them, not only by title, filename,
-tag, event or recognized text.  This is optional and runs entirely on your
-computer.
+tag or event.  This is optional and runs entirely on your computer.
 
 Enable **Label Analysis** under **Edit > Preferences > Plugins**.  Install a
 CLIP-style model pack in
@@ -328,7 +306,7 @@ appear next to `photo.db` while Shotbetter is open. It is folded back into
 
 Use **File > Back Up Library...** to save your catalogue and settings to a
 single `.sbb` backup file. The backup contains `photo.db` (photos, events,
-tags, albums, faces, recognized text and edits) and `settings.ini`. It does
+tags, albums, faces, people and edits) and `settings.ini`. It does
 **not** contain your original photo files; back those up with your normal file
 backup tools, especially if you imported them in place.
 

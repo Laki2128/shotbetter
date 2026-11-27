@@ -7,24 +7,20 @@
 /**
  * Host-side entry point for the media-analysis extension point.
  *
- * The library does not need to know how OCR or image classifiers work; it only
+ * The library does not need to know how image classifiers work; it only
  * needs to discover enabled providers and hand them {@link Spit.MediaAnalysis.MediaItem}
  * objects.  Future import/indexing code should call Analysis.analyze() from a
  * background job and persist the returned results through the analysis table.
  */
 namespace Analysis {
 
-// The bundled Tesseract provider ships with the application and is enabled by default.
-// Third-party media analyzers remain opt-in.
-private const string TESSERACT_OCR_PLUGIN_ID = "org.laki.shotbetter.ocr.tesseract";
-
 public void init() throws Error {
-    // Face Analysis is bundled but deliberately omitted here: a core ID is
-    // enabled by default, and face recognition is opt-in.
-    string[] core_ids = { TESSERACT_OCR_PLUGIN_ID };
+    // No bundled analyzer is enabled by default: face analysis and content
+    // labels are opt-in, and third-party media analyzers remain opt-in too.
+    string[] core_ids = new string[0];
     Plugins.register_extension_point(typeof(Spit.MediaAnalysis.Descriptor), _("Media Analysis"),
         "system-search", core_ids,
-        _("Optional OCR, labels, faces, captions and other local or remote image analysis"),
+        _("Optional labels, faces, captions and other local or remote image analysis"),
         "analysis");
 }
 
