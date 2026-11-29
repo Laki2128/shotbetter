@@ -10,7 +10,7 @@ points that exist today, and a complete working example. Read the
 [AI agent checklist](#ai-agent-checklist) at the end before making changes.
 
 The reference implementation lives at
-[`plugins/shotbetter-example/`](shotbetter-example/).
+[`plugins/old/shotbetter-example/`](old/shotbetter-example/).
 
 ---
 
@@ -91,28 +91,28 @@ Directories are searched recursively.
 A bundled plugin needs a directory under `plugins/` with:
 
 ```text
-plugins/shotbetter-example/
+plugins/<name>/
 ├── Makefile
-└── shotbetter-example.vala
+└── <name>.vala
 ```
 
 Register it in `plugins/plugins.mk`:
 
 ```make
 PLUGINS := \
-	shotbetter-example \
 	shotbetter-face-analysis \
 	shotbetter-find-duplicates \
+	shotbetter-label-analysis \
 	shotbetter-transitions
 ```
 
 The generic `Makefile` is tiny:
 
 ```make
-PLUGIN := shotbetter-example
+PLUGIN := <name>
 
 SRC_FILES := \
-	shotbetter-example.vala
+	<name>.vala
 
 include ../Makefile.plugin.mk
 ```
@@ -151,7 +151,9 @@ These are build products; they are already ignored by Git.
 
 ## 4. The example plugin
 
-`plugins/shotbetter-example/shotbetter-example.vala` implements a harmless
+`plugins/old/shotbetter-example/shotbetter-example.vala` is archived for
+reference and is not built or installed. Restore the directory under `plugins/`
+and add it to `plugins.mk` if you want to build it. It implements a harmless
 **Media Analysis** provider. It does not use ML. It turns filename words into
 object labels and returns a caption, which demonstrates the complete API:
 
@@ -637,7 +639,7 @@ Build one plugin directly (requires the bundled Vala toolchain on `PATH`):
 
 ```sh
 export PATH="../shotbetter-buildenv:$PATH"
-make -C plugins/shotbetter-example
+make -C plugins/shotbetter-transitions
 ```
 
 ### Install
@@ -724,8 +726,8 @@ Use this when an AI agent is asked to create or modify a plugin.
    - `src/plugins/mk/interfaces.mk`
    - `plugins/plugins.mk`
    - `plugins/Makefile.plugin.mk`
-   - the closest existing plugin (`shotbetter-example` or
-     `shotbetter-transitions`)
+   - the closest existing plugin (`shotbetter-transitions` or an analysis
+     plugin)
 2. Identify the extension point. Do not invent a new API when an existing one
    fits.
 3. Decide whether the feature belongs in a plugin or in core. Plugins are best

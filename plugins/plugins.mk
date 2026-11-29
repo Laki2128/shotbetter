@@ -1,6 +1,5 @@
 
 PLUGINS := \
-	shotbetter-example \
 	shotbetter-face-analysis \
 	shotbetter-find-duplicates \
 	shotbetter-label-analysis \

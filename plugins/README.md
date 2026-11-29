@@ -3,7 +3,7 @@
 > **Writing a plugin?** Start with the full
 > [plugin development guide](GUIDE.md).  It covers the API for humans and AI
 > agents, threading, packaging, debugging, and a complete
-> [example analysis plugin](shotbetter-example/).
+> [example analysis plugin](old/shotbetter-example/).
 
 Shotbetter uses its own small plugin system, **SPIT** (Shotbetter Pluggable
 Interface Technology).  Plugins are ordinary shared libraries with a
