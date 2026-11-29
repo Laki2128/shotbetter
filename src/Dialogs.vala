@@ -1800,10 +1800,8 @@ public class PreferencesDialog {
     private Gtk.TreeView sidebar_order_view;
     private Gtk.Button sidebar_up_button;
     private Gtk.Button sidebar_down_button;
-    private Gtk.CheckButton sidebar_visible_check;
-    private Gtk.CheckButton bottom_bar_visible_check;
-    private Gtk.CheckButton fullscreen_check;
-    private bool updating_sidebar_options = false;
+    private Gtk.Widget? face_settings_widget;
+    private Gtk.Widget? label_settings_widget;
 
     private PreferencesDialog() {
         builder = AppWindow.create_builder();
@@ -1868,6 +1866,8 @@ public class PreferencesDialog {
         lowercase.toggled.connect(on_lowercase_toggled);
         
         Gtk.Bin plugin_manifest_container = builder.get_object("plugin-manifest-bin") as Gtk.Bin;
+        plugins_mediator.host_settings_available = has_analysis_settings;
+        plugins_mediator.host_settings_widget = create_analysis_settings;
         plugin_manifest_container.add(plugins_mediator.widget);
         
         notebook = builder.get_object("notebook1") as Gtk.Notebook;
@@ -1892,13 +1892,12 @@ public class PreferencesDialog {
     }
     
     private void setup_dates_section() {
-        Gtk.VBox page = new Gtk.VBox(false, 8);
-        page.set_border_width(12);
+        Gtk.VBox section = new Gtk.VBox(false, 4);
         
         Gtk.Label heading = new Gtk.Label(null);
         heading.set_markup("<b>%s</b>".printf(_("Dates")));
         heading.set_alignment(0, 0.5f);
-        page.pack_start(heading, false, false, 0);
+        section.pack_start(heading, false, false, 0);
         
         Gtk.CheckButton use_file_dates = new Gtk.CheckButton.with_mnemonic(
             _("Use file _modification date for undated photos and videos"));
@@ -1906,7 +1905,7 @@ public class PreferencesDialog {
         use_file_dates.toggled.connect(() => {
             Config.get_instance().set_use_file_date_for_undated(use_file_dates.get_active());
         });
-        page.pack_start(use_file_dates, false, false, 0);
+        section.pack_start(use_file_dates, false, false, 0);
         
         Gtk.Label note = new Gtk.Label(
             _("Photos and videos without a capture date are shown and sorted using their " +
@@ -1914,10 +1913,19 @@ public class PreferencesDialog {
             "files are not changed."));
         note.set_line_wrap(true);
         note.set_alignment(0, 0.5f);
-        page.pack_start(note, false, false, 0);
+        section.pack_start(note, false, false, 0);
         
-        notebook.insert_page(page, new Gtk.Label(_("Dates")), 1);
-        page.show_all();
+        // Add the Dates section to the bottom of the Library page rather than
+        // giving it a tab of its own.
+        Gtk.Table table = builder.get_object("table1") as Gtk.Table;
+        table.resize(13, 2);
+        Gtk.Alignment alignment = new Gtk.Alignment(0, 0, 1, 1);
+        alignment.set_padding(14, 3, 0, 0);
+        alignment.add(section);
+        table.attach(alignment, 0, 2, 12, 13,
+            Gtk.AttachOptions.FILL | Gtk.AttachOptions.EXPAND, Gtk.AttachOptions.FILL, 0, 0);
+        
+        alignment.show_all();
     }
     
     private void setup_faces_section() {
@@ -1962,7 +1970,7 @@ public class PreferencesDialog {
         face_delete_button.clicked.connect(on_delete_face_data);
         page.pack_start(face_delete_button, false, false, 12);
         
-        notebook.append_page(page, new Gtk.Label(_("Faces")));
+        face_settings_widget = page;
         
         Analysis.FaceIndexer indexer = Analysis.FaceIndexer.get_instance();
         indexer.started.connect(on_face_scan_started);
@@ -2095,7 +2103,7 @@ public class PreferencesDialog {
         label_delete_button.clicked.connect(on_delete_label_data);
         page.pack_start(label_delete_button, false, false, 12);
         
-        notebook.append_page(page, new Gtk.Label(_("Photo Content Search")));
+        label_settings_widget = page;
         
         Analysis.LabelIndexer indexer = Analysis.LabelIndexer.get_instance();
         indexer.started.connect(on_label_scan_started);
@@ -2186,6 +2194,35 @@ public class PreferencesDialog {
             label_status.set_text(_("Content-search indexing paused."));
     }
     
+    private bool has_analysis_settings(Spit.Pluggable pluggable) {
+        Spit.MediaAnalysis.Descriptor? descriptor =
+            pluggable as Spit.MediaAnalysis.Descriptor;
+        if (descriptor == null)
+            return false;
+        
+        Spit.MediaAnalysis.Capabilities capabilities = descriptor.get_capabilities();
+        return (capabilities & Spit.MediaAnalysis.Capabilities.FACES) != 0
+            || (capabilities & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
+            | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0;
+    }
+    
+    private Gtk.Widget? create_analysis_settings(Spit.Pluggable pluggable) {
+        Spit.MediaAnalysis.Descriptor? descriptor =
+            pluggable as Spit.MediaAnalysis.Descriptor;
+        if (descriptor == null)
+            return null;
+        
+        Spit.MediaAnalysis.Capabilities capabilities = descriptor.get_capabilities();
+        if ((capabilities & Spit.MediaAnalysis.Capabilities.FACES) != 0)
+            return face_settings_widget;
+        
+        if ((capabilities & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
+            | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0)
+            return label_settings_widget;
+        
+        return null;
+    }
+    
     private void setup_sidebar_section() {
         Gtk.VBox page = new Gtk.VBox(false, 8);
         page.set_border_width(12);
@@ -2240,26 +2277,6 @@ public class PreferencesDialog {
         
         page.pack_start(buttons, false, false, 0);
         
-        Gtk.HSeparator separator = new Gtk.HSeparator();
-        page.pack_start(separator, false, false, 8);
-        
-        Gtk.Label view_heading = new Gtk.Label(null);
-        view_heading.set_markup("<b>%s</b>".printf(_("View")));
-        view_heading.set_alignment(0, 0.5f);
-        page.pack_start(view_heading, false, false, 0);
-        
-        sidebar_visible_check = new Gtk.CheckButton.with_mnemonic(_("Show _sidebar"));
-        sidebar_visible_check.toggled.connect(on_show_sidebar_toggled);
-        page.pack_start(sidebar_visible_check, false, false, 0);
-        
-        bottom_bar_visible_check = new Gtk.CheckButton.with_mnemonic(_("Show _bottom bar"));
-        bottom_bar_visible_check.toggled.connect(on_show_bottom_bar_toggled);
-        page.pack_start(bottom_bar_visible_check, false, false, 0);
-        
-        fullscreen_check = new Gtk.CheckButton.with_mnemonic(_("_Fullscreen"));
-        fullscreen_check.toggled.connect(on_fullscreen_toggled);
-        page.pack_start(fullscreen_check, false, false, 0);
-        
         sidebar_order_view.get_selection().changed.connect(update_sidebar_buttons);
         
         notebook.append_page(page, new Gtk.Label(_("Sidebar")));
@@ -2272,7 +2289,6 @@ public class PreferencesDialog {
         if (sidebar_order_store == null)
             return;
         
-        updating_sidebar_options = true;
         sidebar_order_store.clear();
         
         foreach (Sidebar.SectionInfo section in LibraryWindow.get_app().get_sidebar_sections()) {
@@ -2284,11 +2300,6 @@ public class PreferencesDialog {
         Gtk.TreeIter first;
         if (sidebar_order_store.get_iter_first(out first))
             sidebar_order_view.get_selection().select_iter(first);
-        
-        sidebar_visible_check.set_active(Config.get_instance().get_show_sidebar());
-        bottom_bar_visible_check.set_active(Config.get_instance().get_show_bottom_bar());
-        fullscreen_check.set_active(LibraryWindow.get_app().is_browser_fullscreen());
-        updating_sidebar_options = false;
         
         update_sidebar_buttons();
     }
@@ -2306,29 +2317,6 @@ public class PreferencesDialog {
         
         LibraryWindow.get_app().set_sidebar_section_visible(key_value.get_string(), !visible);
         sidebar_order_store.set(iter, 2, !visible);
-    }
-    
-    private void on_show_sidebar_toggled() {
-        if (updating_sidebar_options)
-            return;
-        
-        Config.get_instance().set_show_sidebar(sidebar_visible_check.active);
-        LibraryWindow.get_app().apply_view_options();
-    }
-    
-    private void on_show_bottom_bar_toggled() {
-        if (updating_sidebar_options)
-            return;
-        
-        Config.get_instance().set_show_bottom_bar(bottom_bar_visible_check.active);
-        LibraryWindow.get_app().apply_view_options();
-    }
-    
-    private void on_fullscreen_toggled() {
-        if (updating_sidebar_options)
-            return;
-        
-        LibraryWindow.get_app().set_browser_fullscreen(fullscreen_check.active);
     }
     
     private void update_sidebar_buttons() {

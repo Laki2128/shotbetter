@@ -740,7 +740,7 @@
             <child type="tab">
               <object class="GtkLabel" id="external-editors-tab">
                 <property name="visible">True</property>
-                <property name="label" translatable="yes">External Editors</property>
+                <property name="label" translatable="yes">Miscellaneous</property>
               </object>
               <packing>
                 <property name="position">1</property>

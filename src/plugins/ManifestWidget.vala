@@ -11,6 +11,9 @@ extern bool gtk_tree_view_column_cell_get_position(Gtk.TreeViewColumn column, Gt
 
 namespace Plugins {
 
+public delegate bool HostSettingsAvailable(Spit.Pluggable pluggable);
+public delegate Gtk.Widget? HostSettingsWidget(Spit.Pluggable pluggable);
+
 public class ManifestWidgetMediator {
     public Gtk.Widget widget {
         get {
@@ -38,6 +41,13 @@ public class ManifestWidgetMediator {
 
     private Gtk.Builder builder = AppWindow.create_builder();
     private ManifestListView list = new ManifestListView();
+    
+    // Plugins can provide their own Configurable settings widget.  Some host
+    // features belong to a plugin even though the plugin itself does not
+    // implement Configurable; these callbacks let the Preferences dialog
+    // supply that host-side settings page for the selected plugin.
+    public HostSettingsAvailable? host_settings_available;
+    public HostSettingsWidget? host_settings_widget;
 
     public ManifestWidgetMediator() {
         list_bin.add_with_viewport(list);
@@ -114,7 +124,9 @@ public class ManifestWidgetMediator {
             return;
 
         Spit.Configurable? configurable = pluggable as Spit.Configurable;
-        if (configurable == null)
+        Gtk.Widget? host_widget = (host_settings_widget != null)
+            ? host_settings_widget(pluggable) : null;
+        if (configurable == null && host_widget == null)
             return;
 
         ExtensionPoint? extension_point = get_extension_point_for_pluggable(pluggable);
@@ -126,9 +138,17 @@ public class ManifestWidgetMediator {
         dialog.set_transient_for(AppWindow.get_instance());
         dialog.set_modal(true);
         dialog.add_button(Gtk.Stock.CLOSE, Gtk.ResponseType.CLOSE);
-        dialog.vbox.pack_start(configurable.create_settings_widget(host), true, true, 0);
+        if (configurable != null)
+            dialog.vbox.pack_start(configurable.create_settings_widget(host), true, true, 0);
+        if (host_widget != null)
+            dialog.vbox.pack_start(host_widget, true, true, 0);
         dialog.show_all();
         dialog.run();
+        
+        // Keep the host widget alive and unparented so it can be reused the
+        // next time this plugin's settings are opened.
+        if (host_widget != null)
+            dialog.vbox.remove(host_widget);
         dialog.destroy();
     }
 
@@ -145,7 +165,9 @@ public class ManifestWidgetMediator {
         about_button.sensitive = (ids.length == 1);
 
         Spit.Pluggable? pluggable = (ids.length == 1) ? get_pluggable(ids[0]) : null;
-        settings_button.sensitive = pluggable is Spit.Configurable;
+        bool has_host_settings = pluggable != null && host_settings_available != null
+            && host_settings_available(pluggable);
+        settings_button.sensitive = (pluggable is Spit.Configurable) || has_host_settings;
     }
 }
 

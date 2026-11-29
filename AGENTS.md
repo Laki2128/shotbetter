@@ -183,9 +183,10 @@ entry units.
 - Route new display/sorting call sites through `get_effective_exposure_time()`.
   Keep editing, date commands, search backed by stored dates, metadata export
   and metadata writing on `get_exposure_time()`.
-- The preference is **Edit > Preferences > Dates > Use file modification date
-  for undated photos and videos**. Toggling it refreshes timeline labels and
-  date-sorted views; event entries are re-parented from their effective date.
+- The preference is **Edit > Preferences > Library > Dates > Use file
+  modification date for undated photos and videos**. Toggling it refreshes
+  timeline labels and date-sorted views; event entries are re-parented from
+  their effective date.
 
 ## Image format rules
 
@@ -232,7 +233,11 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - A pluggable can optionally implement `Spit.Configurable` to provide a
   settings widget. The host opens it from **Preferences → Plugins → Settings**
   and supplies a host config interface for the extension point's
-  `config_domain`, which must match the domain used at runtime.
+  `config_domain`, which must match the domain used at runtime. The Preferences
+  dialog may also supply a host-side settings page for a plugin through the
+  mediator's `host_settings_available`/`host_settings_widget` callbacks; this is
+  how the Face Analysis and Label Analysis scan controls appear in their
+  plugin's Settings dialog.
 
 ## Zoom and preview rules
 
@@ -314,10 +319,11 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   are not rescanned. Confirmed and rejected rows survive a forced rescan; only
   auto rows are replaced.
 - Automatic indexing runs at import whenever a `FACES` provider is enabled.
-  **Photos → Detect Faces** forces the selected photos; the **Faces** section of
-  Preferences can scan unscanned photos, pause/resume the queue, and delete all
-  face/person data after confirmation. Both actions are hidden or disabled
-  when no `FACES` provider is enabled.
+  **Photos → Detect Faces** forces the selected photos; the **Settings** page of
+  the enabled Face Analysis plugin (Preferences → Plugins) can scan unscanned
+  photos, pause/resume the queue, and delete all face/person data after
+  confirmation. Both actions are hidden or disabled when no `FACES` provider is
+  enabled.
 - Photo removal and reimport delete the photo's `FaceDetectionTable` and
   `FaceScanTable` rows. The photo view's **View → Show Face Boxes** toggle draws
   stored boxes.
@@ -422,9 +428,10 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 
 - **Photos → Analyze Photos** forces content-search embeddings for the current
   selection. It is hidden unless an enabled `OBJECT_LABELS`/`SCENE_LABELS`
-  provider exists. **Edit → Preferences → Photo Content Search** scans the
-  existing library, pauses/resumes and deletes only embedding and scan data.
-  Automatic indexing runs at import only while such a provider is enabled.
+  provider exists. The **Settings** page of the enabled Label Analysis plugin
+  (Preferences → Plugins) scans the existing library, pauses/resumes and deletes
+  only embedding and scan data. Automatic indexing runs at import only while
+  such a provider is enabled.
 - `src/contentsearch/` owns the in-memory flat embedding index, query cache,
   relative-rule scoring, search/category UI and `SearchRejectionTable`
   commands.  Scoring runs on a worker; results are emitted on the GTK loop and

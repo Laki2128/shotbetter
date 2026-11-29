@@ -101,9 +101,8 @@ The left side is the sidebar. **Library** shows everything in your catalogue.
 **Last Import** shows the most recent import. **Events** groups photos by date.
 **Tags** holds the tags you create. Connected cameras appear in the sidebar as
 well, and **Wastebasket** holds deleted photos until you empty it. Use
-**Edit > Preferences > Sidebar** to reorder sections, remove them from the
-sidebar, hide the sidebar or bottom toolbar, or toggle fullscreen. **F11** also
-toggles fullscreen, including for the thumbnail grid.
+**Edit > Preferences > Sidebar** to reorder sections or remove them from the
+sidebar. Press **F11** to toggle fullscreen, including for the thumbnail grid.
 
 The main area shows thumbnails or a single photo. The toolbar at the bottom
 changes depending on what you have selected. To the left of the zoom slider it
@@ -133,9 +132,10 @@ embedded image preview, which also catches copies whose metadata changed. Mark
 the copy to keep and move the rest to the Shotbetter trash.
 
 Photos and videos without a capture date are shown as undated. Enable **Edit >
-Preferences > Dates > Use file modification date for undated photos and videos**
-to display and sort them using their file timestamp. The date is used for display
-only; it is not stored in the library and the original files are not changed.
+Preferences > Library > Dates > Use file modification date for undated photos
+and videos** to display and sort them using their file timestamp. The date is
+used for display only; it is not stored in the library and the original files
+are not changed.
 
 RAW files are not supported in this build. Shotbetter skips them during import
 and ignores RAW entries left over from older libraries. JPEG, PNG, TIFF, BMP,
@@ -179,17 +179,18 @@ later.
 
 Shotbetter can also find faces and group photos by person. Enable **Face
 Analysis** under **Edit > Preferences > Plugins**, then use **Photos > Detect
-Faces** or the **Faces** preferences tab. The detector finds faces locally with
-OpenCV and YuNet, and a local SFace model produces an embedding for each face.
-Similar faces are grouped into the **People** sidebar view. Open a person to
-see their photos, rename them, merge two people, hide someone, or use **This Is
-Not ...** on a photo. A new unnamed person is only created after at least three
-matching faces, so a single stray face does not clutter the list. User
-corrections are stored as facts and are not overridden by later automatic
+Faces** or the **Settings** button for Face Analysis. The detector finds faces
+locally with OpenCV and YuNet, and a local SFace model produces an embedding for
+each face. Similar faces are grouped into the **People** sidebar view. Open a
+person to see their photos, rename them, merge two people, hide someone, or use
+**This Is Not ...** on a photo. A new unnamed person is only created after at
+least three matching faces, so a single stray face does not clutter the list.
+User corrections are stored as facts and are not overridden by later automatic
 runs. Recognition runs entirely on your computer: images and face embeddings
-never leave the machine. Face data lives in the library database; the Faces
-preferences tab can delete it without touching your photos. **View > Show
-Faces** outlines detected faces and labels known names in the single-photo view.
+never leave the machine. Face data lives in the library database; the Face
+Analysis plugin's Settings page can delete it without touching your photos.
+**View > Show Faces** outlines detected faces and labels known names in the
+single-photo view.
 
 Face models are not bundled. Install OpenCV Zoo's
 `face_detection_yunet_2023mar.onnx` (MIT) and
@@ -216,10 +217,11 @@ bundled with Shotbetter.  The `labeld/README.md` file and
 `tools/make-label-pack.py` explain the format and model requirements.
 
 The first scan can be started from **Photos > Analyze Photos** for a selection
-or from **Edit > Preferences > Photo Content Search > Scan Existing Library**.
-Automatic analysis runs for newly imported photos while the plugin is enabled.
-The Preferences section also shows progress, allows pausing, and can delete the
-content-search embeddings and scan history without touching your photos.
+or from **Edit > Preferences > Plugins**, selecting **Label Analysis** and using
+its **Settings** page. Automatic analysis runs for newly imported photos while
+the plugin is enabled. The Settings page also shows progress, allows pausing,
+and can delete the content-search embeddings and scan history without touching
+your photos.
 
 Type a word or short phrase in the normal search box, for example `laptop`,
 `red car`, `birthday cake` or `snowy mountain`.  Keyword matches appear
