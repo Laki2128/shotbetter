@@ -362,7 +362,8 @@ LEGACY_PLUGIN_FILES := \
 	shotbetter-face-helper \
 	shotbetter-ocr.so \
 	shotbetter-labels.so \
-	shotbetter-undated.so
+	shotbetter-undated.so \
+	shotbetter-example.so
 PLUGINS_DIST_FILES := `$(MAKE) --directory=plugins --no-print-directory listfiles`
 
 THUMBNAILER_DIR := thumbnailer

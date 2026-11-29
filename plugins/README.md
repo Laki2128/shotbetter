@@ -12,7 +12,8 @@ Interface Technology).  Plugins are ordinary shared libraries with a
 - `~/.gnome2/shotbetter/plugins/` for user-installed plugins
 - `<prefix>/lib/shotbetter/plugins/builtin/` for bundled plugins
 
-Directories are searched recursively, and a user copy takes precedence over the
+Directories are searched recursively, except for a directory named `old`, which
+holds archived plugins.  A user copy takes precedence over the
 bundled copy with the same module ID.
 
 ## Building and installing bundled plugins

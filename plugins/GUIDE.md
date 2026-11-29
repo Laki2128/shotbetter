@@ -82,7 +82,8 @@ Duplicate pluggable IDs are ignored.
 | `<prefix>/lib/shotbetter/plugins/builtin/` | bundled plugins installed by `make install` |
 | `plugins/<name>/` next to the binary when running from the source tree | development builds |
 
-Directories are searched recursively.
+Directories are searched recursively, except for a directory named `old`, which
+holds archived plugins.
 
 ---
 

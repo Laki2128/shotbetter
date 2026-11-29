@@ -383,6 +383,11 @@ private void search_for_plugins(File dir) throws Error {
 
         switch (info.get_file_type()) {
             case FileType.DIRECTORY:
+                // Archived plugins live under plugins/old and must never be
+                // loaded, even if a stale build product is still on disk.
+                if (info.get_name() == "old")
+                    break;
+
                 try {
                     search_for_plugins(file);
                 } catch (Error err) {
