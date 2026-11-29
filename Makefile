@@ -359,7 +359,10 @@ DATA_LABEL_FILES := data/labels/vocabulary.json
 LEGACY_PLUGIN_FILES := \
 	shotbetter-face-detection.so \
 	shotbetter-people.so \
-	shotbetter-face-helper
+	shotbetter-face-helper \
+	shotbetter-ocr.so \
+	shotbetter-labels.so \
+	shotbetter-undated.so
 PLUGINS_DIST_FILES := `$(MAKE) --directory=plugins --no-print-directory listfiles`
 
 THUMBNAILER_DIR := thumbnailer
