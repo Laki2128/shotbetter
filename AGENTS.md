@@ -451,7 +451,10 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   limit.
 - The index is loaded asynchronously.  `SearchService.ensure_index()` starts a
   `LoadJob`; `SearchIndex.install()` swaps in a prebuilt snapshot and
-  `index_loaded` fires on the GTK loop.  `read_embedding_vectors()` in
+  `index_loaded` fires on the GTK loop.  `SearchService.prepare()` starts the
+  load for the latest model when the search box is focused or the first query
+  arrives, so the SQLite read overlaps typing and the text encoder; it is a
+  no-op once a model is loaded or loading.  `read_embedding_vectors()` in
   `SearchIndex.vala` is the only worker-side database access: it opens its own
   connection and relies on WAL for a consistent snapshot.  Never touch
   `DatabaseTable.db` from that job.  Queries and Find Similar that arrive

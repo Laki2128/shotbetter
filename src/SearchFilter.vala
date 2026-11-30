@@ -825,6 +825,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
    
     // Text search box.
     protected class SearchBox : Gtk.ToolItem {
+        public signal void focused();
+        
         private TextActionEntry entry;
         
         public SearchBox(TextAction action) {
@@ -837,6 +839,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             entry.width_chars = 25;
             entry.icon_release.connect(on_icon_release);
             entry.key_press_event.connect(on_escape_key);
+            entry.focus_in_event.connect(on_focus_in);
             
             // Give the text entry some breathing room inside the toolbar.
             Gtk.Alignment alignment = new Gtk.Alignment(0, 0.5f, 1, 0);
@@ -849,11 +852,18 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         ~SearchBox() {
             entry.icon_release.disconnect(on_icon_release);
             entry.key_press_event.disconnect(on_escape_key);
+            entry.focus_in_event.disconnect(on_focus_in);
         }
         
         private void on_icon_release(Gtk.EntryIconPosition pos, Gdk.Event event) {
             if (Gtk.EntryIconPosition.SECONDARY == pos)
                 entry.get_text_action().clear();
+        }
+        
+        private bool on_focus_in(Gdk.EventFocus event) {
+            focused();
+            
+            return false;
         }
         
         public void get_focus() {
@@ -994,6 +1004,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         this.actions = actions;
         search_box = new SearchBox(actions.text);
         content_service = ContentSearch.SearchService.get_instance();
+        search_box.focused.connect(on_search_box_focused);
         
         set_name("search-filter-toolbar");
         set_icon_size(Gtk.IconSize.SMALL_TOOLBAR);
@@ -1131,6 +1142,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     ~SearchFilterToolbar() {
         Config.get_instance().colors_changed.disconnect(on_colors_changed);
         Config.get_instance().string_changed.disconnect(on_config_string_changed);
+        
+        search_box.focused.disconnect(on_search_box_focused);
 
         actions.flagged_toggled.disconnect(on_flagged_toggled);
         actions.photos_toggled.disconnect(on_photos_toggled);
@@ -1232,6 +1245,11 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         content_failed = false;
         content_service.cancel_query();
         
+        // Start the embedding index load as soon as the user commits to a search
+        // so it overlaps the debounce and the text encoder.
+        if (content_search_available())
+            content_service.prepare();
+        
         DefaultSearchViewFilter? filter = get_default_search_filter();
         string? normalized = ContentSearch.normalize_query(actions.text.value);
         
@@ -1306,6 +1324,11 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         
         return (capabilities & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
             | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0;
+    }
+    
+    private void on_search_box_focused() {
+        if (content_search_available())
+            content_service.prepare();
     }
     
     private void cancel_content_search_timeout() {

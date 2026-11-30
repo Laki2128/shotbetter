@@ -139,6 +139,21 @@ public class SearchService : Object {
         return true;
     }
 
+    /**
+     * Starts loading the index for the newest model before a query needs it.
+     * The SQLite read then overlaps typing and the text encoder instead of
+     * following them.  Safe and cheap to call repeatedly: it does no work once
+     * a model is loaded or loading.
+     */
+    public void prepare() {
+        if (index.get_model_id() != null || loading_model_id != null)
+            return;
+        
+        string? model_id = LabelScanTable.get_instance().get_latest_model_id();
+        if (model_id != null)
+            ensure_index(model_id);
+    }
+    
     public bool has_relevance_scores() {
         return !relevance_scores.is_empty;
     }
@@ -206,6 +221,11 @@ public class SearchService : Object {
     public uint search(string raw_query) {
         string? normalized = normalize_query(raw_query);
         uint serial = next_serial++;
+        
+        // The toolbar normally warms the index earlier, but a programmatic
+        // search should also overlap the load with the text encoder.
+        if (normalized != null)
+            prepare();
         
         cancel_active();
         active_serial = serial;

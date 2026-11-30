@@ -7,8 +7,10 @@
 namespace ContentSearch {
 
 public void init() throws Error {
-    // The service starts loading the index on a worker immediately.  Queries
-    // that arrive first wait for index_loaded instead of scoring an empty set.
+    // Creates the service early so it can observe embedding-table changes.
+    // SearchService.prepare() starts the background index load when the search
+    // box is focused or the first query arrives; queries that arrive before it
+    // finishes wait for index_loaded instead of scoring an empty set.
     SearchService.get_instance();
     DebugSearchRunner.start_if_requested();
 }
