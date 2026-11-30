@@ -152,12 +152,24 @@ public class SearchService : Object {
     }
     
     /**
-     * Cancels any in-flight content query and forgets the cached last query.
-     * Used when the search box is cleared or its text changes.
+     * Cancels any in-flight content query but keeps the last result scores.
+     * Used while the text box is still changing: the page keeps showing the
+     * previous result set until the new query completes.
+     */
+    public void cancel_query() {
+        // Invalidate completions that are already running: score and similar
+        // jobs use their own cancellables, so the serial is the only guard.
+        active_serial = next_serial++;
+        cancel_active();
+    }
+    
+    /**
+     * Cancels any in-flight content query and forgets the cached last query
+     * and its scores.  Used when the search box is cleared or content search
+     * becomes unavailable.
      */
     public void reset_query_state() {
-        next_serial++;
-        cancel_active();
+        cancel_query();
         last_embedding = null;
         last_query = null;
         last_query_key = null;

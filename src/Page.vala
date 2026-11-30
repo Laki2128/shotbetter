@@ -1308,6 +1308,13 @@ public abstract class CheckerboardPage : Page, SearchablePage {
     }
     
     private void update_view_filter_message() {
+        SearchViewFilter filter = get_search_view_filter();
+        if (filter.is_search_pending() && get_view().get_count() == 0) {
+            set_page_message(_("Searching photos..."));
+            
+            return;
+        }
+        
         if (get_view().are_items_filtered_out() && get_view().get_count() == 0) {
             set_page_message(get_filter_no_match_message());
         } else if (get_view().get_count() == 0) {
@@ -1315,6 +1322,12 @@ public abstract class CheckerboardPage : Page, SearchablePage {
         } else {
             unset_page_message();
         }
+    }
+    
+    // Lets the search toolbar update the empty-state message without forcing a
+    // full re-filter of the page.
+    public void update_filter_message() {
+        update_view_filter_message();
     }
     
     public void set_page_message(string message) {

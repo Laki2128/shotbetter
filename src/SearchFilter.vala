@@ -64,6 +64,11 @@ public abstract class SearchViewFilter : ViewFilter {
     private Gee.HashSet<int64?>? content_search_matches = null;
     private string? content_search_key = null;
     
+    // True while a content query is in flight.  The page keeps the previous
+    // result set visible and shows a searching message instead of the empty
+    // state until the new results arrive.
+    private bool search_pending = false;
+    
     // Returns a bitmask of SearchFilterCriteria.
     // IMPORTANT: There is no signal on this, changing this value after the
     // view filter is installed will NOT update the GUI.
@@ -184,6 +189,14 @@ public abstract class SearchViewFilter : ViewFilter {
     
     public unowned string? get_content_search_key() {
         return content_search_key;
+    }
+    
+    public void set_search_pending(bool pending) {
+        search_pending = pending;
+    }
+    
+    public bool is_search_pending() {
+        return search_pending;
     }
     
     protected bool matches_content_search(MediaSource source) {
@@ -1216,20 +1229,40 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     
     private void on_search_text_changed() {
         cancel_content_search_timeout();
-        content_searching = false;
         content_failed = false;
+        content_service.cancel_query();
+        
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        string? normalized = ContentSearch.normalize_query(actions.text.value);
+        
+        if (filter != null && content_search_available() && normalized != null) {
+            // Keep the previous result set on screen while the debounced content
+            // query runs.  Applying the keyword-only predicate here would blank
+            // the page and then relayout again when the content results land.
+            content_searching = true;
+            filter.set_search_pending(true);
+            update();
+            update_content_status();
+            schedule_content_search();
+            
+            return;
+        }
+        
+        // No content query: clear the content union and apply keyword filtering
+        // immediately, as before.
+        content_searching = false;
         content_service.reset_query_state();
         content_query = null;
         last_content_ids = null;
         
-        DefaultSearchViewFilter? filter = get_default_search_filter();
-        if (filter != null)
+        if (filter != null) {
+            filter.set_search_pending(false);
             filter.clear_content_search_matches();
+        }
         
         // Keyword matches are shown immediately; content matches are added when
         // the debounced model query finishes.
         update();
-        schedule_content_search();
         update_content_status();
         refresh_current_page_content_sort();
     }
@@ -1295,10 +1328,20 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         content_debounce_id = Timeout.add(CONTENT_SEARCH_DEBOUNCE_MS, () => {
             content_debounce_id = 0;
             string? current = ContentSearch.normalize_query(actions.text.value);
-            if (current == null)
+            if (current == null) {
+                // The text became too short while the timeout was queued.
+                content_searching = false;
+                DefaultSearchViewFilter? filter = get_default_search_filter();
+                if (filter != null) {
+                    filter.set_search_pending(false);
+                    filter.clear_content_search_matches();
+                    filter.refresh();
+                }
+                update_content_status();
+                
                 return false;
+            }
             
-            content_query = current;
             content_searching = true;
             content_failed = false;
             update_content_status();
@@ -1328,6 +1371,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         
         DefaultSearchViewFilter? filter = get_default_search_filter();
         if (filter != null) {
+            filter.set_search_pending(false);
             filter.set_content_search_matches(ids, current);
             filter.refresh();
         }
@@ -1337,7 +1381,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     }
     
     private void on_content_search_failed(uint serial, string query, string message) {
-        if (serial < content_serial)
+        string? current = ContentSearch.normalize_query(actions.text.value);
+        if (serial < content_serial || current == null || query != current)
             return;
         
         content_searching = false;
@@ -1345,6 +1390,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         last_content_ids = null;
         DefaultSearchViewFilter? filter = get_default_search_filter();
         if (filter != null) {
+            filter.set_search_pending(false);
             filter.clear_content_search_matches();
             filter.refresh();
         }
@@ -1364,6 +1410,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             
             DefaultSearchViewFilter? filter = get_default_search_filter();
             if (filter != null) {
+                filter.set_search_pending(false);
                 filter.clear_content_search_matches();
                 filter.refresh();
             }
@@ -1510,9 +1557,12 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         
         // Keep the current content result union when switching between photo pages.
         DefaultSearchViewFilter? filter = get_default_search_filter();
-        if (filter != null && last_content_ids != null && content_query != null
-            && content_query == ContentSearch.normalize_query(actions.text.value)) {
-            filter.set_content_search_matches(last_content_ids, content_query);
+        if (filter != null) {
+            filter.set_search_pending(content_searching);
+            if (last_content_ids != null && content_query != null
+                && content_query == ContentSearch.normalize_query(actions.text.value)) {
+                filter.set_content_search_matches(last_content_ids, content_query);
+            }
         }
         
         update();
@@ -1573,8 +1623,21 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         sepr_mediatype_flagged.visible = (allow_media && allow_flag);
         sepr_flagged_rating.visible = ((allow_media || allow_flag) && allow_ratings);
 
-        // Send update to view collection.
-        search_filter.refresh();
+        // Send update to view collection.  While a content query is pending the
+        // last result set stays on screen and the page shows a searching message
+        // instead of repainting with keyword-only matches.
+        if (search_filter.is_search_pending()) {
+            update_filter_message_for_current_page();
+        } else {
+            search_filter.refresh();
+        }
+    }
+    
+    private void update_filter_message_for_current_page() {
+        Page? page = LibraryWindow.get_app().get_current_page();
+        MediaPage? media_page = page as MediaPage;
+        if (media_page != null)
+            media_page.update_filter_message();
     }
     
     public void take_focus() {

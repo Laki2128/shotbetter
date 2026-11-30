@@ -471,7 +471,12 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - The normal search box unions keyword matches with content matches after a
   350 ms debounce.  Content results are intersected with the current page by
   its existing search filter, so Library/Events/Tags/Albums/Favorites/Last
-  Import all behave consistently.  A status label beside the search box shows
+  Import all behave consistently.  While a content query is pending the page
+  keeps the previous result set (it does not repaint with keyword-only
+  matches) and shows **Searching photos...** until the new union is applied in
+  one refresh; `SearchViewFilter.is_search_pending()` drives that state and
+  `SearchService.cancel_query()` invalidates in-flight completions without
+  dropping the last scores.  A status label beside the search box shows
   analysis progress, and the View → Sort Photos menu gains **Best Match** only
   while relevance scores exist.
 - **Photos → Find Similar Photos** opens a transient **Similar to <title>**
