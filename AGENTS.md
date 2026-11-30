@@ -405,9 +405,13 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   `Spit.MediaAnalysis.TextQuery` interface.  The plugin never opens the
   database, so persistence belongs to the host in a later stage.
 - Image and text requests are serialised through one mutex and one helper
-  process; this keeps one copy of both encoders in memory.  A 60 s watchdog
-  cancels a stuck request, kills the helper and restarts it with exponential
-  backoff on the next request.
+  process; this keeps one copy of both encoders in memory.  Host cancellation
+  abandons a request without killing the helper: a request that was already
+  sent is read to completion and discarded so the pipe stays in sync and the
+  loaded models stay warm, and a request still waiting for the mutex is dropped
+  before it is sent.  A 60 s watchdog is reserved for a genuinely stuck helper;
+  it kills the process and the next request restarts it with exponential
+  backoff.
 - `Spit.MediaAnalysis.Result.vector()` carries the model id, and text queries
   return `Spit.MediaAnalysis.TextEmbedding` with the same model id.  Never
   compare embeddings from different model ids.

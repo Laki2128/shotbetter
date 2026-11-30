@@ -302,6 +302,16 @@ private class LabelClient : Object {
         error = null;
         
         lock (mutex) {
+            // A request that was abandoned while it waited for the helper must
+            // not be sent at all.  Bailing out here (rather than after sending)
+            // is also what keeps a cancelled search from disturbing a running
+            // library scan.
+            if (is_abandoned(external, host)) {
+                error = "cancelled";
+                
+                return null;
+            }
+            
             if (!ensure_started_locked(out error))
                 return null;
             
@@ -312,8 +322,8 @@ private class LabelClient : Object {
             }
             
             Cancellable request_cancellable = new Cancellable();
-            RequestWatchdog watchdog = new RequestWatchdog(request_cancellable, external,
-                host, LABEL_REQUEST_TIMEOUT_MS);
+            RequestWatchdog watchdog = new RequestWatchdog(request_cancellable,
+                LABEL_REQUEST_TIMEOUT_MS);
             Thread<void*> watchdog_thread = new Thread<void*>("Shotbetter label watchdog",
                 () => {
                     watchdog.run();
@@ -335,19 +345,11 @@ private class LabelClient : Object {
             }
             
             bool timed_out = watchdog.timed_out();
-            bool cancelled = request_cancellable.is_cancelled();
             
             if (timed_out) {
                 stop_process_locked();
                 mark_failure_locked();
                 error = "helper timed out";
-                
-                return null;
-            }
-            
-            if (cancelled) {
-                stop_process_locked();
-                error = "cancelled";
                 
                 return null;
             }
@@ -365,8 +367,25 @@ private class LabelClient : Object {
             backoff_ms = 0;
             backoff_until_ms = 0;
             
+            // A request abandoned while it ran was still read to completion so
+            // the pipe stays in sync.  Discard the result but keep the helper
+            // and its loaded models warm.
+            if (is_abandoned(external, host)) {
+                error = "cancelled";
+                
+                return null;
+            }
+            
             return response;
         }
+    }
+    
+    private static bool is_abandoned(Cancellable? external,
+        Spit.MediaAnalysis.HostInterface? host) {
+        if (external != null && external.is_cancelled())
+            return true;
+        
+        return host != null && host.is_cancelled();
     }
     
     private bool ensure_started_locked(out string? error) {
@@ -502,24 +521,21 @@ private class LabelClient : Object {
 }
 
 /**
- * Cancels a blocked stdin/stdout request when the host asks to stop or the hard
- * timeout expires.  Killing the helper after cancellation keeps the next
- * request from reading a stale response.
+ * Cancels a blocked stdin/stdout request when the hard timeout expires.
+ * Cancellation from the host never kills the helper: a superseded request is
+ * read to completion and discarded so the loaded models stay warm.  Killing is
+ * reserved for a genuinely hung helper, where the response can no longer be
+ * trusted to arrive in order.
  */
 private class RequestWatchdog : Object {
     private Mutex mutex = Mutex();
     private bool stopped = false;
     private bool timed_out_flag = false;
     private Cancellable cancellable;
-    private Cancellable? external;
-    private Spit.MediaAnalysis.HostInterface? host;
     private int timeout_ms;
     
-    public RequestWatchdog(Cancellable cancellable, Cancellable? external,
-        Spit.MediaAnalysis.HostInterface? host, int timeout_ms) {
+    public RequestWatchdog(Cancellable cancellable, int timeout_ms) {
         this.cancellable = cancellable;
-        this.external = external;
-        this.host = host;
         this.timeout_ms = timeout_ms;
     }
     
@@ -543,18 +559,6 @@ private class RequestWatchdog : Object {
             
             if (finished || cancellable.is_cancelled())
                 return;
-            
-            if (external != null && external.is_cancelled()) {
-                cancellable.cancel();
-                
-                return;
-            }
-            
-            if (host != null && host.is_cancelled()) {
-                cancellable.cancel();
-                
-                return;
-            }
             
             if (elapsed_ms >= timeout_ms) {
                 lock (mutex)
