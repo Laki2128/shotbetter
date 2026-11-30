@@ -438,25 +438,18 @@ public class SearchService : Object {
             
             Gee.HashSet<int64?> rejected = SearchRejectionTable.get_instance()
                 .get_rejected_photo_ids(score.query_key);
-            debug("Content search: query \"%s\", %u rejection(s), %d result(s), "
-                + "%.1f ms", score.query_key, rejected.size, response.results.size,
-                score.scoring_ms);
             relevance_scores.clear();
             foreach (SearchResult result in score.selection.results) {
-                bool is_rejected = false;
-                foreach (int64? rejected_id in rejected) {
-                    if (rejected_id == result.photo_id) {
-                        is_rejected = true;
-                        break;
-                    }
-                }
-                if (is_rejected) {
+                if (rejected.contains(result.photo_id)) {
                     response.rejected_count++;
                     continue;
                 }
                 response.results.add(result);
                 relevance_scores.set(result.photo_id, result.score);
             }
+            debug("Content search: query \"%s\", %u rejection(s), %d result(s), "
+                + "%.1f ms", score.query_key, rejected.size, response.results.size,
+                score.scoring_ms);
         } else {
             relevance_scores.clear();
         }

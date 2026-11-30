@@ -271,6 +271,11 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
         }
         
         if (((SearchFilterCriteria.TEXT & criteria) != 0) && has_search_filter()) {
+            // The content union is checked first: a content match makes the
+            // photo visible without walking its event, tags and person names.
+            if (matches_content_search(source))
+                return true;
+            
             unowned string? media_keywords = source.get_indexable_keywords();
             
             unowned string? event_keywords = null;
