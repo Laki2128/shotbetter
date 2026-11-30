@@ -16,6 +16,18 @@ public enum SearchFilterCriteria {
     ALL = 0xFFFFFFFF
 }
 
+/**
+ * Where a free-text search looks.  The toolbar only offers the scopes whose
+ * providers are available; the filter still has to behave safely if a stored
+ * scope outlives its provider.
+ */
+public enum SearchScope {
+    EVERYTHING,
+    TEXT_IN_PHOTOS,
+    VISUAL_LABELS,
+    TEXT_AND_LABELS
+}
+
 public enum RatingFilter {
     NO_FILTER = 0,
     REJECTED_OR_HIGHER = 1,
@@ -63,6 +75,16 @@ public abstract class SearchViewFilter : ViewFilter {
     // keyword predicates: a photo may match either source.
     private Gee.HashSet<int64?>? content_search_matches = null;
     private string? content_search_key = null;
+    
+    // Search scope selected by the toolbar.
+    private SearchScope search_scope = SearchScope.EVERYTHING;
+    
+    // OCR keyword cache.  Row lookups are per word for the active engine, so the
+    // same set can serve every photo in the view.
+    private bool ocr_engine_resolved = false;
+    private string? ocr_engine_key = null;
+    private bool ocr_index_has_text = false;
+    private Gee.HashMap<string, Gee.HashSet<int64?>>? ocr_word_cache = null;
     
     // True while a content query is in flight.  The page keeps the previous
     // result set visible and shows a searching message instead of the empty
@@ -162,6 +184,7 @@ public abstract class SearchViewFilter : ViewFilter {
         search_filter_words = search_filter != null ? search_filter.split(" ") : null;
         face_search_word = null;
         face_search_matches = null;
+        ocr_word_cache = null;
     }
     
     public void clear_search_filter() {
@@ -169,6 +192,30 @@ public abstract class SearchViewFilter : ViewFilter {
         search_filter_words = null;
         face_search_word = null;
         face_search_matches = null;
+        ocr_word_cache = null;
+    }
+    
+    public void set_search_scope(SearchScope scope) {
+        if (search_scope == scope)
+            return;
+        
+        search_scope = scope;
+        ocr_word_cache = null;
+    }
+    
+    public SearchScope get_search_scope() {
+        return search_scope;
+    }
+    
+    /**
+     * Drops the cached OCR engine key and per-word result sets.  The toolbar
+     * calls this when the active provider or its index changes.
+     */
+    public void invalidate_ocr_cache() {
+        ocr_engine_resolved = false;
+        ocr_engine_key = null;
+        ocr_index_has_text = false;
+        ocr_word_cache = null;
     }
     
     public void set_content_search_matches(Gee.Collection<int64?> matches, string query_key) {
@@ -204,6 +251,77 @@ public abstract class SearchViewFilter : ViewFilter {
             return false;
         
         return content_search_matches.contains(((Photo) source).get_photo_id().id);
+    }
+    
+    /**
+     * Resolves the one active OCR engine and whether its index has any rows.
+     * Cached per filter because it is consulted for every photo in the view.
+     */
+    private unowned string? get_ocr_engine_key() {
+        if (ocr_engine_resolved)
+            return ocr_engine_key;
+        
+        ocr_engine_resolved = true;
+        if ((Analysis.get_capabilities() & Spit.MediaAnalysis.Capabilities.OCR) == 0)
+            return null;
+        
+        ocr_engine_key = Analysis.OcrIndexer.get_instance().get_active_engine_key();
+        if (ocr_engine_key != null)
+            ocr_index_has_text = OcrLineTable.get_instance().has_any(ocr_engine_key);
+        
+        return ocr_engine_key;
+    }
+    
+    private Gee.HashSet<int64?> get_ocr_word_matches(string word, string engine_key) {
+        if (ocr_word_cache == null)
+            ocr_word_cache = new Gee.HashMap<string, Gee.HashSet<int64?>>();
+        
+        Gee.HashSet<int64?>? matches = ocr_word_cache.get(word);
+        if (matches != null)
+            return matches;
+        
+        matches = OcrLineTable.get_instance().search(word, engine_key);
+        ocr_word_cache.set(word, matches);
+        
+        return matches;
+    }
+    
+    /**
+     * True when the photo's OCR text for the active engine contains the word.
+     * Short terms are skipped because the trigram index cannot serve them.
+     */
+    protected bool matches_ocr_word(MediaSource source, string word) {
+        if (!(source is Photo) || word.char_count() < 3)
+            return false;
+        
+        unowned string? engine_key = get_ocr_engine_key();
+        if (engine_key == null || !ocr_index_has_text)
+            return false;
+        
+        return get_ocr_word_matches(word, engine_key).contains(
+            ((Photo) source).get_photo_id().id);
+    }
+    
+    /**
+     * True when every search word appears in the same photo's OCR text.  This
+     * is the OCR-only predicate used by the Text in photos scope.
+     */
+    protected bool matches_ocr(MediaSource source) {
+        if (!(source is Photo) || get_search_filter_words() == null)
+            return false;
+        
+        bool matched_word = false;
+        foreach (unowned string word in get_search_filter_words()) {
+            if (word == "")
+                continue;
+            
+            if (!matches_ocr_word(source, word))
+                return false;
+            
+            matched_word = true;
+        }
+        
+        return matched_word;
     }
     
     protected bool matches_face_person(MediaSource source, string word) {
@@ -271,6 +389,25 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
         }
         
         if (((SearchFilterCriteria.TEXT & criteria) != 0) && has_search_filter()) {
+            SearchScope scope = get_search_scope();
+            
+            // Scopes that do not include ordinary keywords replace the whole
+            // keyword predicate with their explicit source(s).
+            switch (scope) {
+                case SearchScope.TEXT_IN_PHOTOS:
+                    return matches_ocr(source);
+                
+                case SearchScope.VISUAL_LABELS:
+                    return matches_content_search(source);
+                
+                case SearchScope.TEXT_AND_LABELS:
+                    return matches_content_search(source) || matches_ocr(source);
+                
+                case SearchScope.EVERYTHING:
+                default:
+                break;
+            }
+            
             // The content union is checked first: a content match makes the
             // photo visible without walking its event, tags and person names.
             if (matches_content_search(source))
@@ -310,6 +447,9 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
                 }
                 
                 if (matches_face_person(source, word))
+                    continue;
+                
+                if (matches_ocr_word(source, word))
                     continue;
                 
                 // failed all keyword tests; content search may still include it
@@ -997,6 +1137,16 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private LabelToolItem content_status;
     private Gtk.ToolItem content_sensitivity_item;
     private Gtk.ComboBox content_sensitivity_combo;
+    private Gtk.ToolItem search_scope_item;
+    private Gtk.ComboBox search_scope_combo;
+    private Gtk.ListStore search_scope_store;
+    private Gee.ArrayList<SearchScope> search_scope_options =
+        new Gee.ArrayList<SearchScope>();
+    private bool rebuilding_search_scope = false;
+    private bool scope_built = false;
+    private bool scope_had_ocr = false;
+    private bool scope_had_labels = false;
+    private string? scope_fallback_notice = null;
     private ContentSearch.SearchService content_service;
     private uint content_debounce_id = 0;
     private uint content_serial = 0;
@@ -1037,6 +1187,9 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         // Keep the text box first so the toolbar's overflow menu never hides it when the
         // window is narrow; filter buttons can move into the overflow menu instead.
         insert(search_box, -1);
+        setup_search_scope_control();
+        insert(search_scope_item, -1);
+        rebuild_search_scope_control();
         
         content_status = new LabelToolItem("");
         content_status.set_ellipsized();
@@ -1139,9 +1292,19 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         Analysis.LabelIndexer.get_instance().started.connect(on_content_index_started);
         Analysis.LabelIndexer.get_instance().progress.connect(on_content_index_progress);
         Analysis.LabelIndexer.get_instance().finished.connect(on_content_index_finished);
+        Analysis.OcrIndexer.get_instance().changed.connect(on_ocr_index_changed);
         
         // #3260 part II Hook up close menu.
         popup_context_menu.connect(on_context_menu_requested);        
+        
+        // The toolbar is created before show_all(); refresh the optional scope
+        // and status widgets now so they reflect the loaded plugins.
+        update_content_status();
+        Idle.add(() => {
+            update_content_status();
+            
+            return false;
+        });
     }
     
     ~SearchFilterToolbar() {
@@ -1167,6 +1330,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         Analysis.LabelIndexer.get_instance().started.disconnect(on_content_index_started);
         Analysis.LabelIndexer.get_instance().progress.disconnect(on_content_index_progress);
         Analysis.LabelIndexer.get_instance().finished.disconnect(on_content_index_finished);
+        Analysis.OcrIndexer.get_instance().changed.disconnect(on_ocr_index_changed);
         
         popup_context_menu.disconnect(on_context_menu_requested); 
     }
@@ -1248,17 +1412,21 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private void on_search_text_changed() {
         cancel_content_search_timeout();
         content_failed = false;
+        scope_fallback_notice = null;
         content_service.cancel_query();
         
-        // Start the embedding index load as soon as the user commits to a search
-        // so it overlaps the debounce and the text encoder.
-        if (content_search_available())
+        SearchScope scope = get_effective_search_scope();
+        bool wants_labels = scope_uses_labels(scope) && content_search_available();
+        
+        // Start the embedding index load as soon as the user commits to a
+        // search so it overlaps the debounce and the text encoder.
+        if (wants_labels)
             content_service.prepare();
         
         DefaultSearchViewFilter? filter = get_default_search_filter();
         string? normalized = ContentSearch.normalize_query(actions.text.value);
         
-        if (filter != null && content_search_available() && normalized != null) {
+        if (filter != null && wants_labels && normalized != null) {
             // Keep the previous result set on screen while the debounced content
             // query runs.  Applying the keyword-only predicate here would blank
             // the page and then relayout again when the content results land.
@@ -1271,8 +1439,9 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             return;
         }
         
-        // No content query: clear the content union and apply keyword filtering
-        // immediately, as before.
+        // No label query for this scope: clear the content union and apply the
+        // keyword/OCR filtering immediately.  Text in photos updates without a
+        // pending state.
         content_searching = false;
         content_service.reset_query_state();
         content_query = null;
@@ -1288,6 +1457,150 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         update();
         update_content_status();
         refresh_current_page_content_sort();
+    }
+    
+    private bool scope_uses_labels(SearchScope scope) {
+        return scope == SearchScope.EVERYTHING
+            || scope == SearchScope.VISUAL_LABELS
+            || scope == SearchScope.TEXT_AND_LABELS;
+    }
+    
+    private bool ocr_search_available() {
+        return (Analysis.get_capabilities() & Spit.MediaAnalysis.Capabilities.OCR) != 0;
+    }
+    
+    private static string scope_to_config(SearchScope scope) {
+        switch (scope) {
+            case SearchScope.TEXT_IN_PHOTOS:
+                return "text";
+            
+            case SearchScope.VISUAL_LABELS:
+                return "labels";
+            
+            case SearchScope.TEXT_AND_LABELS:
+                return "text_and_labels";
+            
+            case SearchScope.EVERYTHING:
+            default:
+                return "everything";
+        }
+    }
+    
+    private static SearchScope scope_from_config(string? value) {
+        if (value == "text")
+            return SearchScope.TEXT_IN_PHOTOS;
+        if (value == "labels")
+            return SearchScope.VISUAL_LABELS;
+        if (value == "text_and_labels")
+            return SearchScope.TEXT_AND_LABELS;
+        
+        return SearchScope.EVERYTHING;
+    }
+    
+    /**
+     * Returns the requested scope, downgraded to Everything when a provider it
+     * needs is not available.  A stale stored scope is persisted as Everything
+     * so a later restart does not keep falling back.
+     */
+    private SearchScope get_effective_search_scope() {
+        SearchScope scope = scope_from_config(Config.get_instance().get_search_scope());
+        bool ocr = ocr_search_available();
+        bool labels = content_search_available();
+        SearchScope effective = scope;
+        
+        if (scope == SearchScope.TEXT_IN_PHOTOS && !ocr)
+            effective = SearchScope.EVERYTHING;
+        else if (scope == SearchScope.VISUAL_LABELS && !labels)
+            effective = SearchScope.EVERYTHING;
+        else if (scope == SearchScope.TEXT_AND_LABELS && !(ocr && labels))
+            effective = SearchScope.EVERYTHING;
+        
+        if (effective != scope)
+            Config.get_instance().set_search_scope(scope_to_config(effective));
+        
+        return effective;
+    }
+    
+    private void setup_search_scope_control() {
+        Gtk.HBox box = new Gtk.HBox(false, 4);
+        Gtk.Label label = new Gtk.Label(_("Search:"));
+        label.set_alignment(0, 0.5f);
+        box.pack_start(label, false, false, 0);
+        
+        search_scope_combo = new Gtk.ComboBox();
+        search_scope_store = new Gtk.ListStore(2, typeof(int), typeof(string));
+        search_scope_combo.set_model(search_scope_store);
+        Gtk.CellRendererText renderer = new Gtk.CellRendererText();
+        search_scope_combo.pack_start(renderer, true);
+        search_scope_combo.add_attribute(renderer, "text", 1);
+        search_scope_combo.changed.connect(on_search_scope_changed);
+        search_scope_combo.set_tooltip_text(
+            _("Choose whether text searches look at photo text, visual labels or both"));
+        box.pack_start(search_scope_combo, false, false, 0);
+        
+        search_scope_item = new Gtk.ToolItem();
+        search_scope_item.add(box);
+        search_scope_item.visible = false;
+    }
+    
+    private void rebuild_search_scope_control() {
+        if (search_scope_item == null)
+            return;
+        
+        bool ocr = ocr_search_available();
+        bool labels = content_search_available();
+        scope_built = true;
+        scope_had_ocr = ocr;
+        scope_had_labels = labels;
+        search_scope_item.visible = ocr || labels;
+        if (!search_scope_item.visible) {
+            rebuilding_search_scope = true;
+            search_scope_store.clear();
+            search_scope_options.clear();
+            rebuilding_search_scope = false;
+            
+            return;
+        }
+        
+        rebuilding_search_scope = true;
+        search_scope_store.clear();
+        search_scope_options.clear();
+        
+        add_search_scope_option(_("Everything"), SearchScope.EVERYTHING);
+        if (ocr)
+            add_search_scope_option(_("Text in photos"), SearchScope.TEXT_IN_PHOTOS);
+        if (labels)
+            add_search_scope_option(_("Visual labels"), SearchScope.VISUAL_LABELS);
+        if (ocr && labels)
+            add_search_scope_option(_("Text + labels"), SearchScope.TEXT_AND_LABELS);
+        
+        SearchScope effective = get_effective_search_scope();
+        int active = search_scope_options.index_of(effective);
+        search_scope_combo.set_active(active >= 0 ? active : 0);
+        rebuilding_search_scope = false;
+    }
+    
+    private void add_search_scope_option(string label, SearchScope scope) {
+        Gtk.TreeIter iter;
+        search_scope_store.append(out iter);
+        search_scope_store.set(iter, 0, (int) scope, 1, label, -1);
+        search_scope_options.add(scope);
+    }
+    
+    private void on_search_scope_changed() {
+        if (rebuilding_search_scope)
+            return;
+        
+        int active = search_scope_combo.get_active();
+        if (active < 0 || active >= search_scope_options.size)
+            return;
+        
+        SearchScope scope = search_scope_options[active];
+        Config.get_instance().set_search_scope(scope_to_config(scope));
+        
+        // Treat a scope change like a new query: cancel stale label work and
+        // reapply the predicate in one pass.
+        on_search_text_changed();
     }
     
     private void setup_content_sensitivity_control() {
@@ -1385,6 +1698,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             return;
         if (response.serial < content_serial)
             return;
+        if (!scope_uses_labels(get_effective_search_scope()))
+            return;
         
         content_serial = response.serial;
         content_searching = false;
@@ -1428,6 +1743,17 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     }
     
     private void on_content_plugin_activation(Spit.Pluggable pluggable, bool enabled) {
+        SearchScope stored = scope_from_config(Config.get_instance().get_search_scope());
+        SearchScope effective = get_effective_search_scope();
+        if (stored != effective) {
+            scope_fallback_notice = _("Search scope changed because a provider was disabled");
+        }
+        
+        rebuild_search_scope_control();
+        DefaultSearchViewFilter? current_filter = get_default_search_filter();
+        if (current_filter != null)
+            current_filter.invalidate_ocr_cache();
+        
         if (!content_search_available()) {
             cancel_content_search_timeout();
             content_searching = false;
@@ -1436,14 +1762,25 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             last_content_ids = null;
             content_service.reset_query_state();
             
-            DefaultSearchViewFilter? filter = get_default_search_filter();
-            if (filter != null) {
-                filter.set_search_pending(false);
-                filter.clear_content_search_matches();
-                filter.refresh();
+            if (current_filter != null) {
+                current_filter.set_search_pending(false);
+                current_filter.clear_content_search_matches();
             }
-            
-            refresh_current_page_content_sort();
+        }
+        
+        if (current_filter != null)
+            current_filter.refresh();
+        
+        refresh_current_page_content_sort();
+        update_content_status();
+    }
+    
+    private void on_ocr_index_changed() {
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        if (filter != null) {
+            filter.invalidate_ocr_cache();
+            if (!filter.is_search_pending() && filter.has_search_filter())
+                filter.refresh();
         }
         
         update_content_status();
@@ -1465,21 +1802,33 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         if (content_status == null)
             return;
         
+        bool ocr = ocr_search_available();
+        bool labels = content_search_available();
         bool has_text = !is_string_empty(actions.text.value);
         DefaultSearchViewFilter? filter = get_default_search_filter();
+        SearchScope scope = get_effective_search_scope();
         
-        if (filter == null || !content_search_available()) {
+        if (!scope_built || scope_had_ocr != ocr || scope_had_labels != labels)
+            rebuild_search_scope_control();
+        
+        if (filter == null || (!ocr && !labels)) {
             content_sensitivity_item.visible = false;
             content_status.visible = false;
             
             return;
         }
         
-        content_sensitivity_item.visible = true;
-        content_sensitivity_combo.set_active((int) content_service.get_sensitivity());
+        content_sensitivity_item.visible = labels;
+        if (labels)
+            content_sensitivity_combo.set_active((int) content_service.get_sensitivity());
         
         if (!has_text) {
-            content_status.visible = false;
+            if (scope_fallback_notice != null) {
+                content_status.set_text(scope_fallback_notice);
+                content_status.visible = true;
+            } else {
+                content_status.visible = false;
+            }
             
             return;
         }
@@ -1498,14 +1847,44 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             return;
         }
         
-        int total_photos = PhotoTable.get_instance().get_row_count();
-        int analysed = PhotoEmbeddingTable.get_instance().count();
-        if (total_photos > 0 && analysed < total_photos) {
-            content_status.set_text(_("Content search: %d of %d photos analysed").printf(
-                analysed, total_photos));
-            content_status.visible = true;
+        if (ocr && scope != SearchScope.VISUAL_LABELS) {
+            Analysis.OcrIndexer indexer = Analysis.OcrIndexer.get_instance();
+            if (indexer.is_active() && indexer.get_total() > 0) {
+                content_status.set_text(_("Recognizing text: %d of %d photos").printf(
+                    indexer.get_completed(), indexer.get_total()));
+                content_status.visible = true;
+                
+                return;
+            }
             
-            return;
+            int failed = indexer.get_failed_count();
+            if (failed > 0) {
+                content_status.set_text(_("OCR failed for %d photo(s)").printf(failed));
+                content_status.visible = true;
+                
+                return;
+            }
+            
+            string? engine_key = indexer.get_active_engine_key();
+            if (engine_key != null
+                && !OcrLineTable.get_instance().has_any(engine_key)) {
+                content_status.set_text(_("No text index yet — scan the library"));
+                content_status.visible = true;
+                
+                return;
+            }
+        }
+        
+        if (labels && scope != SearchScope.TEXT_IN_PHOTOS) {
+            int total_photos = PhotoTable.get_instance().get_row_count();
+            int analysed = PhotoEmbeddingTable.get_instance().count();
+            if (total_photos > 0 && analysed < total_photos) {
+                content_status.set_text(_("Content search: %d of %d photos analysed").printf(
+                    analysed, total_photos));
+                content_status.visible = true;
+                
+                return;
+            }
         }
         
         content_status.visible = false;
@@ -1619,6 +1998,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         RatingFilter filter = (RatingFilter) actions.rating.current_value;
         search_filter.set_rating_filter(filter);
         update_rating_stars(filter);
+        search_filter.set_search_scope(get_effective_search_scope());
         
         // Ticket #3290, part III - check the current criteria
         // and show or hide widgets as needed.

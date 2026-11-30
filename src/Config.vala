@@ -1097,6 +1097,18 @@ public class Config {
     public const string STRING_CONTENT_SEARCH_SENSITIVITY =
         PATH_SHOTBETTER_PREFS + "/search/content_sensitivity";
     
+    public const string STRING_SEARCH_SCOPE =
+        PATH_SHOTBETTER_PREFS + "/search/scope";
+    
+    public string get_search_scope() {
+        return get_string(STRING_SEARCH_SCOPE, "everything");
+    }
+    
+    public void set_search_scope(string value) {
+        set_string(STRING_SEARCH_SCOPE, value);
+        string_changed(STRING_SEARCH_SCOPE, value);
+    }
+    
     public string get_content_search_sensitivity() {
         return get_string(STRING_CONTENT_SEARCH_SENSITIVITY, "balanced");
     }

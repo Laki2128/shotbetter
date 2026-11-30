@@ -137,6 +137,19 @@ public class OcrIndexer : Object {
     public int get_total() {
         return batch_total;
     }
+    
+    /**
+     * Number of photos in the recorded batch statuses that ended in FAILED.
+     */
+    public int get_failed_count() {
+        int count = 0;
+        foreach (OcrStatus status in statuses.values) {
+            if (status == OcrStatus.FAILED)
+                count++;
+        }
+        
+        return count;
+    }
 
     public Spit.MediaAnalysis.Descriptor? get_batch_descriptor() {
         return batch_descriptor;
@@ -145,7 +158,20 @@ public class OcrIndexer : Object {
     public string? get_batch_engine_key() {
         return batch_engine_key;
     }
-
+    
+    /**
+     * Returns the engine key search should read for the one active OCR
+     * provider, whether or not a scan is currently running.  Returns null when
+     * no OCR provider is enabled.
+     */
+    public string? get_active_engine_key() {
+        Spit.MediaAnalysis.Descriptor? descriptor = resolve_descriptor();
+        if (descriptor == null)
+            return null;
+        
+        return get_scan_key(descriptor);
+    }
+    
     /**
      * Called by the import pipeline.  Automatic work is skipped when no OCR
      * provider is enabled or its auto_import setting is off.
