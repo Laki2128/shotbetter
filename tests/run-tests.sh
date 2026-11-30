@@ -66,10 +66,26 @@ if ! "$VALAC" \
     exit 1
 fi
 
-echo "Running tests ..."
-if [ -n "$RUNTIME_LIBS" ]; then
-    LD_LIBRARY_PATH="$RUNTIME_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-        "$BUILD_DIR/contentsearch-test"
-else
-    "$BUILD_DIR/contentsearch-test"
+echo "Compiling OCR tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+OCR_COMPILE_LOG="$BUILD_DIR/ocr-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    -o "$BUILD_DIR/ocr-test" \
+    "$ROOT/tests/ocr-test.vala" \
+    "$ROOT/plugins/shotbetter-ocr-tesseract/OcrTsvParser.vala" >"$OCR_COMPILE_LOG" 2>&1; then
+    cat "$OCR_COMPILE_LOG" >&2
+    echo "OCR test compilation failed." >&2
+    exit 1
 fi
+
+run_test() {
+    if [ -n "$RUNTIME_LIBS" ]; then
+        LD_LIBRARY_PATH="$RUNTIME_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$1"
+    else
+        "$1"
+    fi
+}
+
+echo "Running tests ..."
+run_test "$BUILD_DIR/contentsearch-test"
+run_test "$BUILD_DIR/ocr-test"
