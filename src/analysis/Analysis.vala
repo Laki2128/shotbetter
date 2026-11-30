@@ -28,6 +28,31 @@ public void terminate() {
 }
 
 /**
+ * Returns every enabled OCR provider, sorted by name.  Only one of these may be
+ * active at a time; OcrIndexer picks a single descriptor for a batch and logs
+ * if a stale configuration somehow left more than one enabled.
+ */
+public Gee.Collection<Spit.MediaAnalysis.Descriptor> get_ocr_descriptors() {
+    return get_analyzers(Spit.MediaAnalysis.Capabilities.OCR);
+}
+
+/**
+ * Returns the scan-ledger key for a provider.  Providers that care about the
+ * engine version, language or preprocessing revision implement ScanKey;
+ * everything else is identified by its pluggable ID.
+ */
+public string get_scan_key(Spit.MediaAnalysis.Descriptor descriptor) {
+    Spit.MediaAnalysis.ScanKey? scan_key = descriptor as Spit.MediaAnalysis.ScanKey;
+    if (scan_key != null) {
+        string key = scan_key.get_scan_key();
+        if (!is_string_empty(key))
+            return key;
+    }
+
+    return descriptor.get_id();
+}
+
+/**
  * Returns every enabled analysis provider, optionally restricted to providers
  * that implement at least one of the requested capabilities.
  */
@@ -112,6 +137,47 @@ public Spit.MediaAnalysis.TextEmbedding? embed_text(string query,
 }
 
 /**
+ * Runs one provider over one item and returns its results.  This is the
+ * single-provider path used by background indexers that must resolve exactly
+ * one active engine, for example OCR.
+ *
+ * This method blocks and must be called from a worker thread, not the GTK main
+ * loop.  It deliberately does not persist anything.
+ */
+public Gee.Collection<Spit.MediaAnalysis.Result> analyze_with(
+    Spit.MediaAnalysis.Descriptor descriptor, Spit.MediaAnalysis.MediaItem item,
+    Cancellable? cancellable = null) {
+    Gee.ArrayList<Spit.MediaAnalysis.Result> results =
+        new Gee.ArrayList<Spit.MediaAnalysis.Result>();
+
+    if (cancellable != null && cancellable.is_cancelled())
+        return results;
+
+    if (!descriptor.supports(item))
+        return results;
+
+    AnalysisHost host = new AnalysisHost(descriptor, cancellable);
+    try {
+        Spit.MediaAnalysis.Result[]? item_results = descriptor.analyze(item, host);
+        if (item_results == null)
+            return results;
+
+        foreach (Spit.MediaAnalysis.Result result in item_results) {
+            if (result == null)
+                continue;
+
+            result.provider_id = descriptor.get_id();
+            results.add(result);
+        }
+    } catch (Error err) {
+        warning("Media analysis provider %s failed on %s: %s", descriptor.get_id(),
+            item.file.get_path(), err.message);
+    }
+
+    return results;
+}
+
+/**
  * Runs every matching provider over one item and returns their results.
  *
  * This method blocks and must be called from a worker thread, not the GTK main
@@ -128,26 +194,7 @@ public Gee.Collection<Spit.MediaAnalysis.Result> analyze(Spit.MediaAnalysis.Medi
         if (cancellable != null && cancellable.is_cancelled())
             break;
 
-        if (!descriptor.supports(item))
-            continue;
-
-        AnalysisHost host = new AnalysisHost(descriptor, cancellable);
-        try {
-            Spit.MediaAnalysis.Result[]? item_results = descriptor.analyze(item, host);
-            if (item_results == null)
-                continue;
-
-            foreach (Spit.MediaAnalysis.Result result in item_results) {
-                if (result == null)
-                    continue;
-
-                result.provider_id = descriptor.get_id();
-                results.add(result);
-            }
-        } catch (Error err) {
-            warning("Media analysis provider %s failed on %s: %s", descriptor.get_id(),
-                item.file.get_path(), err.message);
-        }
+        results.add_all(analyze_with(descriptor, item, cancellable));
     }
 
     return results;

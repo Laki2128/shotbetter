@@ -337,6 +337,13 @@ public class PhotoTable : DatabaseTable {
             GLib.warning("Unable to remove content-search data for reimported photo: %s",
                 err.message);
         }
+
+        try {
+            OcrLineTable.get_instance().remove_for_photo(row.photo_id);
+            OcrScanTable.get_instance().remove_for_photo(row.photo_id);
+        } catch (DatabaseError err) {
+            GLib.warning("Unable to remove OCR data for reimported photo: %s", err.message);
+        }
     }
 
     public bool master_exif_updated(PhotoID photoID, int64 filesize, long timestamp, 
@@ -555,6 +562,13 @@ public class PhotoTable : DatabaseTable {
             GLib.warning("Unable to copy faces for duplicated photo: %s", err.message);
         }
         
+        try {
+            OcrLineTable.get_instance().copy_for_photo(photo_id, duplicate_id);
+            OcrScanTable.get_instance().copy_for_photo(photo_id, duplicate_id);
+        } catch (DatabaseError err) {
+            GLib.warning("Unable to copy OCR data for duplicated photo: %s", err.message);
+        }
+
         return duplicate_id;
     }
     
@@ -606,6 +620,14 @@ public class PhotoTable : DatabaseTable {
                 GLib.warning("Unable to remove content-search data for %s: %s",
                     file.get_path(), err.message);
             }
+
+            try {
+                OcrLineTable.get_instance().remove_for_photo(photo_id);
+                OcrScanTable.get_instance().remove_for_photo(photo_id);
+            } catch (DatabaseError err) {
+                GLib.warning("Unable to remove OCR data for %s: %s", file.get_path(),
+                    err.message);
+            }
         }
         
         Sqlite.Statement stmt;
@@ -632,6 +654,8 @@ public class PhotoTable : DatabaseTable {
         PhotoEmbeddingTable.get_instance().remove_for_photo(photo_id);
         LabelScanTable.get_instance().remove_for_photo(photo_id);
         SearchRejectionTable.get_instance().remove_for_photo(photo_id);
+        OcrLineTable.get_instance().remove_for_photo(photo_id);
+        OcrScanTable.get_instance().remove_for_photo(photo_id);
         delete_by_id(photo_id.id);
     }
     

@@ -120,6 +120,12 @@ public class Result : Object {
     public double box_y { get; private set; }
     public double box_width { get; private set; }
     public double box_height { get; private set; }
+    // Optional document structure for text results.  OCR providers that expose
+    // block/paragraph/line grouping set these; the host uses them to build
+    // readable paragraphs.  A negative value means "not supplied".
+    public int block_index { get; private set; }
+    public int paragraph_index { get; private set; }
+    public int line_index { get; private set; }
     // Optional face landmarks as normalized x/y pairs (five points in the order
     // left eye, right eye, nose, left mouth corner, right mouth corner).
     public double[]? landmarks { get; private set; }
@@ -133,7 +139,8 @@ public class Result : Object {
         string? language = null, double[]? embedding = null,
         double box_x = -1.0, double box_y = -1.0, double box_width = -1.0,
         double box_height = -1.0, double[]? landmarks = null,
-        string? model_id = null) {
+        string? model_id = null, int block_index = -1, int paragraph_index = -1,
+        int line_index = -1) {
         this.kind = kind;
         this.value = value;
         this.confidence = confidence;
@@ -145,6 +152,9 @@ public class Result : Object {
         this.box_height = box_height;
         this.landmarks = landmarks;
         this.model_id = model_id;
+        this.block_index = block_index;
+        this.paragraph_index = paragraph_index;
+        this.line_index = line_index;
     }
 
     public bool has_box() {
@@ -156,8 +166,10 @@ public class Result : Object {
     }
 
     public static Result text_block(string text, double confidence, double x, double y,
-        double width, double height, string? language = null) {
-        return new Result(ResultKind.TEXT, text, confidence, language, null, x, y, width, height);
+        double width, double height, string? language = null, int block_index = -1,
+        int paragraph_index = -1, int line_index = -1) {
+        return new Result(ResultKind.TEXT, text, confidence, language, null, x, y, width,
+            height, null, null, block_index, paragraph_index, line_index);
     }
 
     public static Result object_label(string label, double confidence = 0.0) {
@@ -247,6 +259,17 @@ public class TextEmbedding : Object {
  */
 public interface TextQuery : Object {
     public abstract TextEmbedding? embed_text(string query, Cancellable? cancellable) throws Error;
+}
+
+/**
+ * Optional interface for analysis providers that need a per-configuration scan
+ * ledger.  OCR providers return a key such as
+ * "tesseract-5.5.0|eng|prep2" so changing the engine, language or preprocessing
+ * revision causes photos to be scanned again.  The host falls back to the
+ * pluggable ID when this interface is absent or returns an empty key.
+ */
+public interface ScanKey : Object {
+    public abstract string get_scan_key();
 }
 
 /**

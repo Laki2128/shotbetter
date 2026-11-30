@@ -79,6 +79,13 @@ private class ModuleRep {
     }
 }
 
+// When an older settings file has several pluggables in one exclusive group
+// enabled, keep a deterministic choice instead of depending on hash-table
+// order.  Tesseract is preferred because it has the lighter dependency set.
+private const string[] EXCLUSIVE_GROUP_PREFERENCE_IDS = {
+    "org.laki.shotbetter.ocr.tesseract"
+};
+
 private class PluggableRep {
     public Spit.Pluggable pluggable { get; private set; }
     public string id { get; private set; }
@@ -212,6 +219,73 @@ public void register_extension_point(Type type, string name, string? icon_name, 
         pluggable_rep.activate();
         Notifier.get_instance().pluggable_activation(pluggable_rep.pluggable, pluggable_rep.is_enabled());
     }
+
+    // A settings file written by an older build may have both members of an
+    // exclusive group enabled.  Normalise now that their activation states are
+    // known, then refresh the notification so the UI sees the final state.
+    normalize_exclusive_groups();
+}
+
+private string? get_exclusive_group(Spit.Pluggable pluggable) {
+    Spit.ExclusiveGroup? group = pluggable as Spit.ExclusiveGroup;
+    if (group == null)
+        return null;
+
+    string name = group.get_exclusive_group();
+
+    return is_string_empty(name) ? null : name;
+}
+
+private void normalize_exclusive_groups() {
+    Gee.HashMap<string, Gee.ArrayList<PluggableRep>> groups =
+        new Gee.HashMap<string, Gee.ArrayList<PluggableRep>>();
+    foreach (PluggableRep pluggable_rep in pluggable_table.values) {
+        if (!pluggable_rep.activated || !pluggable_rep.is_enabled())
+            continue;
+
+        string? group = get_exclusive_group(pluggable_rep.pluggable);
+        if (group == null)
+            continue;
+
+        Gee.ArrayList<PluggableRep>? members = groups.get(group);
+        if (members == null) {
+            members = new Gee.ArrayList<PluggableRep>();
+            groups.set(group, members);
+        }
+        members.add(pluggable_rep);
+    }
+
+    foreach (string group in groups.keys) {
+        Gee.ArrayList<PluggableRep> members = groups.get(group);
+        if (members.size < 2)
+            continue;
+
+        PluggableRep keep = members[0];
+        foreach (PluggableRep member in members) {
+            if (member.id.collate(keep.id) < 0)
+                keep = member;
+        }
+        foreach (string preferred_id in EXCLUSIVE_GROUP_PREFERENCE_IDS) {
+            foreach (PluggableRep member in members) {
+                if (member.id == preferred_id) {
+                    keep = member;
+                    break;
+                }
+            }
+            if (keep.id == preferred_id)
+                break;
+        }
+
+        foreach (PluggableRep member in members) {
+            if (member == keep)
+                continue;
+
+            warning("Disabling %s: exclusive group \"%s\" already has %s enabled",
+                member.id, group, keep.id);
+            if (member.set_enabled(false))
+                Notifier.get_instance().pluggable_activation(member.pluggable, false);
+        }
+    }
 }
 
 public Gee.Collection<Spit.Pluggable> get_pluggables(bool include_disabled = false) {
@@ -327,8 +401,31 @@ public void set_pluggable_enabled(string id, bool enabled) {
     if (pluggable_rep == null || !pluggable_rep.activated)
         return;
 
+    // Enforce the exclusive group before enabling the requested pluggable so
+    // persisted state and activation callbacks are consistent for both rows.
+    if (enabled)
+        disable_exclusive_siblings(pluggable_rep);
+
     if (pluggable_rep.set_enabled(enabled))
         Notifier.get_instance().pluggable_activation(pluggable_rep.pluggable, enabled);
+}
+
+private void disable_exclusive_siblings(PluggableRep target) {
+    string? group = get_exclusive_group(target.pluggable);
+    if (group == null)
+        return;
+
+    foreach (PluggableRep pluggable_rep in pluggable_table.values) {
+        if (pluggable_rep == target || !pluggable_rep.activated || !pluggable_rep.is_enabled())
+            continue;
+
+        if (get_exclusive_group(pluggable_rep.pluggable) != group)
+            continue;
+
+        if (pluggable_rep.set_enabled(false)) {
+            Notifier.get_instance().pluggable_activation(pluggable_rep.pluggable, false);
+        }
+    }
 }
 
 public File get_pluggable_module_file(Spit.Pluggable pluggable) {

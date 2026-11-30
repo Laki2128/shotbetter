@@ -320,6 +320,15 @@ private VerifyResult upgrade_database(int version) {
 
     version = 18;
 
+    //
+    // Version 18 (tables only, no SCHEMA_VERSION bump):
+    // * Added OcrLineTable for recognized lines, boxes, confidence and
+    //   paragraph indices, plus its FTS5 trigram side table.
+    // * Added OcrScanTable so each photo is scanned once per OCR engine key.
+    // Both tables are created on demand by their table classes; existing
+    // ocr_text columns from the removed built-in OCR feature stay unused.
+    //
+
     assert(version == DatabaseTable.SCHEMA_VERSION);
     VersionTable.get_instance().update_version(version, Resources.APP_VERSION);
     

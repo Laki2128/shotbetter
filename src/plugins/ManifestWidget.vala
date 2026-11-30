@@ -56,7 +56,38 @@ public class ManifestWidgetMediator {
         settings_button.clicked.connect(on_settings);
         list.get_selection().changed.connect(on_selection_changed);
 
+        add_exclusivity_note();
+
         update_button_sensitivity();
+    }
+
+    // The host enforces exclusive groups, but users still need to know why
+    // toggling one OCR engine clears another row.
+    private void add_exclusivity_note() {
+        bool has_ocr_group = false;
+        bool has_exclusive_group = false;
+        foreach (Spit.Pluggable pluggable in get_pluggables(true)) {
+            Spit.ExclusiveGroup? group = pluggable as Spit.ExclusiveGroup;
+            if (group == null || is_string_empty(group.get_exclusive_group()))
+                continue;
+
+            has_exclusive_group = true;
+            if (group.get_exclusive_group() == "ocr")
+                has_ocr_group = true;
+        }
+
+        if (!has_exclusive_group)
+            return;
+
+        Gtk.Label note = new Gtk.Label(has_ocr_group
+            ? _("Only one OCR engine can be enabled.")
+            : _("Plugins in the same exclusive group cannot be enabled together."));
+        note.set_line_wrap(true);
+        note.set_alignment(0.0f, 0.5f);
+
+        Gtk.Box container = builder.get_object("plugin-manifest") as Gtk.Box;
+        if (container != null)
+            container.pack_start(note, false, false, 4);
     }
 
     ~ManifestWidgetMediator() {
@@ -421,8 +452,25 @@ private class ManifestListView : Gtk.TreeView {
         enabled = !enabled;
         set_pluggable_enabled(id, enabled);
 
-        store.set(iter, Column.ENABLED, enabled);
+        // Enabling one member of an exclusive group also disables its sibling.
+        // Refresh every row so the sibling's checkbox clears immediately.
+        refresh_enabled_states();
         queue_draw();
+    }
+
+    private void refresh_enabled_states() {
+        store.foreach((model, path, iter) => {
+            unowned string row_id;
+            store.get(iter, Column.ID, out row_id);
+            if (row_id == null)
+                return false;
+
+            bool row_enabled;
+            if (get_pluggable_enabled(row_id, out row_enabled))
+                store.set(iter, Column.ENABLED, row_enabled);
+
+            return false;
+        });
     }
 }
 

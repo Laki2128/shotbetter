@@ -170,6 +170,16 @@ public interface Configurable : Object {
 }
 
 /**
+ * Optional interface for pluggables that must not be enabled at the same time
+ * as another pluggable in the same group.  The host enforces the rule whenever
+ * a plugin is enabled and again when extension points are registered at
+ * startup, so a stale settings file cannot leave two engines active.
+ */
+public interface ExclusiveGroup : Object {
+    public abstract string get_exclusive_group();
+}
+
+/**
  * A structure holding an assortment of information about a {@link Pluggable}.
  */
 public struct PluggableInfo {

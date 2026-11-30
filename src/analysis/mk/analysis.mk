@@ -13,7 +13,8 @@ UNIT_DIR := analysis
 UNIT_FILES := \
 	FaceIndexer.vala \
 	FaceClusterer.vala \
-	LabelIndexer.vala
+	LabelIndexer.vala \
+	OcrIndexer.vala
 
 # Any unit this unit relies upon (and should be initialized before it's initialized) should
 # be listed here using its Vala namespace.

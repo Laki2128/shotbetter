@@ -18,6 +18,8 @@ UNIT_FILES := \
     FaceConstraintTable.vala \
     PhotoEmbeddingTable.vala \
     LabelScanTable.vala \
+    OcrLineTable.vala \
+    OcrScanTable.vala \
     SearchRejectionTable.vala \
     FaceTable.vala \
     PersonTable.vala \
