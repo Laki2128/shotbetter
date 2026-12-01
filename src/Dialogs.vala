@@ -1850,9 +1850,6 @@ public class PreferencesDialog {
         
         close_button = builder.get_object("close_button") as Gtk.Button;
         
-        photo_editor_combo = builder.get_object("external_photo_editor_combo") as Gtk.ComboBox;
-        raw_editor_combo = builder.get_object("external_raw_editor_combo") as Gtk.ComboBox;
-        
         Gtk.Label pattern_help = builder.get_object("pattern_help") as Gtk.Label;
 
         // Ticket #3162 - Move dir pattern blurb into Gnome help. 
@@ -2548,6 +2545,11 @@ public class PreferencesDialog {
         
         content.pack_start(build_blocked_folders_section(), false, false, 0);
         
+        Gtk.HSeparator editor_separator = new Gtk.HSeparator();
+        content.pack_start(editor_separator, false, false, 0);
+        
+        content.pack_start(build_external_editors_section(), false, false, 0);
+        
         // Keep both sections in one scrollable page so neither is clipped when
         // the preferences window is short.
         Gtk.Viewport viewport = new Gtk.Viewport(null, null);
@@ -2562,6 +2564,49 @@ public class PreferencesDialog {
         scrolled.show_all();
         
         refresh_sidebar_order();
+    }
+    
+    private Gtk.Widget build_external_editors_section() {
+        Gtk.VBox page = new Gtk.VBox(false, 8);
+        
+        Gtk.Label heading = new Gtk.Label(null);
+        heading.set_markup("<b>%s</b>".printf(_("External Editors")));
+        heading.set_alignment(0, 0.5f);
+        page.pack_start(heading, false, false, 0);
+        
+        Gtk.Label note = new Gtk.Label(
+            _("Choose the applications used to open photos and RAW files."));
+        note.set_line_wrap(true);
+        note.set_alignment(0, 0.5f);
+        page.pack_start(note, false, false, 0);
+        
+        Gtk.Table table = new Gtk.Table(2, 2, false);
+        table.set_row_spacing(0, 6);
+        table.set_col_spacing(1, 8);
+        
+        Gtk.Label photo_label = new Gtk.Label.with_mnemonic(_("E_xternal photo editor:"));
+        photo_label.set_alignment(0, 0.5f);
+        
+        photo_editor_combo = new Gtk.ComboBox();
+        photo_label.set_mnemonic_widget(photo_editor_combo);
+        table.attach(photo_label, 0, 1, 0, 1, Gtk.AttachOptions.FILL,
+            Gtk.AttachOptions.FILL, 0, 0);
+        table.attach(photo_editor_combo, 1, 2, 0, 1,
+            Gtk.AttachOptions.FILL | Gtk.AttachOptions.EXPAND, Gtk.AttachOptions.FILL, 0, 0);
+        
+        Gtk.Label raw_label = new Gtk.Label.with_mnemonic(_("External _RAW editor:"));
+        raw_label.set_alignment(0, 0.5f);
+        
+        raw_editor_combo = new Gtk.ComboBox();
+        raw_label.set_mnemonic_widget(raw_editor_combo);
+        table.attach(raw_label, 0, 1, 1, 2, Gtk.AttachOptions.FILL,
+            Gtk.AttachOptions.FILL, 0, 0);
+        table.attach(raw_editor_combo, 1, 2, 1, 2,
+            Gtk.AttachOptions.FILL | Gtk.AttachOptions.EXPAND, Gtk.AttachOptions.FILL, 0, 0);
+        
+        page.pack_start(table, false, false, 0);
+        
+        return page;
     }
     
     private Gtk.Widget build_sidebar_section() {
