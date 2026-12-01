@@ -95,13 +95,55 @@ The practical verification loop is:
    (needs a display or `xvfb-run`); it upgrades a version-12 fixture and
    performs a real `--import`.
 4. For UI or import changes, exercise the feature with `--datadir` pointed at
-   a throwaway directory.
+   a throwaway directory. Use the Xephyr workflow below when the UI needs
+   clicking or typing.
 5. `tools/perf-bench.sh` prints a startup/RSS table for 5k and 50k synthetic
    catalogues plus the pure-logic probes in `tests/perf-test.vala`.  Use
    `--datadir <copy>` to time an existing library; never point it at the real
    library.
 6. Do not commit generated `.c`, `.o`, `.so`, `.vapi`, `.h`, packaging output,
    or the local build environment; `.gitignore` already covers them.
+
+### Nested X server (Xephyr) GUI testing
+
+For UI changes, drive a real GTK window in the background without taking over
+the user's pointer. Start a nested X server on a spare display and point both
+Shotbetter and the input helper at it:
+
+```sh
+Xephyr :2 -screen 1280x800 -ac -br -noreset \
+    >/tmp/opencode/xephyr.log 2>&1 &
+mkdir -p /tmp/opencode/gui/home /tmp/opencode/gui/data
+HOME=/tmp/opencode/gui/home \
+XDG_CONFIG_HOME=/tmp/opencode/gui/home/.config \
+XDG_CACHE_HOME=/tmp/opencode/gui/home/.cache \
+DISPLAY=:2 \
+LD_LIBRARY_PATH=../shotbetter-buildenv/sysroot/lib \
+SHOTBETTER_LOG_FILE=/tmp/opencode/gui/app.log \
+./shotbetter --datadir=/tmp/opencode/gui/data &
+sleep 2
+
+DISPLAY=:2 import -window root /tmp/opencode/gui/shot.png
+DISPLAY=:2 tools/xephyr-drive.py windows
+DISPLAY=:2 tools/xephyr-drive.py click 120 180
+DISPLAY=:2 tools/xephyr-drive.py key Return
+DISPLAY=:2 tools/xephyr-drive.py type "sunset"
+DISPLAY=:2 tools/xephyr-drive.py focus Shotbetter
+```
+
+`tools/xephyr-drive.py` uses python3-xlib and XTEST. It can move, click, drag,
+press keys, type ASCII text, focus a window by title, and list windows.
+Screenshots use ImageMagick's `import` (or `scrot`) with `DISPLAY=:2`.
+
+- Xephyr needs an existing session display (normally `:0`) to embed its window;
+  use `Xvfb`/`xvfb-run` only when no real display is available.
+- Keep every command on the nested display. Never run XTEST against the user's
+  real `DISPLAY`; that moves their pointer and can click their windows.
+- Shotbetter is single-instance (`Unique.App` is session-wide). Close the
+  normal app first, or run the nested instance in an isolated session if it
+  refuses to start.
+- Tear down the app and Xephyr when done. Remove a stale `/tmp/.X2-lock` only
+  after confirming that no Xephyr process is using it.
 
 Gitea Actions runs on a self-hosted host-mode runner on this machine
 (`tools/setup-gitea-runner.sh`, label `debian-trixie`). The repository
