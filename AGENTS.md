@@ -156,6 +156,13 @@ publishes `.deb`, `.rpm`, `.AppImage`, portable and source tarballs through
 AppImage from the portable runtime bundle and needs `appimagetool`. See
 `BUILDING.md` for the runner setup and `CI.md` for the day-to-day guide.
 
+The repository is mirrored to GitHub (`github` remote,
+`github.com/Laki2128/shotbetter`). `.github/workflows/ci.yml` re-runs the
+pure-logic tests and the hygiene checks there on GitHub-hosted runners for
+branches and pull requests; it cannot build the application because the legacy
+toolchain is not available on those runners. Releases stay on Gitea. Keep the
+two CI workflows in step when adding a check.
+
 ## Repository layout
 
 ```

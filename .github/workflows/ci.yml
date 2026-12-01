@@ -1,0 +1,89 @@
+name: CI
+
+# GitHub-hosted mirror of .gitea/workflows/ci.yml.
+#
+# This repository is developed on Gitea (git.lakiweb.net) and mirrored to
+# GitHub. The Gitea runner is self-hosted and executes jobs directly as the
+# maintainer, so it deliberately skips pull requests; these jobs run on
+# GitHub-hosted runners and may therefore also build pull requests from forks.
+#
+# The application itself needs the legacy Vala 0.56 / libgee 0.6 / GTK2
+# toolchain in ../shotbetter-buildenv, which cannot be reproduced on a hosted
+# runner. Only the pure-logic test suite (which falls back to the system valac
+# and libgee 0.8) and the repository hygiene checks run here. Release packages
+# are still built and published by the Gitea release workflow.
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install Vala toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config valac libgee-0.8-dev libsqlite3-dev
+
+      - name: Show toolchain
+        run: |
+          valac --version
+          pkg-config --modversion gee-0.8 sqlite3
+
+      - name: Run pure-logic tests
+        run: ./tests/run-tests.sh
+
+  hygiene:
+    name: Repository hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Check shell syntax
+        run: |
+          bash -n build.sh
+          bash -n update-installed.sh
+          bash -n packaging/build-packages.sh
+          bash -n packaging/make-appimage.sh
+          bash -n packaging/make-offline-installer.sh
+          bash -n packaging/make-portable-bundle.sh
+          bash -n tests/run-tests.sh
+
+      - name: Reject committed build products
+        run: |
+          tracked="$(git ls-files | grep -E '\.(c|o|so)$' || true)"
+          if [ -n "$tracked" ]; then
+            echo "Generated build products must not be tracked:" >&2
+            echo "$tracked" >&2
+            exit 1
+          fi
+
+      - name: Reject merge conflict markers
+        run: |
+          if git grep -nE '^(<<<<<<< |>>>>>>> )' -- ':!po' ':!help'; then
+            echo "Resolve the conflict markers above before merging." >&2
+            exit 1
+          fi

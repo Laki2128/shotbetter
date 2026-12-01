@@ -219,12 +219,39 @@ MAX_FILES = 20
 The reverse proxy must allow the same body size; the current nginx block uses
 `client_max_body_size 512m;`.
 
+## GitHub mirror
+
+The repository is also mirrored to `github.com/Laki2128/shotbetter` and
+published with:
+
+```sh
+git push github main && git push github --tags
+```
+
+The `github` remote is a plain mirror; `origin` stays the Gitea remote and is
+the upstream for `main`. GitHub runs `.github/workflows/ci.yml` on every branch
+push, on pull requests and on manual dispatch.
+
+GitHub-hosted runners are used there, so the workflow intentionally does **not**
+try to build the application: the Vala 0.56 / libgee 0.6 / GTK2 toolchain in
+`../shotbetter-buildenv` cannot be reproduced on a hosted image. It runs the
+same two checks as the Gitea CI workflow:
+
+1. **Unit tests** — `./tests/run-tests.sh` with the distribution toolchain
+   (`valac` 0.56, `libgee-0.8`, `libsqlite3`) from Ubuntu 24.04. The test
+   runner's `GEE_0_8` fallback keeps the suite compiling there.
+2. **Repository hygiene** — shell syntax, no committed build products, no
+   merge conflict markers.
+
+Releases are still cut on Gitea only; there is no GitHub release workflow.
+
 ## Workflow files
 
-| File                          | Trigger                    | Purpose                        |
-|-------------------------------|----------------------------|--------------------------------|
-| `.gitea/workflows/ci.yml`     | push to any branch, manual | unit tests and hygiene checks  |
-| `.gitea/workflows/release.yml`| `v*` tag, manual           | build packages and publish     |
+| File                          | Trigger                      | Purpose                        |
+|-------------------------------|------------------------------|--------------------------------|
+| `.gitea/workflows/ci.yml`     | push to any branch, manual   | unit tests and hygiene checks  |
+| `.gitea/workflows/release.yml`| `v*` tag, manual             | build packages and publish     |
+| `.github/workflows/ci.yml`    | push, pull request, manual   | mirror of the Gitea CI checks  |
 
 `packaging/build-packages.sh` is the single build entry point for the release
 workflow; `packaging/make-appimage.sh` turns the portable runtime bundle into
