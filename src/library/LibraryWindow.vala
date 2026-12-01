@@ -570,6 +570,8 @@ public class LibraryWindow : AppWindow {
             hidden_sidebar_keys.add(key);
         
         Config.get_instance().set_sidebar_hidden(hidden_sidebar_keys);
+        
+        apply_sidebar_menu_visibility_to_pages();
 
         if (key == "ocr-text")
             Config.get_instance().set_show_ocr_text_branch(visible);
@@ -1872,7 +1874,27 @@ public class LibraryWindow : AppWindow {
         assert(!page_map.has_key(page));
         page_map.set(page, entry);
         
+        apply_sidebar_menu_visibility(page);
         add_to_notebook(page);
+    }
+    
+    private void apply_sidebar_menu_visibility_to_pages() {
+        foreach (Page page in page_layouts.keys)
+            apply_sidebar_menu_visibility(page);
+    }
+    
+    private void apply_sidebar_menu_visibility(Page page) {
+        Gtk.Action? events_menu = page.ui.get_action("/MenuBar/EventsMenu");
+        if (events_menu != null)
+            events_menu.visible = !hidden_sidebar_keys.contains("events");
+        
+        Gtk.Action? tags_menu = page.ui.get_action("/MenuBar/TagsMenu");
+        if (tags_menu != null)
+            tags_menu.visible = !hidden_sidebar_keys.contains("tags");
+        
+        Gtk.Action? albums_menu = page.ui.get_action("/MenuBar/AlbumsMenu");
+        if (albums_menu != null)
+            albums_menu.visible = !hidden_sidebar_keys.contains("albums");
     }
     
     private void on_destroying_page(Sidebar.PageRepresentative entry, Page page) {
