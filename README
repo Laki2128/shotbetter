@@ -1,5 +1,7 @@
 # Shotbetter
 
+[![CI](https://github.com/Laki2128/shotbetter/actions/workflows/ci.yml/badge.svg)](https://github.com/Laki2128/shotbetter/actions/workflows/ci.yml)
+
 Shotbetter is a photo manager for the GNOME desktop. It imports photos from
 your disk or camera, sorts them into events, groups them into albums, lets you
 tag and rate them, and handles basic editing, slideshows, printing and export.
@@ -297,12 +299,16 @@ git tag -a v0.10.1-4 -m "Shotbetter 0.10.1 release 4"
 ./packaging/build-packages.sh
 ```
 
-No remote is configured by default. To keep a copy on a Git host:
+The canonical remote is `origin` on Gitea, which also builds and publishes the
+release packages. A read-only mirror lives on GitHub:
 
 ```sh
-git remote add origin git@github.com:YOURUSER/shotbetter.git
-git push -u origin main --tags
+git remote add github git@github.com:Laki2128/shotbetter.git
+git push github main --tags
 ```
+
+The GitHub mirror runs the unit tests and hygiene checks from
+`.github/workflows/ci.yml`; see `CI.md` for details.
 
 ## Updating an installed build
 
