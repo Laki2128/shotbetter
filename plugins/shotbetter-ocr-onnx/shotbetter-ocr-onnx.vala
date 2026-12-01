@@ -62,6 +62,7 @@ private class OcrOnnxModule : Object, Spit.Module {
  */
 private class OcrStatus : Object {
     public string? helper_path = null;
+    public string? tier = null;
     public string? pack_path = null;
     public string? model_id = null;
     public string? language = null;
@@ -88,6 +89,9 @@ private class OcrOnnxDescriptor : Object, Spit.Pluggable,
     Spit.Configurable, Spit.ExclusiveGroup {
     public const string ID = "org.laki.shotbetter.ocr.onnx";
     private const string CONFIG_KEY_AUTO = "auto_import";
+    private const string CONFIG_KEY_TIER = "tier";
+    private const string DEFAULT_TIER = "medium";
+    private static string[] TIERS = { "low", "medium", "high" };
 
     private File module_file;
     private Mutex status_mutex = Mutex();
@@ -160,8 +164,10 @@ private class OcrOnnxDescriptor : Object, Spit.Pluggable,
             return "onnx-unavailable";
 
         string language = (status.language != null) ? status.language : "unknown";
+        string tier = (status.tier != null) ? status.tier : DEFAULT_TIER;
 
-        return "onnx-%s|%s|%s".printf(status.model_id, language, PREP_REVISION);
+        return "onnx-%s-%s|%s|%s".printf(tier, status.model_id, language,
+            PREP_REVISION);
     }
 
     public Spit.MediaAnalysis.Result[] analyze(Spit.MediaAnalysis.MediaItem item,
@@ -180,7 +186,8 @@ private class OcrOnnxDescriptor : Object, Spit.Pluggable,
         if (path == null)
             return results;
 
-        string? models_directory = find_models_directory();
+        string tier = (status.tier != null) ? status.tier : get_tier();
+        string? models_directory = find_tier_directory(tier);
         string? module_directory = get_module_directory();
 
         string[] argv = { helper };
@@ -254,6 +261,40 @@ private class OcrOnnxDescriptor : Object, Spit.Pluggable,
 
         OcrStatus status = get_status(true);
 
+        Gtk.HBox tier_row = new Gtk.HBox(false, 6);
+        Gtk.Label tier_caption = new Gtk.Label(_("Model tier:"));
+        Gtk.ComboBox tier_combo = new Gtk.ComboBox();
+        Gtk.ListStore tier_store = new Gtk.ListStore(1, typeof(string));
+        tier_combo.set_model(tier_store);
+        Gtk.CellRendererText tier_renderer = new Gtk.CellRendererText();
+        tier_combo.pack_start(tier_renderer, true);
+        tier_combo.add_attribute(tier_renderer, "text", 0);
+        tier_combo.set_tooltip_text(
+            _("Low is fastest, Medium balances size and accuracy, High uses the server models"));
+
+        string[] tier_labels = {
+            _("Low (fastest)"),
+            _("Medium (balanced)"),
+            _("High (best accuracy)")
+        };
+        for (int ctr = 0; ctr < TIERS.length; ctr++) {
+            Gtk.TreeIter iter;
+            tier_store.append(out iter);
+            tier_store.set(iter, 0, tier_labels[ctr]);
+        }
+
+        string selected_tier = (status.tier != null) ? status.tier : DEFAULT_TIER;
+        for (int ctr = 0; ctr < TIERS.length; ctr++) {
+            if (TIERS[ctr] == selected_tier) {
+                tier_combo.set_active(ctr);
+
+                break;
+            }
+        }
+
+        tier_row.pack_start(tier_caption, false, false, 0);
+        tier_row.pack_start(tier_combo, true, true, 0);
+
         Gtk.Label helper_label = new Gtk.Label("");
         helper_label.set_alignment(0.0f, 0.5f);
         helper_label.set_line_wrap(true);
@@ -284,6 +325,7 @@ private class OcrOnnxDescriptor : Object, Spit.Pluggable,
         note.set_line_wrap(true);
         note.set_alignment(0.0f, 0.5f);
 
+        box.pack_start(tier_row, false, false, 0);
         box.pack_start(helper_label, false, false, 0);
         box.pack_start(pack_label, false, false, 0);
         box.pack_start(versions_label, false, false, 0);
@@ -301,6 +343,19 @@ private class OcrOnnxDescriptor : Object, Spit.Pluggable,
                 languages_label, refreshed);
         });
 
+        tier_combo.changed.connect(() => {
+            int active = tier_combo.get_active();
+            if (active < 0 || active >= TIERS.length)
+                return;
+
+            host.set_config_string(CONFIG_KEY_TIER, TIERS[active]);
+            invalidate_status();
+
+            OcrStatus refreshed = get_status(true);
+            update_settings_labels(helper_label, pack_label, versions_label,
+                languages_label, refreshed);
+        });
+
         return box;
     }
 
@@ -312,12 +367,14 @@ private class OcrOnnxDescriptor : Object, Spit.Pluggable,
 
         if (status.available && status.pack_path != null) {
             pack_label.set_markup(GLib.Markup.escape_text(
-                _("Model pack: %s (%s, language %s)").printf(status.pack_path,
+                _("Model pack (%s): %s (%s, language %s)").printf(
+                    status.tier ?? "unknown", status.pack_path,
                     status.model_id ?? "unknown", status.language ?? "unknown")));
         } else {
+            string tier = (status.tier != null) ? status.tier : DEFAULT_TIER;
             pack_label.set_markup(GLib.Markup.escape_text(
-                _("Model pack: not found. Install a pack under %s or set SHOTBETTER_OCR_MODELS.")
-                    .printf("~/.local/share/shotbetter/models/ocr/")));
+                _("Model pack for the %s tier not found. Install it under %s or set SHOTBETTER_OCR_MODELS.")
+                    .printf(tier, "~/.local/share/shotbetter/models/ocr/")));
         }
 
         StringBuilder versions = new StringBuilder();
@@ -415,6 +472,7 @@ private class OcrOnnxDescriptor : Object, Spit.Pluggable,
 
     private OcrStatus probe_status() {
         OcrStatus status = new OcrStatus();
+        status.tier = get_tier();
         status.helper_path = find_helper();
         if (status.helper_path == null) {
             status.error = "%s not found".printf(HELPER_NAME);
@@ -422,8 +480,21 @@ private class OcrOnnxDescriptor : Object, Spit.Pluggable,
             return status;
         }
 
-        ProcessResult result = run_process({ status.helper_path, "--probe" }, null,
-            PROBE_TIMEOUT_MS);
+        string? models_directory = find_tier_directory(status.tier);
+        if (models_directory == null) {
+            status.error = _("The %s model tier is not installed.").printf(status.tier);
+
+            return status;
+        }
+
+        string[] argv = { status.helper_path, "--probe", "--models", models_directory };
+        string? module_directory = get_module_directory();
+        if (module_directory != null) {
+            argv += "--module-dir";
+            argv += module_directory;
+        }
+
+        ProcessResult result = run_process(argv, null, PROBE_TIMEOUT_MS);
         if (result.timed_out) {
             status.error = "helper probe timed out";
 
@@ -530,16 +601,43 @@ private class OcrOnnxDescriptor : Object, Spit.Pluggable,
         return null;
     }
 
-    private string? find_models_directory() {
+    /**
+     * Returns the selected tier's pack directory.  A custom pack pointed at by
+     * SHOTBETTER_OCR_MODELS overrides the tier layout; otherwise the pack must
+     * live in <base>/<tier>/ so switching tiers cannot silently use the wrong
+     * model.
+     */
+    private string? find_tier_directory(string tier) {
         string? from_environment = Environment.get_variable(MODELS_ENV);
-        if (from_environment != null && from_environment.strip() != "")
-            return from_environment.strip();
+        if (from_environment != null && from_environment.strip() != "") {
+            string directory = from_environment.strip();
+            if (is_pack_directory(directory))
+                return directory;
+
+            string candidate = Path.build_filename(directory, tier);
+            if (is_pack_directory(candidate))
+                return candidate;
+
+            return null;
+        }
+
+        foreach (string directory in find_model_bases()) {
+            string candidate = Path.build_filename(directory, tier);
+            if (is_pack_directory(candidate))
+                return candidate;
+        }
+
+        return null;
+    }
+
+    private string[] find_model_bases() {
+        string[] bases = new string[0];
 
         string? module_directory = get_module_directory();
         if (module_directory != null) {
             string module_models = Path.build_filename(module_directory, "models");
             if (FileUtils.test(module_models, FileTest.IS_DIR))
-                return module_models;
+                bases += module_models;
 
             string? plugins_directory = Path.get_dirname(module_directory);
             string? root_directory = (plugins_directory != null)
@@ -547,24 +645,67 @@ private class OcrOnnxDescriptor : Object, Spit.Pluggable,
             if (root_directory != null) {
                 string source_tree = Path.build_filename(root_directory, "ocrd", "models");
                 if (FileUtils.test(source_tree, FileTest.IS_DIR))
-                    return source_tree;
+                    bases += source_tree;
             }
         }
 
         string home_models = Path.build_filename(Environment.get_home_dir(), ".local",
             "share", "shotbetter", "models", "ocr");
         if (FileUtils.test(home_models, FileTest.IS_DIR))
-            return home_models;
+            bases += home_models;
 
         foreach (string candidate in new string[] {
             "/usr/local/share/shotbetter/models/ocr",
             "/usr/share/shotbetter/models/ocr"
         }) {
             if (FileUtils.test(candidate, FileTest.IS_DIR))
+                bases += candidate;
+        }
+
+        return bases;
+    }
+
+    private static bool is_pack_directory(string path) {
+        return FileUtils.test(Path.build_filename(path, "pack.json"),
+            FileTest.IS_REGULAR);
+    }
+
+    private string get_tier() {
+        string? configured = read_config_string(CONFIG_KEY_TIER);
+        if (configured == null)
+            return DEFAULT_TIER;
+
+        string tier = configured.strip();
+        foreach (string candidate in TIERS) {
+            if (candidate == tier)
                 return candidate;
         }
 
-        return null;
+        return DEFAULT_TIER;
+    }
+
+    /**
+     * Reads a setting before a HostInterface is available.  ScanKey is queried
+     * by the host when a batch starts, before analyze() receives the config
+     * API.  This is read-only; writes still go through the host.
+     */
+    private static string? read_config_string(string key) {
+        string filename = Path.build_filename(Environment.get_user_config_dir(),
+            "shotbetter", "settings.ini");
+        GLib.KeyFile keyfile = new GLib.KeyFile();
+        try {
+            keyfile.load_from_file(filename, GLib.KeyFileFlags.NONE);
+            string path = "/apps/shotbetter/plugins/%s/%s".printf(ID, key);
+
+            return keyfile.get_string("shotbetter", path);
+        } catch (Error err) {
+            return null;
+        }
+    }
+
+    private void invalidate_status() {
+        lock (status_mutex)
+            cached_status = null;
     }
 
     private string? get_module_directory() {

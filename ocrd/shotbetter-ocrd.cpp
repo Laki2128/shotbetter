@@ -243,6 +243,16 @@ std::string pack_in(const std::string &base) {
     if (looks_like_pack(base))
         return base;
 
+    // The standard install uses low/medium/high subdirectories.  Prefer the
+    // balanced tier when the helper is pointed at the parent directory rather
+    // than at one tier; the plugin always passes an exact tier directory.
+    const char *preferred[] = { "medium", "low", "high" };
+    for (const char *name : preferred) {
+        std::string candidate = join_path(base, name);
+        if (looks_like_pack(candidate))
+            return candidate;
+    }
+
     std::vector<std::string> children = subdirectories(base);
     if (!children.empty())
         return children.front();

@@ -421,6 +421,14 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   helper search order is `--models`, `$SHOTBETTER_OCR_MODELS`, the source-tree
   `ocrd/models`, the module directory, `~/.local/share/shotbetter/models/ocr/`,
   then the system share directories.  Never download models automatically.
+- The ONNX plugin selects a `low`, `medium` or `high` tier from the
+  `tier` config key (default `medium`) and looks for `<base>/<tier>/pack.json`.
+  Installed standard packs are PP-OCRv4 mobile (low), PP-OCRv5 mobile
+  (medium) and PP-OCRv5 server (high).  A `SHOTBETTER_OCR_MODELS` value that
+  points directly at a pack is treated as a custom override.  The engine key
+  includes the tier and model id, so changing either rescans rather than
+  mixing rows.  `tools/install-ocr-models.sh` downloads and SHA-256-verifies
+  the packs; it is a manual tool, not part of the application build.
 - The search scope selector supports Everything, Text in photos, Visual labels
   and Text + labels.  Preserve the existing content-search pending behaviour:
   keep the previous result set while a label query is pending and apply one

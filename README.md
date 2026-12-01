@@ -269,11 +269,16 @@ data without touching your photos.
 Tesseract needs `tesseract-ocr` and the matching language pack (for example
 `tesseract-ocr-eng`).  An ONNX pack is a directory containing `pack.json`, the
 detection and recognition models, a character dictionary and the upstream
-licence.  Install it in `~/.local/share/shotbetter/models/ocr/`,
+licence.  Install packs in `~/.local/share/shotbetter/models/ocr/`,
 `/usr/local/share/shotbetter/models/ocr/` or
-`/usr/share/shotbetter/models/ocr/`, or point `SHOTBETTER_OCR_MODELS` at it.
-See `ocrd/README.md` for the pack format and `tools/ocr-benchmark.sh` for a
-local comparison of the two engines.
+`/usr/share/shotbetter/models/ocr/`, or point `SHOTBETTER_OCR_MODELS` at a
+pack.  The ONNX plugin's Settings page chooses a **Low**, **Medium** or
+**High** model tier: Low is the smallest and fastest, Medium is the recommended
+default, and High uses the much slower server models for difficult images.
+Each tier lives in its own `low/`, `medium/` or `high/` directory;
+`tools/install-ocr-models.sh` installs all three with verified downloads.  See
+`ocrd/README.md` for the pack format and `tools/ocr-benchmark.sh` for a local
+comparison of the engines and tiers.
 
 Use the search scope selector beside the search box to search **Everything**,
 **Text in photos**, **Visual labels** or **Text + labels**.  OCR text is derived

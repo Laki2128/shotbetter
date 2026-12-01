@@ -4,7 +4,7 @@
 #
 # Usage:
 #   tools/ocr-benchmark.sh IMAGE [IMAGE...]
-#   tools/ocr-benchmark.sh --tesseract-model ~/.local/share/shotbetter/models/ocr DIR
+#   tools/ocr-benchmark.sh --tier medium DIR
 #
 # The script is development-only.  It never downloads models and it skips an
 # engine whose executable or model pack is missing.  Times are wall-clock
@@ -17,6 +17,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TESSERACT="${SHOTBETTER_TESSERACT:-$(command -v tesseract 2>/dev/null || true)}"
 OCRD="${SHOTBETTER_OCRD:-$ROOT/ocrd/shotbetter-ocrd}"
 MODELS="${SHOTBETTER_OCR_MODELS:-}"
+TIER=""
 LANGUAGE="${SHOTBETTER_OCR_LANGUAGE:-eng}"
 TIME_BIN=""
 if [ -x /usr/bin/time ]; then
@@ -24,7 +25,7 @@ if [ -x /usr/bin/time ]; then
 fi
 
 usage() {
-    echo "usage: tools/ocr-benchmark.sh [--models DIR] [--language LANG] IMAGE|DIR..." >&2
+    echo "usage: tools/ocr-benchmark.sh [--models DIR] [--tier low|medium|high] [--language LANG] IMAGE|DIR..." >&2
     exit 2
 }
 
@@ -34,6 +35,11 @@ while [ $# -gt 0 ]; do
         --models)
             [ $# -ge 2 ] || usage
             MODELS="$2"
+            shift 2
+            ;;
+        --tier)
+            [ $# -ge 2 ] || usage
+            TIER="$2"
             shift 2
             ;;
         --language)
@@ -56,6 +62,18 @@ done
 
 if [ ${#images[@]} -eq 0 ]; then
     usage
+fi
+
+if [ -n "$TIER" ]; then
+    case "$TIER" in
+        low|medium|high) ;;
+        *) echo "error: unknown tier '$TIER'" >&2; usage ;;
+    esac
+    if [ -n "$MODELS" ]; then
+        MODELS="$MODELS/$TIER"
+    else
+        MODELS="${XDG_DATA_HOME:-$HOME/.local/share}/shotbetter/models/ocr/$TIER"
+    fi
 fi
 
 collect() {
@@ -150,7 +168,7 @@ for image in "${files[@]}"; do
             lines=$(grep -o '"text"' "$out" | wc -l)
         fi
         printf '%-32s %-16s %-10s %-8s %-10s %-8s\n' \
-            "${label:0:32}" "onnx" "$status" "$elapsed" "$rss" "$lines"
+            "${label:0:32}" "onnx${TIER:+-$TIER}" "$status" "$elapsed" "$rss" "$lines"
     fi
 done
 

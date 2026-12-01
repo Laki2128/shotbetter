@@ -94,7 +94,25 @@ The pack lookup order is:
 7. `/usr/share/shotbetter/models/ocr/`
 
 A directory may be the pack itself (it contains `pack.json`) or a parent whose
-first sorted subdirectory is a pack.
+`medium`, `low` or `high` subdirectory is a pack.  The plugin always passes an
+exact tier directory, so switching tiers can never silently use another model.
+Pointing the helper at the parent directory directly prefers `medium`.
+
+### Model tiers
+
+`tools/install-ocr-models.sh` installs three verified packs under
+`~/.local/share/shotbetter/models/ocr/`:
+
+| Tier | Models | Size | Notes |
+| --- | --- | --- | --- |
+| `low` | PP-OCRv4 mobile det + rec | ~15 MB | smallest and fastest |
+| `medium` | PP-OCRv5 mobile det + rec | ~21 MB | recommended default |
+| `high` | PP-OCRv5 server det + rec | ~165 MB | best accuracy, much slower |
+
+The script verifies each file with SHA-256 and writes `pack.json` plus the
+upstream Apache-2.0 licence files.  It needs `curl` or `wget`, but no Python or
+model conversion tools.  The application and helper never download anything
+themselves.
 
 Keep the upstream licence file beside any distributed weights.  PaddleOCR's
 PP-OCR models are published under Apache-2.0; verify the licence of the exact
