@@ -1901,9 +1901,7 @@ public class PreferencesDialog {
         setup_faces_section();
         setup_content_search_section();
         setup_ocr_section();
-        setup_sidebar_section();
-        
-        setup_blocked_folders();
+        setup_miscellaneous_section();
         populate_preference_options();
 
         photo_editor_combo.changed.connect(on_photo_editor_changed);
@@ -2539,9 +2537,35 @@ public class PreferencesDialog {
         return null;
     }
     
-    private void setup_sidebar_section() {
+    private void setup_miscellaneous_section() {
+        Gtk.VBox content = new Gtk.VBox(false, 18);
+        content.set_border_width(12);
+        
+        content.pack_start(build_sidebar_section(), false, false, 0);
+        
+        Gtk.HSeparator separator = new Gtk.HSeparator();
+        content.pack_start(separator, false, false, 0);
+        
+        content.pack_start(build_blocked_folders_section(), false, false, 0);
+        
+        // Keep both sections in one scrollable page so neither is clipped when
+        // the preferences window is short.
+        Gtk.Viewport viewport = new Gtk.Viewport(null, null);
+        viewport.set_shadow_type(Gtk.ShadowType.NONE);
+        viewport.add(content);
+        
+        Gtk.ScrolledWindow scrolled = new Gtk.ScrolledWindow(null, null);
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
+        scrolled.add(viewport);
+        
+        notebook.append_page(scrolled, new Gtk.Label(_("Miscellaneous")));
+        scrolled.show_all();
+        
+        refresh_sidebar_order();
+    }
+    
+    private Gtk.Widget build_sidebar_section() {
         Gtk.VBox page = new Gtk.VBox(false, 8);
-        page.set_border_width(12);
         
         Gtk.Label heading = new Gtk.Label(null);
         heading.set_markup("<b>%s</b>".printf(_("Sidebar")));
@@ -2595,10 +2619,7 @@ public class PreferencesDialog {
         
         sidebar_order_view.get_selection().changed.connect(update_sidebar_buttons);
         
-        notebook.append_page(page, new Gtk.Label(_("Sidebar")));
-        page.show_all();
-        
-        refresh_sidebar_order();
+        return page;
     }
     
     private void refresh_sidebar_order() {
@@ -2711,10 +2732,12 @@ public class PreferencesDialog {
         update_face_controls();
     }
     
-    private void setup_blocked_folders() {
-        Gtk.Notebook notebook = builder.get_object("notebook1") as Gtk.Notebook;
-        
+    private Gtk.Widget build_blocked_folders_section() {
         blocked_folders_store = new Gtk.ListStore(1, typeof(string));
+        
+        Gtk.Label heading = new Gtk.Label(null);
+        heading.set_markup("<b>%s</b>".printf(_("Blocked Folders")));
+        heading.set_alignment(0, 0.5f);
         
         blocked_folders_view = new Gtk.TreeView();
         blocked_folders_view.set_model(blocked_folders_store);
@@ -2751,14 +2774,15 @@ public class PreferencesDialog {
         buttons.pack_start(blocked_folders_remove, false, false, 0);
         
         Gtk.VBox page = new Gtk.VBox(false, 6);
-        page.set_border_width(6);
+        page.pack_start(heading, false, false, 0);
         page.pack_start(description, false, false, 0);
         page.pack_start(scroll, true, true, 0);
         page.pack_start(buttons, false, false, 0);
         
-        notebook.append_page(page, new Gtk.Label(_("Blocked Folders")));
-        
         blocked_folders_view.get_selection().changed.connect(on_blocked_folder_selection_changed);
+        
+        page.show_all();
+        return page;
     }
     
     private void populate_blocked_folders() {
