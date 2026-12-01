@@ -901,6 +901,22 @@ public class Config {
         return set_bool("/apps/shotbetter/preferences/ui/show_face_boxes", show);
     }
     
+    public bool get_show_photo_text() {
+        return get_bool("/apps/shotbetter/preferences/ui/show_photo_text", false);
+    }
+    
+    public bool set_show_photo_text(bool show) {
+        return set_bool("/apps/shotbetter/preferences/ui/show_photo_text", show);
+    }
+    
+    public bool get_show_ocr_boxes() {
+        return get_bool("/apps/shotbetter/preferences/ui/show_ocr_boxes", false);
+    }
+    
+    public bool set_show_ocr_boxes(bool show) {
+        return set_bool("/apps/shotbetter/preferences/ui/show_ocr_boxes", show);
+    }
+    
     public bool get_people_show_hidden() {
         return get_bool("/apps/shotbetter/people/show_hidden", false);
     }

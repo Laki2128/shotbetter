@@ -60,6 +60,14 @@ public bool confirm_delete_content_search_data() {
         _("Delete Content-Search Data"));
 }
 
+public bool confirm_delete_ocr_data() {
+    string msg = _("This will delete all recognized text and OCR scan history.  " +
+        "Your photos, tags, faces and other metadata are not changed.  Continue?");
+    
+    return AppWindow.negate_affirm_question(msg, _("_Cancel"), _("_Delete"),
+        _("Delete OCR Data"));
+}
+
 }
 
 namespace ExportUI {
@@ -1796,12 +1804,19 @@ public class PreferencesDialog {
     private Gtk.Button label_scan_button;
     private Gtk.Button label_pause_button;
     private Gtk.Button label_delete_button;
+    private Gtk.ProgressBar ocr_progress;
+    private Gtk.Label ocr_status;
+    private Gtk.Label ocr_engine;
+    private Gtk.Button ocr_scan_button;
+    private Gtk.Button ocr_pause_button;
+    private Gtk.Button ocr_delete_button;
     private Gtk.ListStore sidebar_order_store;
     private Gtk.TreeView sidebar_order_view;
     private Gtk.Button sidebar_up_button;
     private Gtk.Button sidebar_down_button;
     private Gtk.Widget? face_settings_widget;
     private Gtk.Widget? label_settings_widget;
+    private Gtk.Widget? ocr_settings_widget;
 
     private PreferencesDialog() {
         builder = AppWindow.create_builder();
@@ -1874,6 +1889,7 @@ public class PreferencesDialog {
         setup_dates_section();
         setup_faces_section();
         setup_content_search_section();
+        setup_ocr_section();
         setup_sidebar_section();
         
         setup_blocked_folders();
@@ -2194,6 +2210,161 @@ public class PreferencesDialog {
             label_status.set_text(_("Content-search indexing paused."));
     }
     
+    private void setup_ocr_section() {
+        Gtk.VBox page = new Gtk.VBox(false, 8);
+        page.set_border_width(12);
+        
+        Gtk.Label heading = new Gtk.Label(null);
+        heading.set_markup("<b>%s</b>".printf(_("Text Recognition (OCR)")));
+        heading.set_alignment(0, 0.5f);
+        page.pack_start(heading, false, false, 0);
+        
+        Gtk.Label note = new Gtk.Label(
+            _("Text recognition runs locally on this computer.  Photos and recognized " +
+            "text are never uploaded.  Enable one OCR engine in Plugins to use it."));
+        note.set_line_wrap(true);
+        note.set_alignment(0, 0.5f);
+        page.pack_start(note, false, false, 0);
+        
+        ocr_engine = new Gtk.Label("");
+        ocr_engine.set_alignment(0, 0.5f);
+        ocr_engine.set_line_wrap(true);
+        page.pack_start(ocr_engine, false, false, 0);
+        
+        ocr_scan_button = new Gtk.Button.with_mnemonic(_("_Scan Existing Library"));
+        ocr_scan_button.clicked.connect(on_scan_existing_ocr);
+        page.pack_start(ocr_scan_button, false, false, 4);
+        
+        Gtk.Label progress_heading = new Gtk.Label(_("Scan progress"));
+        progress_heading.set_alignment(0, 0.5f);
+        page.pack_start(progress_heading, false, false, 8);
+        
+        Gtk.HBox progress_row = new Gtk.HBox(false, 6);
+        ocr_progress = new Gtk.ProgressBar();
+        ocr_progress.set_fraction(0.0);
+        progress_row.pack_start(ocr_progress, true, true, 0);
+        
+        ocr_pause_button = new Gtk.Button.with_mnemonic(_("_Pause"));
+        ocr_pause_button.clicked.connect(on_toggle_ocr_pause);
+        progress_row.pack_start(ocr_pause_button, false, false, 0);
+        page.pack_start(progress_row, false, false, 0);
+        
+        ocr_status = new Gtk.Label(_("No OCR scan running."));
+        ocr_status.set_alignment(0, 0.5f);
+        ocr_status.set_line_wrap(true);
+        page.pack_start(ocr_status, false, false, 0);
+        
+        ocr_delete_button = new Gtk.Button.with_mnemonic(_("Delete All OCR _Data"));
+        ocr_delete_button.clicked.connect(on_delete_ocr_data);
+        page.pack_start(ocr_delete_button, false, false, 12);
+        
+        ocr_settings_widget = page;
+        
+        Analysis.OcrIndexer indexer = Analysis.OcrIndexer.get_instance();
+        indexer.started.connect(on_ocr_scan_started);
+        indexer.progress.connect(on_ocr_scan_progress);
+        indexer.finished.connect(on_ocr_scan_finished);
+        indexer.paused_changed.connect(on_ocr_scan_paused_changed);
+        Plugins.Notifier.get_instance().pluggable_activation.connect(
+            on_ocr_pluggable_activation);
+        
+        page.show_all();
+        update_ocr_controls();
+    }
+    
+    private void update_ocr_controls() {
+        if (ocr_scan_button == null)
+            return;
+        
+        Analysis.OcrIndexer indexer = Analysis.OcrIndexer.get_instance();
+        Spit.MediaAnalysis.Descriptor? descriptor = indexer.get_active_descriptor();
+        bool has_ocr = descriptor != null;
+        bool active = indexer.is_active();
+        
+        string? engine_key = indexer.get_active_engine_key();
+        if (descriptor == null) {
+            ocr_engine.set_text(_("No OCR engine is enabled."));
+        } else {
+            int indexed = (engine_key != null) ? OcrScanTable.get_instance().count(
+                engine_key) : 0;
+            ocr_engine.set_text(
+                _("Active engine: %s (%s)\nIndexed photos: %d, failures: %d").printf(
+                descriptor.get_pluggable_name(),
+                (engine_key != null) ? engine_key : _("no engine key"),
+                indexed, indexer.get_failed_count()));
+        }
+        
+        ocr_scan_button.set_sensitive(has_ocr);
+        ocr_scan_button.set_tooltip_text(has_ocr ? null
+            : _("Enable an OCR plugin in Plugins to scan photos."));
+        ocr_pause_button.set_sensitive(active);
+        ocr_pause_button.set_label(indexer.is_paused() ? _("_Resume") : _("_Pause"));
+        
+        bool has_data = OcrScanTable.get_instance().count() > 0
+            || OcrLineTable.get_instance().has_any();
+        ocr_delete_button.set_sensitive(has_data);
+        
+        if (!active && ocr_progress.get_fraction() <= 0.0)
+            ocr_status.set_text(_("No OCR scan running."));
+    }
+    
+    private void on_ocr_pluggable_activation(Spit.Pluggable pluggable, bool enabled) {
+        update_ocr_controls();
+    }
+    
+    private void on_scan_existing_ocr() {
+        Analysis.OcrIndexer.get_instance().scan_existing_library();
+        update_ocr_controls();
+    }
+    
+    private void on_toggle_ocr_pause() {
+        Analysis.OcrIndexer indexer = Analysis.OcrIndexer.get_instance();
+        if (indexer.is_paused())
+            indexer.resume();
+        else
+            indexer.pause();
+        
+        update_ocr_controls();
+    }
+    
+    private void on_delete_ocr_data() {
+        if (!Dialogs.confirm_delete_ocr_data())
+            return;
+        
+        Analysis.OcrIndexer.get_instance().delete_all_ocr_data();
+        ocr_progress.set_fraction(0.0);
+        ocr_status.set_text(_("OCR data deleted."));
+        update_ocr_controls();
+    }
+    
+    private void on_ocr_scan_started(int total) {
+        ocr_progress.set_fraction(0.0);
+        update_ocr_controls();
+        ocr_status.set_text(ngettext("Recognizing text in %d photo...",
+            "Recognizing text in %d photos...", total).printf(total));
+    }
+    
+    private void on_ocr_scan_progress(int completed, int total) {
+        if (total > 0)
+            ocr_progress.set_fraction((double) completed / (double) total);
+        update_ocr_controls();
+        ocr_status.set_text(ngettext("Recognized %d of %d photo.",
+            "Recognized %d of %d photos.", total).printf(completed, total));
+    }
+    
+    private void on_ocr_scan_finished(int total) {
+        ocr_progress.set_fraction(1.0);
+        update_ocr_controls();
+        ocr_status.set_text(_("OCR indexing finished."));
+    }
+    
+    private void on_ocr_scan_paused_changed(bool paused) {
+        update_ocr_controls();
+        
+        if (paused)
+            ocr_status.set_text(_("OCR indexing paused."));
+    }
+    
     private bool has_analysis_settings(Spit.Pluggable pluggable) {
         Spit.MediaAnalysis.Descriptor? descriptor =
             pluggable as Spit.MediaAnalysis.Descriptor;
@@ -2202,6 +2373,7 @@ public class PreferencesDialog {
         
         Spit.MediaAnalysis.Capabilities capabilities = descriptor.get_capabilities();
         return (capabilities & Spit.MediaAnalysis.Capabilities.FACES) != 0
+            || (capabilities & Spit.MediaAnalysis.Capabilities.OCR) != 0
             || (capabilities & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
             | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0;
     }
@@ -2215,6 +2387,9 @@ public class PreferencesDialog {
         Spit.MediaAnalysis.Capabilities capabilities = descriptor.get_capabilities();
         if ((capabilities & Spit.MediaAnalysis.Capabilities.FACES) != 0)
             return face_settings_widget;
+        
+        if ((capabilities & Spit.MediaAnalysis.Capabilities.OCR) != 0)
+            return ocr_settings_widget;
         
         if ((capabilities & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
             | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0)

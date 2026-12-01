@@ -484,6 +484,24 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private Gee.HashMap<string, string?> cached_face_names =
         new Gee.HashMap<string, string?>();
     
+    // Per-photo recognized-text panel and the matching OCR box overlay.  The
+    // panel reads OcrLineTable only; crop/preview text is never stored here.
+    private Gtk.Widget? photo_text_panel = null;
+    private Gtk.VBox photo_text_paragraph_box = null;
+    private Gtk.Label photo_text_status = null;
+    private Gtk.Label photo_text_meta = null;
+    private Gtk.Label photo_text_provider = null;
+    private Gtk.Button photo_text_copy_all = null;
+    private Gtk.Button photo_text_rerun = null;
+    private Gtk.ToggleButton photo_text_boxes = null;
+    private Gee.ArrayList<string> photo_text_paragraphs = new Gee.ArrayList<string>();
+    private bool show_photo_text = Config.get_instance().get_show_photo_text();
+    private bool show_text_overlay = Config.get_instance().get_show_ocr_boxes();
+    private int64 cached_text_photo_id = -1;
+    private string cached_text_engine_key = "";
+    private Gee.List<OcrLineRow> cached_text_lines =
+        new Gee.ArrayList<OcrLineRow>();
+    
     protected EditingHostPage(SourceCollection sources, string name) {
         base(name, false);
         
@@ -497,6 +515,10 @@ public abstract class EditingHostPage : SinglePhotoPage {
         sources.items_altered.connect(on_photos_altered);
         Analysis.FaceIndexer.get_instance().changed.connect(on_faces_indexed);
         People.Notifier.get_instance().changed.connect(on_faces_indexed);
+        Analysis.OcrIndexer.get_instance().changed.connect(on_ocr_changed);
+        Analysis.OcrIndexer.get_instance().status_changed.connect(on_ocr_status_changed);
+        Plugins.Notifier.get_instance().pluggable_activation.connect(
+            on_ocr_pluggable_activation);
         
         // monitor when the ViewCollection's contents change
         get_view().contents_altered.connect(on_view_contents_ordering_altered);
@@ -605,6 +627,12 @@ public abstract class EditingHostPage : SinglePhotoPage {
         next_button.set_tooltip_text(_("Next photo"));
         next_button.clicked.connect(on_next_photo);
         toolbar.insert(next_button, -1);
+        
+        if (show_photo_text) {
+            ensure_photo_text_panel();
+            set_side_panel(photo_text_panel);
+            update_photo_text_panel();
+        }
     }
     
     ~EditingHostPage() {
@@ -624,6 +652,10 @@ public abstract class EditingHostPage : SinglePhotoPage {
         sources.items_altered.disconnect(on_photos_altered);
         Analysis.FaceIndexer.get_instance().changed.disconnect(on_faces_indexed);
         People.Notifier.get_instance().changed.disconnect(on_faces_indexed);
+        Analysis.OcrIndexer.get_instance().changed.disconnect(on_ocr_changed);
+        Analysis.OcrIndexer.get_instance().status_changed.disconnect(on_ocr_status_changed);
+        Plugins.Notifier.get_instance().pluggable_activation.disconnect(
+            on_ocr_pluggable_activation);
         
         get_view().contents_altered.disconnect(on_view_contents_ordering_altered);
         get_view().ordering_changed.disconnect(on_view_contents_ordering_altered);
@@ -1283,6 +1315,9 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         // now refresh the caches, which ensures that the neighbors get pulled into memory
         refresh_caches("replace_photo");
+        
+        invalidate_text_caches();
+        update_photo_text_panel();
     }
     
     protected override void cancel_zoom() {
@@ -1918,6 +1953,9 @@ public abstract class EditingHostPage : SinglePhotoPage {
         if (show_face_overlay)
             paint_face_overlay(ctx, scaled_rect);
         
+        if (show_text_overlay)
+            paint_text_overlay(ctx, scaled_rect);
+        
         // paint trinkets last
         
         Gdk.Pixbuf? trinket = get_bottom_left_trinket(TRINKET_SCALE);
@@ -2129,6 +2167,417 @@ public abstract class EditingHostPage : SinglePhotoPage {
         show_face_overlay = active;
         Config.get_instance().set_show_face_boxes(active);
         repaint();
+    }
+    
+    // ---------------------------------------------------------------------
+    // Recognized-text panel
+    // ---------------------------------------------------------------------
+    
+    protected void on_show_photo_text(Gtk.Action action) {
+        set_photo_text_visible(((Gtk.ToggleAction) action).active);
+    }
+    
+    public void set_photo_text_visible(bool visible) {
+        if (show_photo_text == visible && photo_text_panel != null)
+            return;
+        
+        show_photo_text = visible;
+        Config.get_instance().set_show_photo_text(visible);
+        
+        Gtk.ToggleAction? action = get_action("ShowPhotoText") as Gtk.ToggleAction;
+        if (action != null && action.active != visible)
+            action.set_active(visible);
+        
+        if (visible) {
+            ensure_photo_text_panel();
+            set_side_panel(photo_text_panel);
+            update_photo_text_panel();
+        } else {
+            set_side_panel(null);
+        }
+    }
+    
+    private void ensure_photo_text_panel() {
+        if (photo_text_panel != null)
+            return;
+        
+        Gtk.VBox panel = new Gtk.VBox(false, 6);
+        panel.set_border_width(8);
+        panel.set_size_request(340, -1);
+        
+        Gtk.Label heading = new Gtk.Label(null);
+        heading.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(
+            _("Recognized Text"))));
+        heading.set_alignment(0, 0.5f);
+        panel.pack_start(heading, false, false, 0);
+        
+        photo_text_provider = new Gtk.Label("");
+        photo_text_provider.set_alignment(0, 0.5f);
+        photo_text_provider.set_line_wrap(true);
+        panel.pack_start(photo_text_provider, false, false, 0);
+        
+        photo_text_meta = new Gtk.Label("");
+        photo_text_meta.set_alignment(0, 0.5f);
+        photo_text_meta.set_line_wrap(true);
+        panel.pack_start(photo_text_meta, false, false, 0);
+        
+        photo_text_status = new Gtk.Label("");
+        photo_text_status.set_alignment(0, 0.5f);
+        photo_text_status.set_line_wrap(true);
+        panel.pack_start(photo_text_status, false, false, 0);
+        
+        photo_text_paragraph_box = new Gtk.VBox(false, 6);
+        
+        Gtk.ScrolledWindow scroller = new Gtk.ScrolledWindow(null, null);
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
+        scroller.set_shadow_type(Gtk.ShadowType.IN);
+        scroller.add_with_viewport(photo_text_paragraph_box);
+        panel.pack_start(scroller, true, true, 0);
+        
+        Gtk.HBox buttons = new Gtk.HBox(false, 6);
+        
+        photo_text_copy_all = new Gtk.Button.with_mnemonic(_("Copy _All"));
+        photo_text_copy_all.clicked.connect(on_copy_all_text);
+        buttons.pack_start(photo_text_copy_all, false, false, 0);
+        
+        photo_text_rerun = new Gtk.Button.with_mnemonic(_("_Re-run"));
+        photo_text_rerun.clicked.connect(on_rerun_ocr);
+        buttons.pack_start(photo_text_rerun, false, false, 0);
+        
+        photo_text_boxes = new Gtk.ToggleButton.with_mnemonic(_("Show _Boxes"));
+        photo_text_boxes.active = show_text_overlay;
+        photo_text_boxes.toggled.connect(on_toggle_text_boxes);
+        buttons.pack_start(photo_text_boxes, false, false, 0);
+        
+        panel.pack_start(buttons, false, false, 0);
+        
+        photo_text_panel = panel;
+        photo_text_panel.show_all();
+    }
+    
+    private void invalidate_text_caches() {
+        cached_text_photo_id = -1;
+        cached_text_engine_key = "";
+        cached_text_lines.clear();
+    }
+    
+    private void on_ocr_changed() {
+        invalidate_text_caches();
+        
+        if (photo_text_panel != null)
+            update_photo_text_panel();
+        
+        if (show_text_overlay)
+            repaint();
+    }
+    
+    private void on_ocr_status_changed(int64 photo_id, Analysis.OcrStatus status) {
+        if (photo_text_panel == null || !has_photo())
+            return;
+        
+        if (photo_id != get_photo().get_photo_id().id)
+            return;
+        
+        if (status == Analysis.OcrStatus.RUNNING) {
+            photo_text_status.set_text(_("Recognizing text..."));
+            photo_text_rerun.set_sensitive(false);
+        } else if (status == Analysis.OcrStatus.QUEUED) {
+            photo_text_status.set_text(_("Waiting to recognize text..."));
+            photo_text_rerun.set_sensitive(false);
+        } else {
+            photo_text_rerun.set_sensitive(true);
+        }
+    }
+    
+    private void on_ocr_pluggable_activation(Spit.Pluggable pluggable, bool enabled) {
+        invalidate_text_caches();
+        
+        if (photo_text_panel != null)
+            update_photo_text_panel();
+        
+        if (show_text_overlay)
+            repaint();
+    }
+    
+    private void update_photo_text_panel() {
+        if (photo_text_panel == null)
+            return;
+        
+        GLib.List<weak Gtk.Widget> children = photo_text_paragraph_box.get_children();
+        foreach (Gtk.Widget child in children)
+            photo_text_paragraph_box.remove(child);
+        photo_text_paragraphs.clear();
+        
+        if (!has_photo()) {
+            photo_text_provider.set_text("");
+            photo_text_meta.set_text("");
+            photo_text_status.set_text(_("No photo selected."));
+            photo_text_copy_all.set_sensitive(false);
+            photo_text_rerun.set_sensitive(false);
+            
+            return;
+        }
+        
+        Photo photo = get_photo();
+        
+        Spit.MediaAnalysis.Descriptor? descriptor =
+            Analysis.OcrIndexer.get_instance().get_active_descriptor();
+        string? engine_key = Analysis.OcrIndexer.get_instance().get_active_engine_key();
+        
+        if (descriptor == null || engine_key == null) {
+            photo_text_provider.set_text(_("No OCR engine is enabled."));
+            photo_text_meta.set_text("");
+            photo_text_status.set_text(
+                _("Enable an OCR plugin in Preferences > Plugins to recognize text."));
+            photo_text_copy_all.set_sensitive(false);
+            photo_text_rerun.set_sensitive(false);
+            
+            return;
+        }
+        
+        photo_text_provider.set_text(_("Engine: %s").printf(
+            descriptor.get_pluggable_name()));
+        
+        Gee.List<OcrLineRow> lines = OcrLineTable.get_instance().get_for_photo(
+            photo.get_photo_id(), engine_key);
+        
+        bool scanned = OcrScanTable.get_instance().is_scanned(photo.get_photo_id(),
+            engine_key);
+        
+        if (lines.size == 0) {
+            photo_text_meta.set_text("");
+            photo_text_status.set_text(scanned
+                ? _("No text was found in this photo.")
+                : _("This photo has not been recognized yet."));
+            photo_text_copy_all.set_sensitive(false);
+            photo_text_rerun.set_sensitive(
+                Analysis.OcrIndexer.get_instance().get_status(photo.get_photo_id().id)
+                != Analysis.OcrStatus.RUNNING);
+            
+            return;
+        }
+        
+        double confidence_sum = 0.0;
+        int confidence_count = 0;
+        string? language = null;
+        StringBuilder paragraph = new StringBuilder();
+        int current_block = int.MIN;
+        int current_paragraph = int.MIN;
+        
+        foreach (OcrLineRow line in lines) {
+            if (line.block_index != current_block
+                || line.paragraph_index != current_paragraph) {
+                add_text_paragraph(paragraph);
+                paragraph = new StringBuilder();
+                current_block = line.block_index;
+                current_paragraph = line.paragraph_index;
+            }
+            
+            if (is_string_empty(line.text))
+                continue;
+            
+            if (paragraph.len > 0)
+                paragraph.append_c('\n');
+            paragraph.append(line.text);
+            
+            confidence_sum += line.confidence;
+            confidence_count++;
+            if (language == null && line.language != null && line.language != "")
+                language = line.language;
+        }
+        add_text_paragraph(paragraph);
+        
+        double confidence = (confidence_count > 0)
+            ? confidence_sum / (double) confidence_count : 0.0;
+        
+        photo_text_meta.set_text(
+            _("%d paragraph(s), %d%% confidence, language %s").printf(
+            photo_text_paragraphs.size, (int) Math.round(confidence * 100.0),
+            (language != null) ? language : _("unknown")));
+        
+        photo_text_status.set_text("");
+        photo_text_copy_all.set_sensitive(photo_text_paragraphs.size > 0);
+        photo_text_rerun.set_sensitive(true);
+    }
+    
+    private void add_text_paragraph(StringBuilder paragraph) {
+        if (paragraph.len == 0)
+            return;
+        
+        string text = paragraph.str.strip();
+        if (text == "")
+            return;
+        
+        photo_text_paragraphs.add(text);
+        
+        Gtk.HBox row = new Gtk.HBox(false, 4);
+        Gtk.Label label = new Gtk.Label(text);
+        label.set_selectable(true);
+        label.set_line_wrap(true);
+        label.set_alignment(0, 0);
+        label.set_justify(Gtk.Justification.LEFT);
+        row.pack_start(label, true, true, 0);
+        
+        Gtk.Button copy = new Gtk.Button.with_mnemonic(_("Cop_y"));
+        copy.clicked.connect(() => copy_text_to_clipboard(text));
+        row.pack_start(copy, false, false, 0);
+        
+        photo_text_paragraph_box.pack_start(row, false, false, 0);
+        row.show_all();
+    }
+    
+    private void copy_text_to_clipboard(string text) {
+        Gtk.Clipboard clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD);
+        clipboard.set_text(text, -1);
+        clipboard.store();
+    }
+    
+    private void on_copy_all_text() {
+        StringBuilder text = new StringBuilder();
+        foreach (string paragraph in photo_text_paragraphs) {
+            if (text.len > 0)
+                text.append_c('\n');
+            if (text.len > 0)
+                text.append_c('\n');
+            text.append(paragraph);
+        }
+        
+        copy_text_to_clipboard(text.str);
+    }
+    
+    private void on_rerun_ocr() {
+        recognize_current_photo();
+    }
+    
+    private void on_toggle_text_boxes(Gtk.ToggleButton button) {
+        show_text_overlay = button.active;
+        Config.get_instance().set_show_ocr_boxes(show_text_overlay);
+        invalidate_text_caches();
+        repaint();
+    }
+    
+    // ---------------------------------------------------------------------
+    // OCR box overlay
+    // ---------------------------------------------------------------------
+    
+    private void load_text_lines(Photo photo) {
+        string? engine_key = Analysis.OcrIndexer.get_instance().get_active_engine_key();
+        int64 photo_id = photo.get_photo_id().id;
+        
+        if (photo_id == cached_text_photo_id
+            && (engine_key ?? "") == cached_text_engine_key)
+            return;
+        
+        cached_text_photo_id = photo_id;
+        cached_text_engine_key = (engine_key != null) ? engine_key : "";
+        cached_text_lines.clear();
+        
+        if (engine_key != null)
+            cached_text_lines = OcrLineTable.get_instance().get_for_photo(
+                photo.get_photo_id(), engine_key);
+    }
+    
+    private void paint_text_overlay(Cairo.Context ctx, Gdk.Rectangle scaled_rect) {
+        if (!has_photo())
+            return;
+        
+        load_text_lines(get_photo());
+        if (cached_text_lines.size == 0)
+            return;
+        
+        ctx.save();
+        ctx.set_source_rgba(0.15, 0.75, 0.95, 0.9);
+        ctx.set_line_width(1.5);
+        
+        foreach (OcrLineRow line in cached_text_lines) {
+            double nx, ny, nw, nh;
+            if (!get_text_display_box(get_photo(), line, out nx, out ny, out nw, out nh))
+                continue;
+            
+            double x = scaled_rect.x + nx * scaled_rect.width;
+            double y = scaled_rect.y + ny * scaled_rect.height;
+            double width = nw * scaled_rect.width;
+            double height = nh * scaled_rect.height;
+            if (width <= 1.0 || height <= 1.0)
+                continue;
+            
+            ctx.rectangle(x, y, width, height);
+            ctx.stroke();
+        }
+        
+        ctx.restore();
+    }
+    
+    /**
+     * Maps an OCR line box to the currently displayed pixbuf.  Stored boxes are
+     * normalized in the orientation used at scan time; the current crop is
+     * applied here so cropped photos still line up.  Re-run recognition after
+     * rotating a photo if the boxes no longer match.
+     */
+    private bool get_text_display_box(Photo photo, OcrLineRow line,
+        out double x, out double y, out double width, out double height) {
+        x = y = width = height = 0.0;
+        
+        Dimensions raw = photo.get_raw_dimensions();
+        if (raw.width <= 0 || raw.height <= 0)
+            return false;
+        
+        Dimensions oriented = photo.get_orientation().rotate_dimensions(raw);
+        if (oriented.width <= 0 || oriented.height <= 0)
+            return false;
+        
+        Dimensions displayed = photo.get_dimensions();
+        if (displayed.width <= 0 || displayed.height <= 0)
+            return false;
+        
+        double left = line.x * oriented.width;
+        double top = line.y * oriented.height;
+        double box_width = line.width * oriented.width;
+        double box_height = line.height * oriented.height;
+        
+        Box crop;
+        if (photo.get_crop(out crop)) {
+            left -= crop.left;
+            top -= crop.top;
+        }
+        
+        x = left / displayed.width;
+        y = top / displayed.height;
+        width = box_width / displayed.width;
+        height = box_height / displayed.height;
+        
+        return width > 0.0 && height > 0.0;
+    }
+    
+    // ---------------------------------------------------------------------
+    // OCR actions
+    // ---------------------------------------------------------------------
+    
+    private void recognize_current_photo() {
+        if (!has_photo())
+            return;
+        
+        LibraryPhoto? photo = get_photo() as LibraryPhoto;
+        if (photo == null)
+            return;
+        
+        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
+        photos.add(photo);
+        Analysis.OcrIndexer.get_instance().index_photos(photos, true, true, false);
+        
+        if (photo_text_panel != null)
+            photo_text_status.set_text(_("Recognizing text..."));
+        
+        invalidate_text_caches();
+    }
+    
+    protected void on_recognize_text(Gtk.Action action) {
+        set_photo_text_visible(true);
+        recognize_current_photo();
+    }
+    
+    protected void on_show_recognized_text(Gtk.Action action) {
+        set_photo_text_visible(true);
     }
     
     public bool is_rotate_available(Photo photo) {
@@ -2696,6 +3145,18 @@ public class LibraryPhotoPage : EditingHostPage {
         edit_raw.label = Resources.EXTERNAL_EDIT_RAW_MENU;
         actions += edit_raw;
         
+        Gtk.ActionEntry recognize_text = { "RecognizeText", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_recognize_text };
+        recognize_text.label = _("Recognize _Text");
+        recognize_text.tooltip = _("Recognize text in the selected photo");
+        actions += recognize_text;
+        
+        Gtk.ActionEntry show_recognized_text = { "ShowRecognizedText", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_show_recognized_text };
+        show_recognized_text.label = _("Show Recognized _Text");
+        show_recognized_text.tooltip = _("Open the recognized-text panel for this photo");
+        actions += show_recognized_text;
+        
         Gtk.ActionEntry send_to = { "SendTo", "document-send", TRANSLATABLE, null,
             TRANSLATABLE, on_send_to };
         send_to.label = Resources.SEND_TO_MENU;
@@ -2835,6 +3296,13 @@ public class LibraryPhotoPage : EditingHostPage {
         face_overlay.tooltip = _("Overlay detected faces and their names");
         toggle_actions += face_overlay;
         
+        Gtk.ToggleActionEntry photo_text = { "ShowPhotoText", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_show_photo_text,
+            Config.get_instance().get_show_photo_text() };
+        photo_text.label = _("Show Photo _Text");
+        photo_text.tooltip = _("Show the recognized text for this photo");
+        toggle_actions += photo_text;
+        
         return toggle_actions;
     }
     
@@ -2894,6 +3362,14 @@ public class LibraryPhotoPage : EditingHostPage {
             && FaceDetectionTable.get_instance().count_for_photo(get_photo().get_photo_id()) > 0;
         set_action_visible("ShowFaceOverlay", has_faces);
         set_action_sensitive("ShowFaceOverlay", has_faces);
+        
+        bool ocr_available = (Analysis.get_capabilities()
+            & Spit.MediaAnalysis.Capabilities.OCR) != 0;
+        bool ocr_photo = ocr_available && has_photo() && get_photo() is LibraryPhoto;
+        set_action_visible("RecognizeText", ocr_available);
+        set_action_sensitive("RecognizeText", ocr_photo);
+        set_action_visible("ShowRecognizedText", ocr_available);
+        set_action_sensitive("ShowRecognizedText", ocr_photo);
         
         set_action_sensitive("PrevPhoto", multiple);
         set_action_sensitive("NextPhoto", multiple);

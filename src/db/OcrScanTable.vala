@@ -139,10 +139,16 @@ public class OcrScanTable : DatabaseTable {
             throw_error("OcrScanTable.remove_all", res);
     }
 
-    public int count() {
+    public int count(string? engine_key = null) {
         Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT COUNT(*) FROM OcrScanTable", -1, out stmt);
+        int res = db.prepare_v2(engine_key != null
+            ? "SELECT COUNT(*) FROM OcrScanTable WHERE engine_key=?"
+            : "SELECT COUNT(*) FROM OcrScanTable", -1, out stmt);
         assert(res == Sqlite.OK);
+        if (engine_key != null) {
+            res = stmt.bind_text(1, engine_key);
+            assert(res == Sqlite.OK);
+        }
 
         return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
     }

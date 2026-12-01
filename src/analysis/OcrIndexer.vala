@@ -154,6 +154,14 @@ public class OcrIndexer : Object {
     public Spit.MediaAnalysis.Descriptor? get_batch_descriptor() {
         return batch_descriptor;
     }
+    
+    /**
+     * Returns the one OCR provider the host would use right now, whether or
+     * not a scan is running.  UI code uses this to show the active engine.
+     */
+    public Spit.MediaAnalysis.Descriptor? get_active_descriptor() {
+        return resolve_descriptor();
+    }
 
     public string? get_batch_engine_key() {
         return batch_engine_key;

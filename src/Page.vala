@@ -1861,6 +1861,12 @@ public abstract class SinglePhotoPage : Page {
     protected Gtk.DrawingArea canvas = new Gtk.DrawingArea();
     protected Gtk.Viewport viewport = new Gtk.Viewport(null, null);
     
+    // Optional right-hand panel (for example the OCR text panel).  Keeping it in
+    // the same container as the canvas means a page can add or remove it at
+    // runtime without rebuilding the page.
+    private Gtk.HBox content_box = new Gtk.HBox(false, 0);
+    private Gtk.Widget? side_panel = null;
+    
     private bool scale_up_to_viewport;
     private TransitionClock transition_clock;
     private int transition_duration_msec = 0;
@@ -1896,7 +1902,10 @@ public abstract class SinglePhotoPage : Page {
         viewport.set_border_width(0);
         viewport.add(canvas);
         
-        add(viewport);
+        content_box.pack_start(viewport, true, true, 0);
+        // Page is itself a ScrolledWindow; HBox is not scrollable, so ask GTK
+        // explicitly for its built-in viewport instead of relying on add().
+        add_with_viewport(content_box);
         
         // turn off double-buffering because all painting happens in pixmap, and is sent to the window
         // wholesale in on_canvas_expose
@@ -1912,6 +1921,26 @@ public abstract class SinglePhotoPage : Page {
     
     public bool is_transition_in_progress() {
         return transition_clock.is_in_progress();
+    }
+    
+    /**
+     * Replaces the optional right-hand panel.  Passing null removes the panel
+     * and lets the canvas use the full page width again.
+     */
+    protected void set_side_panel(Gtk.Widget? widget) {
+        if (side_panel == widget)
+            return;
+        
+        if (side_panel != null) {
+            content_box.remove(side_panel);
+            side_panel = null;
+        }
+        
+        if (widget != null) {
+            side_panel = widget;
+            content_box.pack_start(side_panel, false, false, 0);
+            side_panel.show_all();
+        }
     }
     
     public void cancel_transition() {

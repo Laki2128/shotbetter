@@ -38,6 +38,7 @@
             <separator />
             <menuitem name="ViewRatings" action="ViewRatings" />
             <menuitem name="ShowFaceOverlay" action="ShowFaceOverlay" />
+            <menuitem name="ShowPhotoText" action="ShowPhotoText" />
             <separator />
             <menu name="SortEvents" action="CommonSortEvents">
                 <menuitem name="SortEventsAscending" action="CommonSortEventsAscending" />
@@ -89,6 +90,9 @@
             <separator />
             <menuitem name="EditTitle" action="EditTitle" />
             <menuitem name="AdjustDateTime" action="AdjustDateTime" />
+            <separator />
+            <menuitem name="RecognizeText" action="RecognizeText" />
+            <menuitem name="ShowRecognizedText" action="ShowRecognizedText" />
             <separator />
             <menuitem name="ExternalEdit" action="ExternalEdit" />
             <menuitem name="ExternalEditRAW" action="ExternalEditRAW" />

@@ -445,6 +445,7 @@ private class ExtendedPropertiesWindow : Gtk.Dialog {
         private string copyright;
         private string software;
         private string exposure_bias;
+        private string recognized_text;
             
         protected override void clear_properties() {
             base.clear_properties();
@@ -464,6 +465,7 @@ private class ExtendedPropertiesWindow : Gtk.Dialog {
             copyright = "";
             software = "";
             exposure_bias = "";
+            recognized_text = "";
         }
 
         protected override void get_single_properties(DataView view) {
@@ -497,6 +499,11 @@ private class ExtendedPropertiesWindow : Gtk.Dialog {
             copyright = metadata.get_copyright();
             software = metadata.get_software();
             exposure_bias = metadata.get_exposure_bias();
+            
+            string? engine_key = Analysis.OcrIndexer.get_instance().get_active_engine_key();
+            if (engine_key != null)
+                recognized_text = OcrLineTable.get_instance().get_text_for_photo(
+                    photo.get_photo_id(), engine_key);
         }
         
         public override void internal_update_properties(Page page) {
@@ -534,6 +541,13 @@ private class ExtendedPropertiesWindow : Gtk.Dialog {
             add_line(_("Copyright:"), (copyright != "" && copyright != null) ? copyright : NO_VALUE);
     
             add_line(_("Software:"), (software != "" && software != null) ? software : NO_VALUE);
+            
+            if (recognized_text != "") {
+                string condensed = recognized_text.replace("\n", " ").strip();
+                if (condensed.length > 500)
+                    condensed = condensed.substring(0, 500) + "...";
+                add_line(_("Recognized text:"), guarded_markup_escape_text(condensed));
+            }
         }
     }
 
