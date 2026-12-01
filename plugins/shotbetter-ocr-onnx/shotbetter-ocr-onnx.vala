@@ -695,7 +695,9 @@ private class OcrOnnxDescriptor : Object, Spit.Pluggable,
         GLib.KeyFile keyfile = new GLib.KeyFile();
         try {
             keyfile.load_from_file(filename, GLib.KeyFileFlags.NONE);
-            string path = "/apps/shotbetter/plugins/%s/%s".printf(ID, key);
+            // Configurable settings are namespaced by the extension point's
+            // config domain, which is "analysis" for media analyzers.
+            string path = "/apps/shotbetter/analysis/%s/%s".printf(ID, key);
 
             return keyfile.get_string("shotbetter", path);
         } catch (Error err) {
