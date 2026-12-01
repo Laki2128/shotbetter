@@ -541,6 +541,7 @@ public class ImportPage : CheckerboardPage {
     private bool refreshed = false;
     private GPhoto.Result refresh_result = GPhoto.Result.OK;
     private string refresh_error = null;
+    private bool camera_unavailable = false;
     private string camera_name;
     private VolumeMonitor volume_monitor = null;
     private ImportPage? local_ref = null;
@@ -565,15 +566,18 @@ public class ImportPage : CheckerboardPage {
         
         tracker = new CameraViewTracker(get_view());
         
-        // Get camera name.
+        // Get camera name.  Every path must leave camera_name assigned; it is
+        // used for logging, import manifests and folder lookups.
         if (null != display_name) {
             camera_name = display_name;
         } else {
             GPhoto.CameraAbilities abilities;
             GPhoto.Result res = camera.get_abilities(out abilities);
-            if (res != GPhoto.Result.OK) {
+            if (res != GPhoto.Result.OK || is_string_empty(abilities.model)) {
                 debug("Unable to get camera abilities: %s", res.to_full_string());
                 camera_name = _("Camera");
+            } else {
+                camera_name = abilities.model;
             }
         }
         camera_label.set_text(camera_name);
@@ -680,7 +684,9 @@ public class ImportPage : CheckerboardPage {
     // TODO: replace this with approved text for "talking to camera, 
     // please wait" once new strings are being accepted.
     protected override string get_view_empty_message() {
-        return ("");
+        // A camera we could not open should explain itself rather than show a
+        // blank page.  A working camera keeps the original empty message.
+        return camera_unavailable ? _("Camera unavailable") : "";
     }
 
     private static int64 preview_comparator(void *a, void *b) {
@@ -886,8 +892,13 @@ public class ImportPage : CheckerboardPage {
             break;
             
             case ImportPage.RefreshResult.LIBRARY_ERROR:
-                AppWindow.error_message(_("Unable to fetch previews from the camera:\n%s").printf(
-                    get_refresh_message()));
+                // A dead camera stays on the page's empty state; a transient
+                // fetch failure is worth a dialog so the user can retry.
+                if (camera_unavailable)
+                    set_page_message(_("Camera unavailable"));
+                else
+                    AppWindow.error_message(_("Unable to fetch previews from the camera:\n%s").printf(
+                        get_refresh_message()));
             break;
             
             default:
@@ -964,8 +975,17 @@ public class ImportPage : CheckerboardPage {
         if (refresh_result != GPhoto.Result.OK) {
             warning("Unable to initialize camera: %s", refresh_result.to_full_string());
             
-            return (refresh_result == GPhoto.Result.IO_LOCK) ? RefreshResult.LOCKED : RefreshResult.LIBRARY_ERROR;
+            // A locked camera is a transient, recoverable state; anything else
+            // means this camera cannot be used, so show a friendly empty page.
+            bool locked = (refresh_result == GPhoto.Result.IO_LOCK);
+            camera_unavailable = !locked;
+            if (camera_unavailable)
+                set_page_message(_("Camera unavailable"));
+            
+            return locked ? RefreshResult.LOCKED : RefreshResult.LIBRARY_ERROR;
         }
+        
+        camera_unavailable = false;
         
         update_status(true, refreshed);
         

@@ -274,6 +274,7 @@ public class LibraryWindow : AppWindow {
         LibraryMonitorPool.get_instance().monitor_destroyed.connect(on_library_monitor_destroyed);
         
         CameraTable.get_instance().camera_added.connect(on_camera_added);
+        CameraTable.get_instance().initialization_failed.connect(on_camera_table_failed);
         log_startup_stage("LibraryWindow: ready");
     }
     
@@ -307,6 +308,7 @@ public class LibraryWindow : AppWindow {
         LibraryMonitorPool.get_instance().monitor_destroyed.disconnect(on_library_monitor_destroyed);
         
         CameraTable.get_instance().camera_added.disconnect(on_camera_added);
+        CameraTable.get_instance().initialization_failed.disconnect(on_camera_table_failed);
         
         Plugins.Notifier.get_instance().pluggable_activation.disconnect(on_pluggable_activation);
         
@@ -1364,16 +1366,43 @@ public class LibraryWindow : AppWindow {
             photo_page.set_photo_text_visible(true);
     }
     
+    private void on_camera_table_failed() {
+        // Without a working camera table no camera can ever appear.  Remove
+        // the (empty) Cameras branch rather than leave a broken one behind.
+        if (sidebar_tree.has_branch(camera_branch)) {
+            if (get_current_page() is ImportPage)
+                switch_to_page(library_branch.get_main_page());
+            
+            sidebar_tree.prune(camera_branch);
+        }
+        
+        sidebar_branches.unset("cameras");
+        sidebar_branch_keys.unset(camera_branch);
+    }
+    
     private void on_camera_added(DiscoveredCamera camera) {
         // if this page is for a camera which initialized the app, we want to switch to that page
         if (!initial_camera_uris.contains(camera.uri))
             return;
         
         Camera.SidebarEntry? entry = camera_branch.get_entry_for_camera(camera);
-        if (entry == null)
+        if (entry == null) {
+            warning("Camera %s has no sidebar entry; not switching to it",
+                camera.display_name);
+            
             return;
+        }
         
-        ImportPage page = (ImportPage) entry.get_page();
+        Page? entry_page = entry.get_page();
+        ImportPage? import_page = entry_page as ImportPage;
+        if (import_page == null) {
+            warning("Camera %s has no import page; not switching to it",
+                camera.display_name);
+            
+            return;
+        }
+        
+        ImportPage page = import_page;
         File uri_file = File.new_for_uri(camera.uri);
         
         // find the VFS mount point

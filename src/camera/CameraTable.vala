@@ -26,6 +26,8 @@ public class CameraTable {
     
     private static CameraTable instance = null;
     
+    public signal void initialization_failed();
+    
     private GUdev.Client client = new GUdev.Client(SUBSYSTEMS);
     private OneShotScheduler camera_update_scheduler = null;
     private GPhoto.Context null_context = new GPhoto.Context();
@@ -60,6 +62,7 @@ public class CameraTable {
             init_camera_table();
         } catch (GPhotoError err) {
             warning("Unable to initialize camera table: %s", err.message);
+            initialization_failed();
             
             return false;
         }
@@ -106,8 +109,11 @@ public class CameraTable {
         string[] cameras = new string[0];
         
         GLib.List<GUdev.Device> device_list = client.query_by_subsystem(null);
-        foreach (GUdev.Device device in device_list) {
-            string device_file = device.get_device_file();
+        foreach (GUdev.Device? device in device_list) {
+            if (device == null)
+                continue;
+            
+            unowned string? device_file = device.get_device_file();
             if(
                 // only keep devices that have a non-null device file and that
                 // have both the ID_GPHOTO2 and GPHOTO2_DRIVER properties set
@@ -120,7 +126,9 @@ public class CameraTable {
                 // TODO: is it safe to parse the absolute path or should we be
                 // smarter and use a regex to only pick up the end of the path?
                 if (device_file.scanf("/dev/bus/usb/%d/%d", out camera_bus, out camera_device) < 2) {
-                    critical("get_all_usb_cameras: Failed to scanf device file %s", device_file);
+                    // Not fatal: a device file we cannot parse simply is not a
+                    // camera port we can address.
+                    debug("get_all_usb_cameras: unable to parse device file %s", device_file);
                     
                     continue;
                 }
@@ -241,10 +249,20 @@ public class CameraTable {
         // go through the detected camera list and glean their ports
         for (int ctr = 0; ctr < camera_list.count(); ctr++) {
             string name;
-            do_op(camera_list.get_name(ctr, out name), "get detected camera name");
+            GPhoto.Result res = camera_list.get_name(ctr, out name);
+            if (res != GPhoto.Result.OK) {
+                warning("Unable to read detected camera %d name: %s", ctr, res.to_full_string());
+                
+                continue;
+            }
 
             string port;
-            do_op(camera_list.get_value(ctr, out port), "get detected camera port");
+            res = camera_list.get_value(ctr, out port);
+            if (res != GPhoto.Result.OK) {
+                warning("Unable to read detected camera %s port: %s", name, res.to_full_string());
+                
+                continue;
+            }
             
             debug("Detected %d/%d %s @ %s", ctr + 1, camera_list.count(), name, port);
             
@@ -264,35 +282,39 @@ public class CameraTable {
         DiscoveredCamera[] missing = new DiscoveredCamera[0];
         foreach (DiscoveredCamera camera in camera_map.values) {
             GPhoto.PortInfo port_info;
-            do_op(camera.gcamera.get_port_info(out port_info), 
-                "retrieve missing camera port information");
-            
-            GPhoto.CameraAbilities abilities;
-            do_op(camera.gcamera.get_abilities(out abilities), "retrieve camera abilities");
-            
-            if (detected_map.has_key(GPhoto.PortInfo.get_path(port_info))) {
-                debug("Found camera for %s @ %s in detected map", abilities.model, GPhoto.PortInfo.get_path(port_info));
+            GPhoto.Result res = camera.gcamera.get_port_info(out port_info);
+            if (res != GPhoto.Result.OK) {
+                // If we cannot even read the port back, treat the camera as
+                // gone instead of aborting the rest of the scan.
+                warning("Unable to retrieve port information for %s: %s",
+                    camera.display_name, res.to_full_string());
+                
+                missing += camera;
                 
                 continue;
             }
             
-            debug("%s @ %s missing", abilities.model, GPhoto.PortInfo.get_path(port_info));
+            GPhoto.CameraAbilities abilities;
+            res = camera.gcamera.get_abilities(out abilities);
+            string model = (res == GPhoto.Result.OK) ? abilities.model : camera.display_name;
+            
+            if (detected_map.has_key(GPhoto.PortInfo.get_path(port_info))) {
+                debug("Found camera for %s @ %s in detected map", model,
+                    GPhoto.PortInfo.get_path(port_info));
+                
+                continue;
+            }
+            
+            debug("%s @ %s missing", model, GPhoto.PortInfo.get_path(port_info));
             
             missing += camera;
         }
         
         // have to remove from hash map outside of iterator
         foreach (DiscoveredCamera camera in missing) {
-            GPhoto.PortInfo port_info;
-            do_op(camera.gcamera.get_port_info(out port_info),
-                "retrieve missing camera port information");
+            debug("Removing from camera table: %s @ %s", camera.display_name, camera.uri);
             
-            GPhoto.CameraAbilities abilities;
-            do_op(camera.gcamera.get_abilities(out abilities), "retrieve missing camera abilities");
-
-            debug("Removing from camera table: %s @ %s", abilities.model, GPhoto.PortInfo.get_path(port_info));
-
-            camera_map.unset(get_port_uri(GPhoto.PortInfo.get_path(port_info)));
+            camera_map.unset(camera.uri);
             
             camera_removed(camera);
         }
@@ -311,21 +333,25 @@ public class CameraTable {
                 continue;
             }
             
-            // Get display name for camera.
+            // Get display name for camera.  A matching udev device is not
+            // guaranteed (a gPhoto camera can appear without one), so keep
+            // every lookup null-safe and fall back to the gPhoto name.
             string path = get_port_path(port);
             if (null != path) {
-                GUdev.Device device = client.query_by_device_file(path);
-                string serial = device.get_property("ID_SERIAL_SHORT");
-                if (null != serial) {
-                    // Try to get the name and icon.
-                    display_name = get_name_for_uuid(serial);
-                    icon = get_icon_for_uuid(serial);
-                }
-                if (null == display_name) {
-                    display_name = device.get_sysfs_attr("product");
-                } 
-                if (null == display_name) {
-                    display_name = device.get_property("ID_MODEL");
+                GUdev.Device? device = client.query_by_device_file(path);
+                if (null != device) {
+                    unowned string? serial = device.get_property("ID_SERIAL_SHORT");
+                    if (null != serial) {
+                        // Try to get the name and icon.
+                        display_name = get_name_for_uuid(serial);
+                        icon = get_icon_for_uuid(serial);
+                    }
+                    if (null == display_name) {
+                        display_name = device.get_sysfs_attr("product");
+                    } 
+                    if (null == display_name) {
+                        display_name = device.get_property("ID_MODEL");
+                    }
                 }
             }
             if (null == display_name) {
@@ -333,28 +359,71 @@ public class CameraTable {
                 display_name = name;
             }
             
+            // A camera that cannot be resolved to a port or a model cannot be
+            // opened; log it and skip it rather than aborting the whole scan.
             int index = port_info_list.lookup_path(port);
-            if (index < 0)
-                do_op((GPhoto.Result) index, "lookup port %s".printf(port));
+            if (index < 0) {
+                warning("Unable to look up port %s for %s; skipping camera", port, name);
+                
+                continue;
+            }
             
             GPhoto.PortInfo port_info;
-            do_op(port_info_list.get_info(index, out port_info), "get port info for %s".printf(port));
+            GPhoto.Result res = port_info_list.get_info(index, out port_info);
+            if (res != GPhoto.Result.OK) {
+                warning("Unable to get port info for %s: %s; skipping camera", port,
+                    res.to_full_string());
+                
+                continue;
+            }
             
-            // this should match, every time
-            assert(port == GPhoto.PortInfo.get_path(port_info));
+            // Normally the port round-trips through the list, but a stale or
+            // unusual port entry can resolve to a different path.
+            if (port != GPhoto.PortInfo.get_path(port_info)) {
+                warning("Port %s resolved to %s; skipping camera", port,
+                    GPhoto.PortInfo.get_path(port_info));
+                
+                continue;
+            }
             
             index = abilities_list.lookup_model(name);
-            if (index < 0)
-                do_op((GPhoto.Result) index, "lookup camera model %s".printf(name));
+            if (index < 0) {
+                warning("Unable to look up camera model %s; skipping camera", name);
+                
+                continue;
+            }
 
             GPhoto.CameraAbilities camera_abilities;
-            do_op(abilities_list.get_abilities(index, out camera_abilities), 
-                "lookup camera abilities for %s".printf(name));
+            res = abilities_list.get_abilities(index, out camera_abilities);
+            if (res != GPhoto.Result.OK) {
+                warning("Unable to look up camera abilities for %s: %s; skipping camera",
+                    name, res.to_full_string());
+                
+                continue;
+            }
                 
             GPhoto.Camera gcamera;
-            do_op(GPhoto.Camera.create(out gcamera), "create camera object for %s".printf(name));
-            do_op(gcamera.set_abilities(camera_abilities), "set camera abilities for %s".printf(name));
-            do_op(gcamera.set_port_info(port_info), "set port info for %s on %s".printf(name, port));
+            res = GPhoto.Camera.create(out gcamera);
+            if (res != GPhoto.Result.OK) {
+                warning("Unable to create camera object for %s: %s; skipping camera",
+                    name, res.to_full_string());
+                
+                continue;
+            }
+            res = gcamera.set_abilities(camera_abilities);
+            if (res != GPhoto.Result.OK) {
+                warning("Unable to set camera abilities for %s: %s; skipping camera",
+                    name, res.to_full_string());
+                
+                continue;
+            }
+            res = gcamera.set_port_info(port_info);
+            if (res != GPhoto.Result.OK) {
+                warning("Unable to set port info for %s on %s: %s; skipping camera",
+                    name, port, res.to_full_string());
+                
+                continue;
+            }
             
             debug("Adding to camera table: %s @ %s", name, port);
             

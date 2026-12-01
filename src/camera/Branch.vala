@@ -40,8 +40,8 @@ public class Camera.Branch : Sidebar.Branch {
             // Cameras had same name! Fallback to URI comparison.
             Camera.SidebarEntry? cam_a = a as Camera.SidebarEntry;
             Camera.SidebarEntry? cam_b = b as Camera.SidebarEntry;
-            assert (cam_a != null && cam_b != null);
-            ret = cam_a.get_uri().collate(cam_b.get_uri());
+            if (cam_a != null && cam_b != null)
+                ret = cam_a.get_uri().collate(cam_b.get_uri());
         }
         
         return ret;
@@ -60,7 +60,13 @@ public class Camera.Branch : Sidebar.Branch {
     }
     
     private void add_camera(DiscoveredCamera camera) {
-        assert(!camera_map.has_key(camera));
+        // Camera add events can arrive more than once for the same device
+        // (udev pairs, volume changes), so make this idempotent.
+        if (camera_map.has_key(camera)) {
+            debug("Camera %s already present; ignoring duplicate add", camera.display_name);
+            
+            return;
+        }
         
         Camera.SidebarEntry entry = new Camera.SidebarEntry(camera);
         camera_map.set(camera, entry);
@@ -70,13 +76,14 @@ public class Camera.Branch : Sidebar.Branch {
     }
     
     private void remove_camera(DiscoveredCamera camera) {
-        assert(camera_map.has_key(camera));
-        
         Camera.SidebarEntry? entry = camera_map.get(camera);
-        assert(entry != null);
+        if (entry == null) {
+            debug("Camera %s is not present; ignoring duplicate remove", camera.display_name);
+            
+            return;
+        }
         
-        bool removed = camera_map.unset(camera);
-        assert(removed);
+        camera_map.unset(camera);
         
         prune(entry);
     }
