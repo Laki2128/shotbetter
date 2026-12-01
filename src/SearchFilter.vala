@@ -1215,6 +1215,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     
     private SearchFilterActions actions;
     private SearchBox search_box;
+    private Gtk.SizeGroup search_height_group;
     private SearchViewFilter? search_filter = null;
     private LabelToolItem label_rating;
     private ToggleActionToolButton toolbtn_photos;
@@ -1320,7 +1321,17 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         toolbtn_videos = new ToggleActionToolButton(actions.videos);
         toolbtn_raw = new ToggleActionToolButton(actions.raw);
         
+        // Keep the text box as tall as the filter buttons even on name-only
+        // directory pages, where every button is hidden.  Otherwise the
+        // toolbar collapses to the entry's natural height and looks shorter
+        // than the one on the photo pages.  ignore_hidden=false makes the
+        // hidden buttons still contribute their requisition.
         insert(toolbtn_photos, -1);
+        search_height_group = new Gtk.SizeGroup(Gtk.SizeGroupMode.VERTICAL);
+        search_height_group.set_ignore_hidden(false);
+        search_height_group.add_widget(search_box);
+        search_height_group.add_widget(toolbtn_photos);
+        
         insert(toolbtn_videos, -1);
         // RAW photo filter disabled for now.
         // insert(toolbtn_raw, -1);
