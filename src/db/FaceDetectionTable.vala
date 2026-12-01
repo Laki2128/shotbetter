@@ -51,6 +51,9 @@ public class FaceDetectionTable : DatabaseTable {
     private const string FACE_COLUMNS = "id, photo_id, x, y, w, h, confidence, "
         + "landmarks, embedding, person_id, state, model_id, created_at, "
         + "suggested_person_id, suggestion_score";
+    private const string FACE_COLUMNS_F = "f.id, f.photo_id, f.x, f.y, f.w, f.h, "
+        + "f.confidence, f.landmarks, f.embedding, f.person_id, f.state, "
+        + "f.model_id, f.created_at, f.suggested_person_id, f.suggestion_score";
     
     private FaceDetectionTable() {
         set_table_name("FaceDetectionTable");
@@ -249,6 +252,42 @@ public class FaceDetectionTable : DatabaseTable {
         return rows;
     }
     
+    /**
+     * Returns at most one cover face per person in one query.  The explicit
+     * cover face wins, otherwise the highest-confidence face is used; this
+     * matches the old per-person choose_cover() helper.  PersonTable is joined
+     * so a cover_face_id that no longer belongs to the person falls back safely.
+     */
+    public Gee.HashMap<int64?, FaceDetectionRow> get_cover_faces() {
+        Gee.HashMap<int64?, FaceDetectionRow> covers =
+            new Gee.HashMap<int64?, FaceDetectionRow>(Int64Keys.hash,
+                Int64Keys.equal);
+
+        string query = "SELECT %s FROM ("
+            + "SELECT %s, ROW_NUMBER() OVER (PARTITION BY f.person_id "
+            + "ORDER BY (CASE WHEN f.id=p.cover_face_id THEN 0 ELSE 1 END), "
+            + "f.confidence DESC, f.id) AS cover_rank "
+            + "FROM FaceDetectionTable f "
+            + "JOIN PersonTable p ON p.id=f.person_id "
+            + "WHERE f.person_id IS NOT NULL) WHERE cover_rank=1";
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2(query.printf(FACE_COLUMNS, FACE_COLUMNS_F), -1,
+            out stmt);
+        if (res != Sqlite.OK) {
+            GLib.warning("FaceDetectionTable.get_cover_faces: %d", res);
+
+            return covers;
+        }
+
+        while ((res = stmt.step()) == Sqlite.ROW) {
+            FaceDetectionRow row = row_from_statement(stmt);
+            if (row.person_id >= 0)
+                covers.set(row.person_id, row);
+        }
+
+        return covers;
+    }
+
     public int count_for_person(int64 person_id) {
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT COUNT(*) FROM FaceDetectionTable "

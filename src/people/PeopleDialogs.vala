@@ -232,7 +232,7 @@ public class MergePersonDialog : Object {
                 continue;
             
             string name = is_string_empty(person.name) ? _("Unnamed person") : person.name;
-            combo.append_text("%s (%d)".printf(name, person.face_count));
+            combo.append_text("%s (%d)".printf(name, person.photo_count));
             people.add(person);
         }
         if (people.size > 0)

@@ -382,6 +382,9 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   average-linkage only when at least three faces remain. Thresholds are named
   constants in `Clustering.vala`.
 - `PersonTable` stores name, hidden, nullable cover face and creation time.
+  `PersonRow.photo_count` is the number of distinct non-trashed photos and is
+  what the People tiles, person header, sort order and merge dialog display;
+  `face_count` stays the number of face detections for centroid logic.
   `FaceConstraintTable` stores same-person and not-same-person pairs; pair
   constraints are used instead of person-ID exclusions so facts survive person
   deletion. Confirmed faces are never moved, not-same pairs are never merged,
@@ -402,7 +405,11 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   button and an in-page scan progress row with Pause/Resume. The overview uses
   the existing `ThumbnailCache` through `PersonSource`, keyed by person/face ID.
   Right-click actions are Name, Merge, Hide/Unhide, Set Key Photo and Delete;
-  drag one tile onto another to merge.
+  drag one tile onto another to merge.  Opening the overview runs one people
+  query plus one batched cover query through `FaceDetectionTable.get_cover_faces()`;
+  subsequent notifier updates replace only changed tiles.  Unnamed clusters
+  below the `MIN_UNNAMED_PHOTOS` threshold are held back with a count and
+  Show All control rather than silently disappearing.
 - `PersonPage` is a `CollectionPage` of the person's photos with a circular key
   face and editable name header. Its photo context menu includes **This Is Not
   <name>** and **Set Key Photo**. All person actions go through the commands in

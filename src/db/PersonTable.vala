@@ -8,6 +8,9 @@ public class PersonRow : Object {
     public int64 id = 0;
     public string? name = null;
     public int face_count = 0;
+    // In-memory only: distinct non-trashed photos, used by the People overview
+    // and person header.  face_count remains the number of face detections.
+    public int photo_count = 0;
     public int64 cover_face_id = -1;
     public bool hidden = false;
     public time_t created_at = 0;
@@ -388,9 +391,14 @@ public class PersonTable : DatabaseTable {
         return ids;
     }
     
+    // photo_count excludes trashed photos so it matches PersonPage.load_photos().
+    // The PhotoTable flag value 4 is FLAG_TRASH.
     private const string PEOPLE_COLUMNS = "p.id, p.name, p.hidden, "
         + "p.cover_face_id, COALESCE(p.created_at, p.time_created), "
-        + "(SELECT COUNT(*) FROM FaceDetectionTable f WHERE f.person_id=p.id)";
+        + "(SELECT COUNT(*) FROM FaceDetectionTable f WHERE f.person_id=p.id), "
+        + "(SELECT COUNT(DISTINCT f.photo_id) FROM FaceDetectionTable f "
+        + "JOIN PhotoTable ph ON ph.id=f.photo_id "
+        + "WHERE f.person_id=p.id AND (COALESCE(ph.flags, 0) & 4)=0)";
     
     public Gee.ArrayList<PersonRow> get_people(bool include_hidden = false) {
         Gee.ArrayList<PersonRow> people = new Gee.ArrayList<PersonRow>();
@@ -642,6 +650,7 @@ public class PersonTable : DatabaseTable {
         person.created_at = (time_t) stmt.column_int64(4);
         person.time_created = person.created_at;
         person.face_count = stmt.column_int(5);
+        person.photo_count = stmt.column_int(6);
         
         return person;
     }

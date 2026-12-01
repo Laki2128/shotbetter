@@ -13,7 +13,8 @@ namespace People {
 public class DirectoryPage : CheckerboardPage {
     public const string NAME = _("People");
     
-    private Gee.HashMap<int64?, PersonItem> item_map = new Gee.HashMap<int64?, PersonItem>();
+    private Gee.HashMap<int64?, PersonItem> item_map =
+        new Gee.HashMap<int64?, PersonItem>(Int64Keys.hash, Int64Keys.equal);
     private Gtk.Box header_box;
     private Gtk.Box progress_row;
     private Gtk.ProgressBar progress_bar;
@@ -26,10 +27,20 @@ public class DirectoryPage : CheckerboardPage {
     private Gtk.Box suggestion_box;
     private Gtk.Label suggestion_label;
     private Gtk.Button review_button;
+    private Gtk.Box filter_row;
+    private Gtk.Label filter_label;
+    private Gtk.Button show_all_button;
     private int64 suggestion_person_id = -1;
     private bool signals_connected = false;
     private bool reload_scheduled = false;
+    private bool show_all_unnamed = false;
+    private int? cached_face_count = null;
     private int64 drag_person_id = -1;
+
+    // Named people are always shown.  An unnamed cluster needs at least this
+    // many distinct photos before it earns a tile; the filter row tells the
+    // user how many were held back and offers Show All.
+    private const int MIN_UNNAMED_PHOTOS = 3;
     
     private const Gtk.TargetEntry[] PERSON_DRAG_TARGETS = {
         { "text/plain", Gtk.TargetFlags.SAME_APP, 0 }
@@ -45,7 +56,7 @@ public class DirectoryPage : CheckerboardPage {
         
         setup_chrome();
         setup_drag_merge();
-        reload();
+        reload("initial");
         
         People.Notifier.get_instance().changed.connect(on_people_changed);
         Analysis.FaceIndexer.get_instance().started.connect(on_scan_started);
@@ -165,6 +176,16 @@ public class DirectoryPage : CheckerboardPage {
         suggestion_box.pack_start(suggestion_label, true, true, 0);
         suggestion_box.pack_start(review_button, false, false, 0);
         header_box.pack_start(suggestion_box, false, false, 0);
+        
+        filter_row = new Gtk.HBox(false, 6);
+        filter_row.set_no_show_all(true);
+        filter_label = new Gtk.Label("");
+        filter_label.set_alignment(0, 0.5f);
+        show_all_button = new Gtk.Button.with_mnemonic(_("Show _All"));
+        show_all_button.clicked.connect(on_show_all_unnamed);
+        filter_row.pack_start(filter_label, true, true, 0);
+        filter_row.pack_start(show_all_button, false, false, 0);
+        header_box.pack_start(filter_row, false, false, 0);
         
         progress_row = new Gtk.HBox(false, 6);
         progress_row.set_no_show_all(true);
@@ -340,8 +361,8 @@ public class DirectoryPage : CheckerboardPage {
         if (a_named != b_named)
             return a_named ? -1 : 1;
         
-        if (a_item->person.face_count != b_item->person.face_count)
-            return b_item->person.face_count - a_item->person.face_count;
+        if (a_item->person.photo_count != b_item->person.photo_count)
+            return b_item->person.photo_count - a_item->person.photo_count;
         
         int name_order = a_name.collate(b_name);
         if (name_order != 0)
@@ -350,25 +371,141 @@ public class DirectoryPage : CheckerboardPage {
         return (int64) (a_item->person.id - b_item->person.id);
     }
     
-    private void reload() {
-        get_view().clear();
-        item_map.clear();
+    private void reload(string reason = "manual") {
+        int64 started = GLib.get_monotonic_time();
+        cached_face_count = null;
+        
+        int64 selected_id = -1;
+        PersonItem? selected = selected_item();
+        if (selected != null)
+            selected_id = selected.person.id;
         
         bool show_hidden = Config.get_instance().get_people_show_hidden();
-        foreach (PersonRow person in PersonTable.get_instance().get_people(show_hidden)) {
-            if (person.face_count == 0)
+        Gee.ArrayList<PersonRow> people =
+            PersonTable.get_instance().get_people(show_hidden);
+        Gee.HashMap<int64?, FaceDetectionRow> covers =
+            FaceDetectionTable.get_instance().get_cover_faces();
+        
+        Gee.HashMap<int64?, PersonRow> desired =
+            new Gee.HashMap<int64?, PersonRow>(Int64Keys.hash, Int64Keys.equal);
+        int small_unnamed = 0;
+        int unnamed_seen = 0;
+        foreach (PersonRow person in people) {
+            if (person.photo_count == 0)
                 continue;
             
-            Gee.ArrayList<FaceDetectionRow> faces =
-                FaceDetectionTable.get_instance().get_for_person(person.id);
-            FaceDetectionRow? cover = choose_cover(person, faces);
-            PersonItem item = new PersonItem(person, cover);
-            item_map.set(person.id, item);
-            get_view().add(item);
+            bool named = !is_string_empty(person.name);
+            if (!named)
+                unnamed_seen++;
+            if (!named && !show_all_unnamed
+                && person.photo_count < MIN_UNNAMED_PHOTOS) {
+                small_unnamed++;
+                continue;
+            }
+            
+            desired.set(person.id, person);
         }
         
+        // Remove tiles that disappeared without clearing the whole view.
+        Marker stale = get_view().start_marking();
+        Gee.ArrayList<int64?> stale_ids = new Gee.ArrayList<int64?>();
+        foreach (int64? id in item_map.keys) {
+            if (!desired.has_key(id)) {
+                stale.mark(item_map.get(id));
+                stale_ids.add(id);
+            }
+        }
+        if (stale_ids.size > 0) {
+            get_view().remove_marked(stale);
+            foreach (int64? id in stale_ids)
+                item_map.unset(id);
+        }
+        
+        // Add new tiles and recreate only tiles whose painted state changed.
+        Gee.ArrayList<DataObject> added = new Gee.ArrayList<DataObject>();
+        foreach (int64? key in desired.keys) {
+            int64 id = key;
+            PersonRow person = desired.get(id);
+            FaceDetectionRow? cover = covers.has_key(id) ? covers.get(id) : null;
+            PersonItem? existing = item_map.has_key(id) ? item_map.get(id) : null;
+            if (existing != null && existing.matches(person, cover))
+                continue;
+            
+            if (existing != null)
+                get_view().remove_marked(get_view().mark(existing));
+            
+            PersonItem item = new PersonItem(person, cover);
+            item_map.set(id, item);
+            added.add(item);
+        }
+        if (added.size > 0)
+            get_view().add_many(added);
+        if (selected_id >= 0 && get_view().get_selected_count() == 0)
+            update_selection_after_reload(selected_id);
+        
+        update_filter_row(show_all_unnamed, small_unnamed, unnamed_seen);
         update_scan_ui();
         update_suggestions();
+        
+        log_reload(reason, started, item_map.size, small_unnamed);
+    }
+    
+    private void update_selection_after_reload(int64 selected_id) {
+        if (selected_id < 0)
+            return;
+        
+        PersonItem? item = item_map.has_key(selected_id)
+            ? item_map.get(selected_id) : null;
+        if (item == null)
+            return;
+        
+        get_view().unselect_all();
+        get_view().select_marked(get_view().mark(item));
+    }
+    
+    private void update_filter_row(bool show_all, int small_unnamed, int unnamed_seen) {
+        if (show_all && unnamed_seen > 0) {
+            filter_label.set_text(_("Showing every unnamed person."));
+            show_all_button.set_label(_("Show Fewer"));
+            filter_label.show();
+            show_all_button.show();
+            filter_row.show();
+            header_box.show();
+            header_box.queue_resize();
+            
+            return;
+        }
+        
+        if (small_unnamed <= 0) {
+            filter_row.hide();
+            
+            return;
+        }
+        
+        filter_label.set_text(ngettext(
+            "%d unnamed person has fewer than %d photos and is hidden.",
+            "%d unnamed people have fewer than %d photos and are hidden.",
+            small_unnamed).printf(small_unnamed, MIN_UNNAMED_PHOTOS));
+        show_all_button.set_label(_("Show All"));
+        filter_label.show();
+        show_all_button.show();
+        filter_row.show();
+        header_box.show();
+        header_box.queue_resize();
+    }
+    
+    private void log_reload(string reason, int64 started, int items, int small_unnamed) {
+        if (Environment.get_variable("SHOTBETTER_DEBUG_PEOPLE") != "1")
+            return;
+        
+        double elapsed_ms = (GLib.get_monotonic_time() - started) / 1000.0;
+        message("People overview: reload (%s): %d tile(s), %d unnamed held back, %.2f ms",
+            reason, items, small_unnamed, elapsed_ms);
+    }
+    
+    private void on_show_all_unnamed() {
+        show_all_unnamed = !show_all_unnamed;
+        reload(show_all_unnamed ? "show all unnamed" : "hide small unnamed");
     }
     
     private void update_suggestions() {
@@ -425,27 +562,6 @@ public class DirectoryPage : CheckerboardPage {
         schedule_reload();
     }
     
-    private static FaceDetectionRow? choose_cover(PersonRow person,
-        Gee.ArrayList<FaceDetectionRow> faces) {
-        if (faces.size == 0)
-            return null;
-        
-        if (person.cover_face_id >= 0) {
-            foreach (FaceDetectionRow face in faces) {
-                if (face.id == person.cover_face_id)
-                    return face;
-            }
-        }
-        
-        FaceDetectionRow best = faces[0];
-        foreach (FaceDetectionRow face in faces) {
-            if (face.confidence > best.confidence)
-                best = face;
-        }
-        
-        return best;
-    }
-    
     private PersonItem? selected_item() {
         if (get_view().get_selected_count() != 1)
             return null;
@@ -454,17 +570,17 @@ public class DirectoryPage : CheckerboardPage {
     }
     
     private void on_people_changed() {
-        schedule_reload();
+        schedule_reload("people changed");
     }
     
-    private void schedule_reload() {
+    private void schedule_reload(string reason = "scheduled") {
         if (reload_scheduled)
             return;
         
         reload_scheduled = true;
         Idle.add(() => {
             reload_scheduled = false;
-            reload();
+            reload(reason);
             
             return false;
         });
@@ -501,7 +617,7 @@ public class DirectoryPage : CheckerboardPage {
     }
     
     private void on_scan_finished(int total) {
-        schedule_reload();
+        schedule_reload("scan finished");
     }
     
     private void on_scan_paused(bool paused) {
@@ -530,7 +646,10 @@ public class DirectoryPage : CheckerboardPage {
         
         bool empty = item_map.size == 0 && !active;
         if (empty) {
-            bool has_faces = FaceDetectionTable.get_instance().count() > 0;
+            if (cached_face_count == null)
+                cached_face_count = FaceDetectionTable.get_instance().count();
+            int face_count = (cached_face_count != null) ? cached_face_count : 0;
+            bool has_faces = face_count > 0;
             empty_label.set_text(has_faces
                 ? _("Faces are detected. People will appear once they are grouped.")
                 : _("People will appear here after photos are scanned."));
@@ -550,7 +669,7 @@ public class DirectoryPage : CheckerboardPage {
     private void on_show_hidden(Gtk.Action action) {
         bool show = ((Gtk.ToggleAction) action).active;
         Config.get_instance().set_people_show_hidden(show);
-        reload();
+        reload("show hidden");
     }
     
     private void on_name_person() {

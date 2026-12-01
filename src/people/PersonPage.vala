@@ -214,8 +214,8 @@ public class PersonPage : CollectionPage {
             name_entry.set_text(is_string_empty(person.name) ? "" : person.name);
         updating_name = false;
         
-        string count_text = ngettext("%d Photo", "%d Photos", person.face_count).printf(
-            person.face_count);
+        string count_text = ngettext("%d Photo", "%d Photos", person.photo_count).printf(
+            person.photo_count);
         count_label.set_text(count_text);
         
         load_key_face(person);

@@ -36,8 +36,8 @@ public class PersonItem : CheckerboardItem {
     
     private static string format_title(PersonRow person, bool hidden) {
         string name = is_string_empty(person.name) ? _("Add Name") : person.name;
-        string count_text = ngettext("%d Photo", "%d Photos", person.face_count).printf(
-            person.face_count);
+        string count_text = ngettext("%d Photo", "%d Photos", person.photo_count).printf(
+            person.photo_count);
         string color = dimmed_color();
         
         StringBuilder builder = new StringBuilder();
@@ -61,6 +61,23 @@ public class PersonItem : CheckerboardItem {
             color.blue >> 8);
     }
     
+    /**
+     * True when the refreshed row and cover would paint exactly the same tile.
+     * The overview uses this to leave untouched items in place instead of
+     * clearing and rebuilding the whole view.
+     */
+    public bool matches(PersonRow refreshed, FaceDetectionRow? cover) {
+        if (refreshed.name != person.name || refreshed.hidden != person.hidden
+            || refreshed.photo_count != person.photo_count) {
+            return false;
+        }
+
+        int64 current_cover = (person_source.face != null) ? person_source.face.id : -1;
+        int64 refreshed_cover = (cover != null) ? cover.id : -1;
+
+        return current_cover == refreshed_cover;
+    }
+
     public void set_hidden(bool hidden) {
         if (this.hidden == hidden)
             return;
