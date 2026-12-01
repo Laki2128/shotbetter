@@ -17,7 +17,7 @@ Options:
     --faces N              FaceDetectionTable rows to add
     --embeddings N         PhotoEmbeddingTable rows to add
     --embedding-dim D      vector size for embeddings (default 512)
-    --ocr-fraction F       fraction of photos with ocr_text (default 0)
+    --ocr-fraction F       fraction of photos with OCR lines (default 0)
     --undated-fraction F   fraction with exposure_time = 0 (default 0.02)
     --model-id ID          model id used for embeddings/face scans
     --seed N               deterministic random seed (default 1)
@@ -100,7 +100,6 @@ def photo_rows(args, width, height, first_path, photo_dir, event_ids):
     filesize = os.path.getsize(first_path)
     base_time = 1200000000
     events = len(event_ids)
-    ocr_text = " ".join(["synthetic recognized text line"] * 12)
     paths = [os.path.join(photo_dir, "photo_%06d.png" % index) for index in range(args.photos)]
 
     rows = []
@@ -134,7 +133,6 @@ def photo_rows(args, width, height, first_path, photo_dir, event_ids):
             0,  # time_reimported
             -1,  # editable_id
             0,  # metadata_dirty
-            ocr_text if rng.random() < args.ocr_fraction else None,
         ))
     return rows
 
@@ -209,8 +207,8 @@ def main():
             "INSERT INTO PhotoTable (filename, width, height, filesize, timestamp, exposure_time, "
             "orientation, original_orientation, import_id, event_id, transformations, md5, "
             "thumbnail_md5, exif_md5, time_created, flags, rating, file_format, title, backlinks, "
-            "time_reimported, editable_id, metadata_dirty, ocr_text) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "time_reimported, editable_id, metadata_dirty) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             rows,
         )
         connection.execute("COMMIT")
@@ -221,6 +219,8 @@ def main():
             add_faces(connection, args, started)
         if args.embeddings > 0:
             add_embeddings(connection, args, started)
+        if args.ocr_fraction > 0.0:
+            add_ocr_lines(connection, args, started)
 
         connection.execute("ANALYZE")
         connection.commit()
@@ -294,6 +294,45 @@ def add_embeddings(connection, args, started):
     connection.execute("COMMIT")
     print("perf-library: %d embeddings (dim %d) in %.2fs"
           % (count, dim, time.time() - started))
+
+
+def add_ocr_lines(connection, args, started):
+    """Add one synthetic OCR line per selected photo.
+
+    Every row uses the same engine key and paragraph so the fixture exercises
+    the line table rather than the removed PhotoTable.ocr_text column.  The
+    table is created on demand by the application, so skip cleanly when the
+    library was initialised without an OCR provider.
+    """
+    tables = {row[0] for row in connection.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'")}
+    if "OcrLineTable" not in tables:
+        print("perf-library: OcrLineTable not present; skipping --ocr-fraction")
+        return
+
+    rng = random.Random(args.seed + 3)
+    engine_key = "perf-engine"
+    provider_id = "org.laki.shotbetter.ocr.perf"
+    photo_ids = [index + 1 for index in range(args.photos)
+                 if rng.random() < args.ocr_fraction]
+    lines = [(photo_id, provider_id, engine_key, line_index,
+              "synthetic recognized text line %d" % line_index)
+             for photo_id in photo_ids for line_index in range(12)]
+    connection.execute("BEGIN")
+    connection.executemany(
+        "INSERT INTO OcrLineTable (photo_id, provider_id, engine_key, block_index, "
+        "paragraph_index, line_index, text, x, y, width, height, confidence, language) "
+        "VALUES (?, ?, ?, 0, 0, ?, ?, 0.1, 0.1, 0.8, 0.1, 0.95, 'eng')",
+        lines,
+    )
+    if "OcrFtsTable" in tables:
+        connection.executemany(
+            "INSERT INTO OcrFtsTable (text, photo_id, engine_key) VALUES (?, ?, ?)",
+            [(line[4], line[0], line[2]) for line in lines],
+        )
+    connection.execute("COMMIT")
+    print("perf-library: %d OCR lines over %d photos in %.2fs"
+          % (len(lines), len(photo_ids), time.time() - started))
 
 
 if __name__ == "__main__":
