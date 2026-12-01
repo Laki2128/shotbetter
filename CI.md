@@ -8,11 +8,11 @@ through a self-hosted runner.
 ```
 laptop                        git.lakiweb.net
 ┌───────────────────────┐     ┌──────────────────────┐
-│ gitea-runner service  │────▶│ Actions queue         │
-│  build + package      │◀────│ logs / run status     │
-│  tests                │     │                       │
-└──────────┬────────────┘     │ releases + assets     │
-           └─────────────────▶│ (deb, rpm, AppImage)  │
+│ gitea-runner service  │────▶│ Actions queue        │
+│  build + package      │◀────│ logs / run status    │
+│  tests                │     │                      │
+└──────────┬────────────┘     │ releases + assets    │
+           └─────────────────▶│ (deb, rpm, AppImage) │
                               └──────────────────────┘
 ```
 

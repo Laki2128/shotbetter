@@ -35,3 +35,9 @@
 /plugins/shotbetter-plugin-dev-1.0.*
 /tests/build/
 /.runner
+.opencode/agents/ocr-runner.md
+.gitignore
+.opencode/commands/ocr-phase.md
+.opencode/commands/phase.md
+.gitignore
+.opencode/agents/phase-runner.md

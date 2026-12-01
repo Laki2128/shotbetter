@@ -96,6 +96,13 @@ add is this x person functionality
 -     add sidebar, bottom bar and fullscreen to view tab - DONE, but FIX implementation
 export and save database feature
 
+add auto tagging
+add people to the search bar
+
+add hard drive support (it adds the photos to a database on the hard drive, and the computer itself)
+
+move extended info to a sidebar
+
 
 ## 2. Smart library
 
