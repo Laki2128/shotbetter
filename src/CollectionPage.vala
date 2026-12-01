@@ -256,7 +256,6 @@ public abstract class CollectionPage : MediaPage {
     private static InjectionGroup create_photos_menu_externals_injectables() {
         InjectionGroup group = new InjectionGroup("/MenuBar/PhotosMenu/PhotosExtrasExternalsPlaceholder");
         
-        group.add_menu_item("AdjustDateTime");
         group.add_menu_item("DetectFaces");
         group.add_menu_item("AnalyzePhotos");
         group.add_menu_item("FindSimilarPhotos");
