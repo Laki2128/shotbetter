@@ -169,7 +169,7 @@ Architecture: $DEB_ARCH
 Maintainer: $MAINTAINER
 Installed-Size: $installed_size
 Depends: $DEB_DEPENDS
-Recommends: gstreamer1.0-plugins-good, gstreamer1.0-plugins-base, gstreamer1.0-libav, adwaita-icon-theme
+Recommends: gstreamer1.0-plugins-good, gstreamer1.0-plugins-base, gstreamer1.0-libav, adwaita-icon-theme, tesseract-ocr
 Homepage: $HOMEPAGE
 Description: GTK2 photo manager for the GNOME desktop
  Shotbetter is a photo manager for the GNOME desktop.  It can import

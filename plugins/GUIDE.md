@@ -223,6 +223,25 @@ Run this to confirm it builds:
 
 Then enable **Filename Insights (example)** in Preferences → Plugins.
 
+### Optional exclusivity
+
+A pluggable that must not be enabled beside a sibling can implement
+`Spit.ExclusiveGroup`:
+
+```vala
+public interface ExclusiveGroup : Object {
+    public abstract string get_exclusive_group();
+}
+```
+
+Return the same stable group string from every competing pluggable, for example
+`"ocr"`.  The host disables the other member when either is enabled, persists
+both states, and normalises a stale settings file at startup.  The bundled
+**OCR (Tesseract)** and **OCR (ONNX)** providers are the reference
+implementation.  Exclusivity is enforced by the host, not only by the
+Preferences checkbox, so a third-party OCR provider should implement the same
+interface.
+
 ---
 
 ## 5. Writing a module
@@ -457,6 +476,13 @@ public Spit.MediaAnalysis.Result[] analyze(
 ```
 
 Add `PKGS := gio-2.0` if you use GIO process APIs.
+
+The bundled **OCR (Tesseract)** plugin is a fuller example: it bounds the image
+decode, applies EXIF orientation, parses Tesseract TSV into normalized line
+boxes and implements `ScanKey` so the host rescans when the version, language
+or preprocessing changes.  The **OCR (ONNX)** plugin runs
+`ocrd/shotbetter-ocrd` and parses the helper's JSON.  Both implement
+`Spit.ExclusiveGroup("ocr")` and must not be enabled together.
 
 #### Text queries
 

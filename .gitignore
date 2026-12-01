@@ -27,6 +27,9 @@
 /faced/models/
 /labeld/shotbetter-labeld
 /labeld/*.o
+/ocrd/shotbetter-ocrd
+/ocrd/*.o
+/ocrd/models/
 /tools/__pycache__/
 /tests/fixtures/__pycache__/
 /plugins/shotbetter-plugin-dev-1.0.*

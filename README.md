@@ -246,6 +246,41 @@ captions will not translate Spanish, German or other query languages.  The
 feature never writes labels or embeddings into your tags or original files, and
 embeddings from different model packs are never compared.
 
+## Searching for text in photos
+
+Shotbetter can recognize text in screenshots, documents, receipts, signs and
+whiteboards, entirely on your computer.  Two OCR engines are available and
+**only one may be enabled at a time**:
+
+- **OCR (Tesseract)** uses the system `tesseract` executable and its installed
+  language data.  It is the simplest option when Tesseract is already installed.
+- **OCR (ONNX)** uses the optional `shotbetter-ocrd` helper with a user-supplied
+  PaddleOCR-style model pack.  It needs OpenCV and ONNX Runtime development
+  files to build the helper; packs are never downloaded automatically.
+
+Enable one engine under **Edit > Preferences > Plugins**.  Enabling the second
+engine disables the first.  Automatic recognition runs for newly imported
+photos while the plugin is enabled; **Photos > Recognize Text** re-runs the
+current selection and **Photos > Show Recognized Text** (or the optional Text
+panel under **View**) shows the stored paragraphs.  The engine's Settings page
+can scan the existing library, pause or resume the queue, and delete all OCR
+data without touching your photos.
+
+Tesseract needs `tesseract-ocr` and the matching language pack (for example
+`tesseract-ocr-eng`).  An ONNX pack is a directory containing `pack.json`, the
+detection and recognition models, a character dictionary and the upstream
+licence.  Install it in `~/.local/share/shotbetter/models/ocr/`,
+`/usr/local/share/shotbetter/models/ocr/` or
+`/usr/share/shotbetter/models/ocr/`, or point `SHOTBETTER_OCR_MODELS` at it.
+See `ocrd/README.md` for the pack format and `tools/ocr-benchmark.sh` for a
+local comparison of the two engines.
+
+Use the search scope selector beside the search box to search **Everything**,
+**Text in photos**, **Visual labels** or **Text + labels**.  OCR text is derived
+data: it is stored separately from tags and original file metadata, and is
+deleted with the photo.  You can also switch on **Select Text** in the photo
+view to drag over recognized lines, or to OCR an arbitrary region on demand.
+
 ## Viewing and editing
 
 Double-click a photo to open it. Use the left and right arrow keys to move

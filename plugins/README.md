@@ -134,6 +134,14 @@ Heavy ML providers should keep the inference machinery out of process (spawn a
 helper and communicate over pipes, or load a small local library).  That keeps
 the GTK2/Vala 0.56 host robust even when a model or dependency is missing.
 
+Shotbetter also ships two complete OCR providers: **OCR (Tesseract)** and
+**OCR (ONNX)**.  The ONNX provider runs `ocrd/shotbetter-ocrd` with a
+user-supplied PaddleOCR-style model pack.  Both implement the optional
+`Spit.ExclusiveGroup` interface with the group `"ocr"`; the host enforces that
+only one can be enabled and persists both states.  A third-party OCR provider
+should do the same if it must not run beside the bundled engines.  See
+`ocrd/README.md` for the helper protocol and model-pack format.
+
 ## Debugging
 
 Run with:

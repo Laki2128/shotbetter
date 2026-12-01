@@ -11,6 +11,14 @@ tagged by rough size:
 The final section proposes a phasing order. Nothing here is committed work;
 it is a backlog for discussion.
 
+4. Product gaps worth closing next
+From the roadmap, the ones I'd argue for first, because they use infrastructure that already exists:
+- Places / map view — GPS is parsed but only displayed. Adding latitude/longitude columns + a Places branch is the single largest visual win, and the migration machinery is already solid.
+- Stacks / bursts and duplicate review — exposure timestamps and preview hashes already exist; a stack model plus a review page would remove real clutter.
+- Metadata editing (capture date, title, caption, GPS, XMP round-trip) — MetadataWriter already writes keywords, so this is mostly UI and field plumbing.
+- "This is not <person>" as a constraint (ROADMAP line 83) — currently a rejection only affects that face; users expect it to inform later clustering. The FaceConstraintTable exists, so the hard part is done.
+- Timeline polish and "On this day" — cheap, high-delight, and CollectionPage already supports the layout.
+
 ## Current baseline
 
 Shotbetter is a fork of Shotwell 0.10.1 (GTK2, Vala 0.56). It already has:
@@ -26,9 +34,10 @@ Shotbetter is a fork of Shotwell 0.10.1 (GTK2, Vala 0.56). It already has:
 - Exact-file duplicate checks (MD5) during import
 - GPS read-out in Properties, but no place indexing or map view
 
-Notably absent: albums, people/faces, object or scene recognition, OCR, map
-and place browsing, near-duplicate detection, stacks, timeline polish, modern
-image formats, and working sharing plugins.
+Notably absent: map and place browsing, stacks, timeline polish, some modern
+image formats, and working sharing plugins.  People/faces, object and scene
+labels, OCR and duplicate review are available through optional bundled
+plugins and local helpers.
 
 ---
 
@@ -103,17 +112,20 @@ into user tags, smart albums driven by content, and multilingual model packs.
       suggestions, search integration, face overlays and undoable corrections.
       **Remaining:** configurable model tiers and body/person matching beyond
       faces.
-- [x] **Object and scene labels** *(L)* — local CLIP-style image/text
+- [ ] **Object and scene labels** *(L)* — local CLIP-style image/text
       embeddings through `shotbetter-labeld` and the opt-in **Label Analysis**
       plugin.  The **Categories** sidebar groups common subjects into tiles,
       and the normal search box unions content matches with keyword matches.
       *Remaining: auto-tagging into the tag tree, content-based smart albums,
       and multilingual models.*
-- [ ] **OCR text search** *(M)* — the bundled Tesseract plugin recognizes text
-      on import, **Photos → Recognize Text** re-indexes a selection, and the
-      text is searchable alongside titles, filenames, events, and tags. The
-      index is still in-memory rather than SQLite FTS.
-- ocr copy button>
+- [ ] **OCR text search** *(M)* — two opt-in engines, **OCR (Tesseract)** and
+      **OCR (ONNX)** through the optional `shotbetter-ocrd` helper, recognize
+      text on import and through **Photos → Recognize Text**.  Only one engine
+      can be enabled at a time.  Line boxes, confidence, language and paragraph
+      grouping are stored in SQLite, searched alongside titles, filenames,
+      events and tags, and shown in a per-photo Text panel and selectable image
+      overlay.  *Remaining: a left-hand Text in Photos sidebar, richer search
+      operators and optional orientation retries.*
 - [ ] **Natural-language-ish search UI** *(M)* — one search box that suggests
       people, places, labels, and dates as you type, with chips for active
       filters.
@@ -121,10 +133,7 @@ into user tags, smart albums driven by content, and multilingual model packs.
       past years, trips clustered by GPS and date, high-rated bursts.
       ML-curated later. A dedicated Memories page with generated collections
       is relatively cheap and high-delight.
-- [ ] **Aesthetic ranking and best-shot selection** *(M)* — score sharpness,
-      exposure, and faces to pick covers, stack representatives, and memory
-      highlights.
-- [x] **Semantic similarity search** *(L)* — image embeddings for "more like
+- [ ] **Semantic similarity search** *(L)* — image embeddings for "more like
       this", duplicate detection beyond hashes, and visual search, sharing
       the local inference stack used for faces and labels.  Implemented with
       the local `shotbetter-labeld` helper, **Photos > Find Similar Photos**,
@@ -200,6 +209,8 @@ into user tags, smart albums driven by content, and multilingual model packs.
 - [ ] **Shared links / web albums** *(L)* — optional self-hosted static
       gallery export, for "send a link" behaviour without running a service.
 
+
+# INSTALLER SCRIPT that checks whether the machine can directly install or has dependencies and if they can be installed, and if it doesnt have them, it downloads and builds a complete shotbetter package which contains all deps
 ---
 
 ## Suggested phasing
@@ -229,7 +240,8 @@ What's missing compared with Apple/Google Photos:
 - ~~Face recognition and clustering~~ — implemented with people, suggestions, merge, hide and undoable corrections. Model tiers and body matching remain.
 - Scene/object auto-labeling — "beach", "dog", "food", "receipt", "screenshot".
 - Natural-language semantic search — "photos of Mom at the lake last summer", not just filename/tag matching. Today search only scans title/tags/events/faces via get_indexable_keywords().
-- OCR / text-in-image search — find screenshots, documents, signs, whiteboards.
+- ~~OCR / text-in-image search~~ — implemented with opt-in Tesseract and ONNX
+  engines, SQLite line storage, scoped search, a Text panel and image selection.
 - Similar-shot grouping and burst stacks — collapse near-duplicates, pick the best frame.
 - Duplicate finder/cleanup UI — the DB already detects duplicates at import; expose a review-and-merge tool.
 - Automatic quality/curation score — blur, exposure, eyes-open, framing, to power "best photos".

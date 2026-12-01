@@ -55,9 +55,11 @@ make -C "$ROOT" "$target" -j"$(nproc)" \
 if [ "$target" = "all" ]; then
     make -C "$ROOT/faced" all
     make -C "$ROOT/labeld" all
+    make -C "$ROOT/ocrd" all
 elif [ "$target" = "clean" ] || [ "$target" = "distclean" ]; then
     make -C "$ROOT/faced" clean
     make -C "$ROOT/labeld" clean
+    make -C "$ROOT/ocrd" clean
 fi
 
 # Make the binary runnable from the source tree as well as from /usr.

@@ -39,7 +39,7 @@ The build uses the self-contained legacy toolchain in the sibling directory
 
 ```sh
 ./build.sh              # build the application
-./build.sh all          # application + bundled plugins + shotbetter-faced (if OpenCV is installed)
+./build.sh all          # application, bundled plugins, and optional helper binaries
 ./build.sh test         # pure-logic unit tests (alias for `make check`)
 ./build.sh clean        # clean
 ```
@@ -58,6 +58,11 @@ when OpenCV is missing the build prints a skip message.
 `shotbetter-labeld` is built from `labeld/` when OpenCV and the ONNX Runtime
 development files are available. It is also independent of the Vala build and
 is skipped with a clear message when the dependencies are missing.
+
+`shotbetter-ocrd` is built from `ocrd/` under the same OpenCV and ONNX Runtime
+checks. It runs a user-supplied PaddleOCR-style model pack and is likewise
+independent of the Vala build; the ONNX OCR plugin reports itself unavailable
+when the helper or pack is missing.
 
 To run a development build without touching a real library:
 
@@ -122,8 +127,9 @@ src/                      Valve/Vala sources, one directory per unit
   events/ tags/ albums/   sidebar branches and pages
   searches/               saved-search and search filter UI
   edit/ (PhotoPage etc.)  non-destructive editing pipeline
-plugins/                  bundled SPIT plugins (labels, faces, views, transitions)
+plugins/                  bundled SPIT plugins (labels, faces, OCR, views, transitions)
 labeld/                   out-of-process CLIP-style embedding helper
+ocrd/                     out-of-process ONNX OCR helper
 tools/                    development-only pack building tools
 data/labels/              stable category vocabulary
 ui/                       GTK UI definitions
@@ -382,6 +388,46 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - `sqlite` face data is biometric data: keep processing local, keep automatic
   indexing opt-in, and provide the delete-all action. Do not upload images or
   embeddings.
+
+## Current OCR integration
+
+- Two bundled plugins implement the OCR descriptor:
+  `plugins/shotbetter-ocr-tesseract/` (system `tesseract`) and
+  `plugins/shotbetter-ocr-onnx/` (the optional `ocrd/shotbetter-ocrd` helper).
+  Both implement `Spit.ExclusiveGroup` with the group `"ocr"`, and the host
+  enforces that only one can be enabled at a time and at startup.  The
+  Tesseract pluggable ID `org.laki.shotbetter.ocr.tesseract` is deliberately
+  the old provider's ID so existing settings survive.
+- `Analysis.analyze_with(descriptor, item, cancellable)` is the single-provider
+  path used by OCR.  `OcrIndexer` resolves exactly one active descriptor per
+  batch; never call `Analysis.analyze()` (the run-every-provider path) from OCR
+  or two engines will write duplicate rows.
+- `OcrLineTable` stores `provider_id`/`engine_key`, block/paragraph/line
+  indices, normalized boxes, confidence and language; `OcrScanTable` records
+  empty results as well, so zero-text photos are not rescanned forever.
+  Tables are created on demand (no schema bump) and are cleaned up by
+  `PhotoTable.remove()`, `remove_by_file()`, reimport and duplicate copy.
+  Search and the Text panel read only the active engine key.
+- Recognition runs on one worker.  Every SQLite read/write happens in the
+  GTK-loop completion callback; a cancelled or failed job is not marked as
+  scanned.  Missing Tesseract, helper, model pack, OpenCV or ONNX Runtime must
+  degrade to an unavailable plugin, never a crash or a Vala build failure.
+- Run helpers out of process with a watchdog.  Tesseract and
+  `shotbetter-ocrd` are killed on host cancellation or after 60 seconds; never
+  use blocking `spawn_sync` without a timeout.  Temp crops/prepared images are
+  removed in `finally` blocks.
+- ONNX packs are user-supplied directories (`pack.json`, `det.onnx`,
+  `rec.onnx`, optional `cls.onnx`, `dict.txt` and the upstream licence).  The
+  helper search order is `--models`, `$SHOTBETTER_OCR_MODELS`, the source-tree
+  `ocrd/models`, the module directory, `~/.local/share/shotbetter/models/ocr/`,
+  then the system share directories.  Never download models automatically.
+- The search scope selector supports Everything, Text in photos, Visual labels
+  and Text + labels.  Preserve the existing content-search pending behaviour:
+  keep the previous result set while a label query is pending and apply one
+  OCR/label union refresh; `SearchViewFilter.is_search_pending()` is the source
+  of truth.  Text in photos must not start a label query.
+- `tools/ocr-benchmark.sh` is development-only and compares the engines when
+  both are available.  It is not part of the application build.
 
 ## Current label embedding integration
 

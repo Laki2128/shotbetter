@@ -3,6 +3,7 @@ PLUGINS := \
 	shotbetter-face-analysis \
 	shotbetter-find-duplicates \
 	shotbetter-label-analysis \
+	shotbetter-ocr-onnx \
 	shotbetter-ocr-tesseract \
 	shotbetter-transitions
 

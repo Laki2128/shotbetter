@@ -79,6 +79,14 @@ the core, imgproc, imgcodecs, objdetect, dnn and flann modules. Install
 Arch. If OpenCV is not present, `./build.sh all` still builds the Vala plugin
 but skips the helper and face recognition reports no results at runtime.
 
+The optional `shotbetter-ocrd` ONNX OCR helper needs OpenCV (core, imgproc and
+imgcodecs) and the ONNX Runtime development files. On Debian/Ubuntu install
+`libopencv-dev` and `libonnxruntime-dev` when your distribution provides them;
+otherwise build/install ONNX Runtime yourself. Neither the Vala build nor the
+OCR plugin depends on those libraries: when they are missing the helper is
+skipped and the ONNX OCR plugin reports itself unavailable. The Tesseract OCR
+plugin only needs the system `tesseract-ocr` package and its language data.
+
 ## Build environment
 
 The `shotbetter-buildenv` directory contains:
