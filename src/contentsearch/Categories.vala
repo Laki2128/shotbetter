@@ -38,9 +38,13 @@ public class LabelDefinition : Object {
     }
 }
 
+/**
+ * A normalized label vector.  libgee 0.6 cannot store arrays directly in a
+ * generic container, so each vector is boxed in this small object.
+ */
 private class LabelVector : Object {
     public double[] values;
-    
+
     public LabelVector(double[] values) {
         this.values = values;
     }
@@ -62,9 +66,22 @@ public class CategoryMatch : Object {
 }
 
 /**
+ * The category overview is driven by one explicit lifecycle instead of an
+ * ad-hoc boolean.  Every path that starts work ends in ERROR, READY or IDLE, so
+ * a cancelled or failed job can never leave the page saying "Preparing...".
+ */
+public enum CategoryLoadState {
+    IDLE,
+    LOADING_INDEX,
+    EMBEDDING_LABELS,
+    ERROR,
+    READY
+}
+
+/**
  * Loads the fixed category vocabulary and caches label vectors and photo
  * matches per model.  Label inference happens on one worker; the GTK loop
- * applies the results and rejection filtering.
+ * applies the results, persists new vectors and rejection filtering.
  */
 public class CategoryStore : Object {
     public signal void changed();
@@ -77,15 +94,19 @@ public class CategoryStore : Object {
     private Gee.ArrayList<string> group_order = new Gee.ArrayList<string>();
     private Gee.HashMap<string, Gee.ArrayList<CategoryMatch>> matches_by_model =
         new Gee.HashMap<string, Gee.ArrayList<CategoryMatch>>();
-    private Gee.HashMap<string, Gee.HashMap<string, LabelVector>> vectors_by_model =
-        new Gee.HashMap<string, Gee.HashMap<string, LabelVector>>();
     private Workers workers = new Workers(1, false);
     private CategoryJob? job = null;
-    private bool loading = false;
+    private CategoryLoadState state = CategoryLoadState.IDLE;
+    private string error_message = "";
+    private string vocabulary_hash = "";
     private int generation = 0;
+    private Mutex progress_mutex = Mutex();
+    private int progress_completed = 0;
+    private int progress_total = 0;
     
     private CategoryStore() {
         load_vocabulary();
+        build_vocabulary_hash();
         Analysis.LabelIndexer.get_instance().finished.connect(on_index_finished);
         SearchService.get_instance().rejections_changed.connect(on_rejections_changed);
         SearchService.get_instance().index_loaded.connect(on_index_loaded);
@@ -105,7 +126,32 @@ public class CategoryStore : Object {
     }
     
     public bool is_loading() {
-        return loading;
+        return state == CategoryLoadState.LOADING_INDEX
+            || state == CategoryLoadState.EMBEDDING_LABELS;
+    }
+    
+    public CategoryLoadState get_state() {
+        return state;
+    }
+    
+    public string get_error_message() {
+        return error_message;
+    }
+    
+    public int get_progress_completed() {
+        int value;
+        lock (progress_mutex)
+            value = progress_completed;
+        
+        return value;
+    }
+    
+    public int get_progress_total() {
+        int value;
+        lock (progress_mutex)
+            value = progress_total;
+        
+        return value;
     }
     
     public Gee.ArrayList<LabelDefinition> get_definitions() {
@@ -142,120 +188,207 @@ public class CategoryStore : Object {
      * Call with force=true after new photos have been embedded.
      */
     public void ensure_loaded(bool force = false) {
-        Spit.MediaAnalysis.Capabilities capabilities = Analysis.get_capabilities();
-        if ((capabilities & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
-            | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) == 0) {
+        if (!labels_enabled()) {
+            // Cancelling an in-flight job here also releases the page after the
+            // provider is disabled; the cancellation callback sees a stale
+            // generation and leaves the IDLE state alone.
+            generation++;
+            if (job != null) {
+                job.cancel();
+                job = null;
+            }
+            set_state(CategoryLoadState.IDLE);
+            
             return;
         }
         
         string? model_id = current_model_id();
-        if (model_id == null || loading)
+        if (model_id == null) {
+            set_error(_("No label model is available. Scan the library in Label Analysis settings."));
+            
             return;
+        }
         
-        if (!force && matches_by_model.has_key(model_id))
+        if (state == CategoryLoadState.EMBEDDING_LABELS && !force)
             return;
         
         SearchIndex index = SearchService.get_instance().get_index();
         if (index.get_model_id() != model_id) {
             // The catalogue is being read on a worker; on_index_loaded() will
             // call us again with a ready index.
-            if (SearchService.get_instance().ensure_index(model_id) && !loading) {
-                loading = true;
-                loading_changed();
+            if (!SearchService.get_instance().ensure_index(model_id)) {
+                set_error(_("Unable to load the content-search index. Scan the library in "
+                    + "Label Analysis settings."));
+                
+                return;
             }
-
+            set_state(CategoryLoadState.LOADING_INDEX);
+            
             return;
         }
         
-        Gee.HashMap<string, LabelVector>? existing_vectors = null;
-        if (vectors_by_model.has_key(model_id)) {
-            existing_vectors = new Gee.HashMap<string, LabelVector>();
-            foreach (string key in vectors_by_model.get(model_id).keys)
-                existing_vectors.set(key, vectors_by_model.get(model_id).get(key));
+        if (!force && matches_by_model.has_key(model_id)) {
+            set_state(CategoryLoadState.READY);
+            
+            return;
         }
         
-        loading = true;
+        begin_load(model_id);
+    }
+    
+    // Called from CategoryJob on its worker thread.
+    internal void report_embed_progress(int completed, int total) {
+        lock (progress_mutex) {
+            progress_completed = completed;
+            progress_total = total;
+        }
+    }
+    
+    /**
+     * Cancels any current job and starts exactly one new one.  The generation
+     * bump happens before cancellation so the old job's cancellation callback
+     * cannot clear the new job's state.
+     */
+    private void begin_load(string model_id) {
         generation++;
-        loading_changed();
-        job = new CategoryJob(this, model_id, definitions, existing_vectors, generation);
+        if (job != null) {
+            job.cancel();
+            job = null;
+        }
+        
+        Gee.HashMap<string, LabelVector> cached_vectors = load_cached_vectors(model_id);
+        int missing = count_missing_vectors(cached_vectors);
+        set_progress(0, missing);
+        
+        set_state(CategoryLoadState.EMBEDDING_LABELS);
+        job = new CategoryJob(this, model_id, definitions, cached_vectors, generation,
+            missing);
         workers.enqueue(job);
+    }
+    
+    private Gee.HashMap<string, LabelVector> load_cached_vectors(string model_id) {
+        Gee.HashMap<string, LabelVector> vectors =
+            new Gee.HashMap<string, LabelVector>();
+        
+        try {
+            CategoryLabelTable table = CategoryLabelTable.get_instance();
+            table.remove_other_vocabularies(model_id, vocabulary_hash);
+            Gee.HashMap<string, CategoryLabelVector> rows =
+                table.get_vectors(model_id, vocabulary_hash);
+            foreach (string label_id in rows.keys) {
+                CategoryLabelVector holder = rows.get(label_id);
+                float[] values = holder.values;
+                double[] converted = new double[values.length];
+                for (int ctr = 0; ctr < values.length; ctr++)
+                    converted[ctr] = values[ctr];
+                vectors.set(label_id, new LabelVector(converted));
+            }
+        } catch (DatabaseError err) {
+            warning("Unable to read cached category label vectors: %s", err.message);
+        }
+        
+        return vectors;
+    }
+    
+    private int count_missing_vectors(Gee.HashMap<string, LabelVector> vectors) {
+        int missing = 0;
+        foreach (LabelDefinition definition in definitions) {
+            if (!vectors.has_key(definition.id))
+                missing++;
+        }
+        
+        return missing;
     }
     
     internal void on_job_completed(BackgroundJob background_job) {
         CategoryJob completed = (CategoryJob) background_job;
         if (completed.generation != generation) {
-            loading = false;
-            loading_changed();
-            
+            // A newer job owns the state now.
             return;
         }
         
         job = null;
-        loading = false;
-        if (completed.model_id != null && completed.matches != null
-            && completed.vectors != null) {
-            string model_id = completed.model_id;
-            Gee.ArrayList<CategoryMatch> filtered = new Gee.ArrayList<CategoryMatch>();
-            foreach (CategoryMatch match in completed.matches) {
-                string query_key = normalize_query(match.label.name) ?? match.label.name.down();
-                Gee.HashSet<int64?> rejected = SearchRejectionTable.get_instance()
-                    .get_rejected_photo_ids(query_key);
-                CategoryMatch clean = new CategoryMatch(match.label);
-                foreach (SearchResult result in match.results) {
-                    bool is_rejected = false;
-                    foreach (int64? rejected_id in rejected) {
-                        if (rejected_id == result.photo_id) {
-                            is_rejected = true;
-                            break;
-                        }
-                    }
-                    if (!is_rejected)
-                        clean.results.add(result);
-                }
-                if (clean.results.size >= MIN_CATEGORY_PHOTOS) {
-                    clean.cover_photo_id = clean.results[0].photo_id;
-                    clean.cover_score = clean.results[0].score;
-                    filtered.add(clean);
-                }
-            }
+        set_progress(0, 0);
+        if (completed.model_id == null || completed.matches == null
+            || completed.vectors == null) {
+            set_error(_("Unable to prepare categories. Check that Label Analysis is "
+                + "working, then try again."));
             
-            matches_by_model.set(model_id, filtered);
-            vectors_by_model.set(model_id, completed.vectors);
-            debug("Content search categories: %d category match(es) for model %s",
-                filtered.size, model_id);
-            changed();
+            return;
         }
         
-        loading_changed();
+        string model_id = completed.model_id;
+        persist_new_vectors(completed, model_id);
+        matches_by_model.set(model_id, filter_matches(completed.matches));
+        debug("Content search categories: %d category match(es) for model %s",
+            matches_by_model.get(model_id).size, model_id);
+        set_state(CategoryLoadState.READY);
+        changed();
+    }
+    
+    internal void on_job_cancelled(BackgroundJob background_job) {
+        CategoryJob cancelled = (CategoryJob) background_job;
+        if (cancelled.generation != generation)
+            return;
+        
+        job = null;
+        set_progress(0, 0);
+        if (matches_by_model.has_key(cancelled.model_id ?? ""))
+            set_state(CategoryLoadState.READY);
+        else
+            set_state(CategoryLoadState.IDLE);
+    }
+    
+    private void persist_new_vectors(CategoryJob completed, string model_id) {
+        if (completed.new_label_ids.size == 0)
+            return;
+        
+        try {
+            CategoryLabelTable table = CategoryLabelTable.get_instance();
+            foreach (string label_id in completed.new_label_ids) {
+                if (!completed.vectors.has_key(label_id))
+                    continue;
+                LabelVector holder = completed.vectors.get(label_id);
+                table.replace(model_id, vocabulary_hash, label_id, holder.values);
+            }
+        } catch (DatabaseError err) {
+            warning("Unable to cache category label vectors: %s", err.message);
+        }
+    }
+    
+    private Gee.ArrayList<CategoryMatch> filter_matches(
+        Gee.ArrayList<CategoryMatch> matches) {
+        Gee.ArrayList<CategoryMatch> filtered = new Gee.ArrayList<CategoryMatch>();
+        foreach (CategoryMatch match in matches) {
+            string query_key = normalize_query(match.label.name) ?? match.label.name.down();
+            Gee.HashSet<int64?> rejected = SearchRejectionTable.get_instance()
+                .get_rejected_photo_ids(query_key);
+            CategoryMatch clean = new CategoryMatch(match.label);
+            foreach (SearchResult result in match.results) {
+                bool is_rejected = false;
+                foreach (int64? rejected_id in rejected) {
+                    if (rejected_id == result.photo_id) {
+                        is_rejected = true;
+                        break;
+                    }
+                }
+                if (!is_rejected)
+                    clean.results.add(result);
+            }
+            if (clean.results.size >= MIN_CATEGORY_PHOTOS) {
+                clean.cover_photo_id = clean.results[0].photo_id;
+                clean.cover_score = clean.results[0].score;
+                filtered.add(clean);
+            }
+        }
+        
+        return filtered;
     }
     
     private void on_rejections_changed(string changed_query_key) {
         bool changed_any = false;
         foreach (string model_id in matches_by_model.keys) {
-            Gee.ArrayList<CategoryMatch> filtered = new Gee.ArrayList<CategoryMatch>();
-            foreach (CategoryMatch match in matches_by_model.get(model_id)) {
-                string query_key = normalize_query(match.label.name) ?? match.label.name.down();
-                Gee.HashSet<int64?> rejected = SearchRejectionTable.get_instance()
-                    .get_rejected_photo_ids(query_key);
-                CategoryMatch clean = new CategoryMatch(match.label);
-                foreach (SearchResult result in match.results) {
-                    bool is_rejected = false;
-                    foreach (int64? rejected_id in rejected) {
-                        if (rejected_id == result.photo_id) {
-                            is_rejected = true;
-                            break;
-                        }
-                    }
-                    if (!is_rejected)
-                        clean.results.add(result);
-                }
-                if (clean.results.size >= MIN_CATEGORY_PHOTOS) {
-                    clean.cover_photo_id = clean.results[0].photo_id;
-                    clean.cover_score = clean.results[0].score;
-                    filtered.add(clean);
-                }
-            }
-            matches_by_model.set(model_id, filtered);
+            matches_by_model.set(model_id, filter_matches(matches_by_model.get(model_id)));
             changed_any = true;
         }
         
@@ -264,25 +397,53 @@ public class CategoryStore : Object {
     }
     
     private void on_index_loaded(string model_id) {
-        if (model_id != current_model_id())
+        if (!labels_enabled() || model_id != current_model_id())
             return;
-
-        // An in-flight job was scored against the previous snapshot.
-        if (job != null) {
-            job.cancel();
-            job = null;
-        }
-        loading = false;
-        ensure_loaded(true);
+        
+        begin_load(model_id);
     }
-
+    
     private void on_index_finished(int total) {
-        // Embeddings changed; keep label vectors but rescore matches now and on
-        // the next Categories visit.
+        // Embeddings changed; keep cached label vectors but drop the matches so
+        // the next visit rescores against the new snapshot.
         string? model_id = current_model_id();
         if (model_id != null)
             matches_by_model.unset(model_id);
-        ensure_loaded();
+        ensure_loaded(true);
+    }
+    
+    private bool labels_enabled() {
+        Spit.MediaAnalysis.Capabilities capabilities = Analysis.get_capabilities();
+        
+        return (capabilities & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
+            | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0;
+    }
+    
+    private void set_state(CategoryLoadState new_state) {
+        if (state == new_state)
+            return;
+        
+        state = new_state;
+        loading_changed();
+    }
+    
+    private void set_error(string message) {
+        error_message = message;
+        set_state(CategoryLoadState.ERROR);
+    }
+    
+    private void set_progress(int completed, int total) {
+        lock (progress_mutex) {
+            progress_completed = completed;
+            progress_total = total;
+        }
+    }
+    
+    private void build_vocabulary_hash() {
+        string[] ids = new string[definitions.size];
+        for (int ctr = 0; ctr < definitions.size; ctr++)
+            ids[ctr] = definitions[ctr].id;
+        vocabulary_hash = category_vocabulary_hash(ids);
     }
     
     private void load_vocabulary() {
@@ -345,18 +506,25 @@ private class CategoryJob : BackgroundJob {
     public string? model_id = null;
     public Gee.HashMap<string, LabelVector>? vectors = null;
     public Gee.ArrayList<CategoryMatch>? matches = null;
+    public Gee.ArrayList<string> new_label_ids = new Gee.ArrayList<string>();
     public int generation;
+    private CategoryStore owner;
     private Gee.ArrayList<LabelDefinition> definitions;
     private Gee.HashMap<string, LabelVector>? existing_vectors;
+    private int embed_total;
+    private int embedded = 0;
     
     public CategoryJob(CategoryStore owner, string model_id,
         Gee.ArrayList<LabelDefinition> definitions,
-        Gee.HashMap<string, LabelVector>? existing_vectors, int generation) {
-        base (owner, owner.on_job_completed, new Cancellable(), null);
+        Gee.HashMap<string, LabelVector>? existing_vectors, int generation,
+        int embed_total) {
+        base (owner, owner.on_job_completed, new Cancellable(), owner.on_job_cancelled);
+        this.owner = owner;
         this.definitions = definitions;
         this.existing_vectors = existing_vectors;
         this.model_id = model_id;
         this.generation = generation;
+        this.embed_total = embed_total;
     }
     
     public override JobPriority get_priority() {
@@ -381,9 +549,9 @@ private class CategoryJob : BackgroundJob {
             if (is_cancelled())
                 return;
             
-            LabelVector? vector_holder = vectors.has_key(definition.id)
+            LabelVector? holder = vectors.has_key(definition.id)
                 ? vectors.get(definition.id) : null;
-            double[]? vector = (vector_holder != null) ? vector_holder.values : null;
+            double[]? vector = (holder != null) ? holder.values : null;
             if (vector == null) {
                 string? prompt = definition.primary_prompt();
                 if (prompt == null)
@@ -394,6 +562,9 @@ private class CategoryJob : BackgroundJob {
                     continue;
                 vector = normalize_vector(embedding.embedding);
                 vectors.set(definition.id, new LabelVector(vector));
+                new_label_ids.add(definition.id);
+                embedded++;
+                owner.report_embed_progress(embedded, embed_total);
                 if (actual_model_id == null)
                     actual_model_id = embedding.model_id;
             }

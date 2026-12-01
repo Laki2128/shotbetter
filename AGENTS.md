@@ -541,6 +541,13 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   through `GLib.dgettext()` for display only.  Prompts, model queries and
   rejection keys use the stable English identifiers; search text typed by the
   user is never translated.
+- `CategoryLabelTable` caches normalized label vectors keyed by `(model_id,
+  vocabulary_hash, label_id)`.  The vocabulary hash covers the ordered label
+  ids, so changing the shipped vocabulary misses the cache instead of mixing
+  vectors.  Only missing prompts are embedded, and new vectors are written from
+  the GTK-loop completion callback.  `CategoryStore` exposes an explicit
+  IDLE/LOADING_INDEX/EMBEDDING_LABELS/ERROR/READY state so a cancelled job
+  cannot leave the Categories page on "Preparing categories...".
 
 - **Photos → Analyze Photos** forces content-search embeddings for the current
   selection. It is hidden unless an enabled `OBJECT_LABELS`/`SCENE_LABELS`

@@ -17,6 +17,7 @@ UNIT_FILES := \
     FaceScanTable.vala \
     FaceConstraintTable.vala \
     PhotoEmbeddingTable.vala \
+    CategoryLabelTable.vala \
     LabelScanTable.vala \
     OcrLineTable.vala \
     OcrScanTable.vala \

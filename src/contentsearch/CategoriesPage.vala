@@ -22,9 +22,11 @@ public class CategoriesPage : Page {
     private Gtk.Label empty_label;
     private Gtk.VBox empty_box;
     private Gtk.Button scan_button;
+    private Gtk.Button retry_button;
     private Gtk.HBox progress_row;
     private Gtk.ProgressBar progress_bar;
     private Gtk.Button pause_button;
+    private uint progress_poll_id = 0;
     
     public CategoriesPage() {
         base (NAME);
@@ -61,8 +63,13 @@ public class CategoriesPage : Page {
         empty_box.pack_start(empty_label, false, false, 0);
         scan_button = new Gtk.Button.with_mnemonic(_("_Scan Library"));
         scan_button.clicked.connect(on_scan_library);
+        retry_button = new Gtk.Button.with_mnemonic(_("_Retry"));
+        retry_button.clicked.connect(on_retry);
+        Gtk.HBox empty_buttons = new Gtk.HBox(false, 8);
+        empty_buttons.pack_start(scan_button, false, false, 0);
+        empty_buttons.pack_start(retry_button, false, false, 0);
         Gtk.Alignment alignment = new Gtk.Alignment(0.5f, 0.5f, 0, 0);
-        alignment.add(scan_button);
+        alignment.add(empty_buttons);
         empty_box.pack_start(alignment, false, false, 0);
         root.pack_start(empty_box, true, true, 0);
         
@@ -84,10 +91,12 @@ public class CategoriesPage : Page {
         Plugins.Notifier.get_instance().pluggable_activation.connect(on_plugin_activation);
         
         update_scan_row();
+        update_progress_poll();
         rebuild();
     }
     
     ~CategoriesPage() {
+        stop_progress_poll();
         store.changed.disconnect(on_store_changed);
         store.loading_changed.disconnect(on_store_loading_changed);
         Analysis.LabelIndexer indexer = Analysis.LabelIndexer.get_instance();
@@ -101,6 +110,7 @@ public class CategoriesPage : Page {
     public override void switched_to() {
         base.switched_to();
         store.ensure_loaded();
+        update_progress_poll();
         rebuild();
     }
     
@@ -162,18 +172,27 @@ public class CategoriesPage : Page {
     }
     
     private void on_store_loading_changed() {
-        update_status();
+        // Rebuild, not just the status label: the empty state also depends on
+        // whether a load is in flight.
+        update_progress_poll();
+        rebuild();
     }
     
     private void on_plugin_activation(Spit.Pluggable pluggable, bool enabled) {
         store.ensure_loaded();
-        update_status();
+        update_progress_poll();
         rebuild();
     }
     
     private void on_scan_library() {
         Analysis.LabelIndexer.get_instance().scan_existing_library();
         update_scan_row();
+    }
+    
+    private void on_retry() {
+        store.ensure_loaded(true);
+        update_progress_poll();
+        rebuild();
     }
     
     private void on_toggle_pause() {
@@ -214,11 +233,47 @@ public class CategoriesPage : Page {
     }
     
     private void update_status() {
-        if (store.is_loading()) {
-            status_label.set_text(_("Preparing categories..."));
+        CategoryLoadState state = store.get_state();
+        if (state == CategoryLoadState.LOADING_INDEX) {
+            status_label.set_text(_("Loading photo index..."));
+            status_label.visible = true;
+        } else if (state == CategoryLoadState.EMBEDDING_LABELS) {
+            string text = _("Preparing categories...");
+            int total = store.get_progress_total();
+            if (total > 0) {
+                text = "%s %d / %d".printf(text, store.get_progress_completed(), total);
+            }
+            status_label.set_text(text);
             status_label.visible = true;
         } else {
             status_label.visible = false;
+        }
+    }
+    
+    private void update_progress_poll() {
+        if (store.get_state() == CategoryLoadState.EMBEDDING_LABELS) {
+            if (progress_poll_id == 0)
+                progress_poll_id = Timeout.add(200, on_progress_poll);
+        } else {
+            stop_progress_poll();
+        }
+    }
+    
+    private bool on_progress_poll() {
+        if (store.get_state() != CategoryLoadState.EMBEDDING_LABELS) {
+            progress_poll_id = 0;
+            
+            return false;
+        }
+        update_status();
+        
+        return true;
+    }
+    
+    private void stop_progress_poll() {
+        if (progress_poll_id != 0) {
+            Source.remove(progress_poll_id);
+            progress_poll_id = 0;
         }
     }
     
@@ -276,16 +331,20 @@ public class CategoriesPage : Page {
         }
         
         groups_box.visible = visible_groups > 0;
+        CategoryLoadState state = store.get_state();
         scan_button.visible = enabled;
         scan_button.set_sensitive(enabled);
+        retry_button.visible = enabled && state == CategoryLoadState.ERROR;
         
         if (!enabled) {
             empty_label.set_text(_("Enable Label Analysis in Plugins to browse photo categories."));
             empty_box.visible = true;
-        } else if (store.is_loading()) {
-            empty_label.set_text(_("Preparing categories..."));
+        } else if (state == CategoryLoadState.ERROR) {
+            string message = store.get_error_message();
+            empty_label.set_text((message != "") ? message
+                : _("Unable to prepare categories. Scan the library in Label Analysis settings."));
             empty_box.visible = true;
-        } else if (visible_groups == 0) {
+        } else if (state == CategoryLoadState.READY && visible_groups == 0) {
             empty_label.set_text(_("No categories yet. Scan your library to find common subjects."));
             empty_box.visible = true;
         } else {

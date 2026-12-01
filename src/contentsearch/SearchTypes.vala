@@ -23,6 +23,32 @@ public const int MIN_RESULTS = 12;
 public const int MAX_RESULTS = 2000;
 public const int QUERY_CACHE_CAPACITY = 100;
 
+/**
+ * A stable identity for the shipped category vocabulary.
+ *
+ * Category label vectors are only reusable while the ids (and therefore the
+ * prompts) are unchanged.  Hashing the ordered ids lets the cache detect a
+ * vocabulary update without reading every label definition back from disk.
+ */
+public static string category_vocabulary_hash(string[] stable_ids) {
+    StringBuilder builder = new StringBuilder();
+    foreach (string id in stable_ids) {
+        builder.append(id);
+        builder.append_c('\n');
+    }
+
+    return Checksum.compute_for_string(ChecksumType.SHA256, builder.str);
+}
+
+/**
+ * The cache key for one label vector.  Kept as a helper so tests and storage
+ * cannot drift apart.
+ */
+public static string category_label_cache_key(string model_id,
+    string vocabulary_hash, string label_id) {
+    return "%s\n%s\n%s".printf(model_id, vocabulary_hash, label_id);
+}
+
 // Absolute floors are calibrated for INT8 CLIP packs: quantized ViT-B/32
 // scores sit roughly in 0.15..0.32, so a 0.255 floor (valid for float32
 // ViT-L/14) silently rejects almost every query.  The relative margin still

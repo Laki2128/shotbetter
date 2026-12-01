@@ -292,6 +292,7 @@ public class LabelIndexer : Object {
             // the user deletes data before the first scan.
             PhotoEmbeddingTable.get_instance().remove_all();
             LabelScanTable.get_instance().remove_all();
+            CategoryLabelTable.get_instance().remove_all();
         } catch (DatabaseError err) {
             warning("Unable to delete content-search data: %s", err.message);
         }

@@ -52,6 +52,34 @@ private void test_normalize_query() {
         "normalize: long queries are truncated to MAX_QUERY_CHARS");
 }
 
+private void test_category_vocabulary_hash() {
+    string[] ids = { "dog", "cat", "car" };
+    string first = ContentSearch.category_vocabulary_hash(ids);
+    check(first == ContentSearch.category_vocabulary_hash(ids),
+        "category hash: stable for the same ordered ids");
+    check_int(first.length, 64, "category hash: SHA-256 is rendered as hex");
+
+    string[] reordered = { "cat", "dog", "car" };
+    check(first != ContentSearch.category_vocabulary_hash(reordered),
+        "category hash: order changes the vocabulary identity");
+
+    string[] changed = { "dog", "cat", "boat" };
+    check(first != ContentSearch.category_vocabulary_hash(changed),
+        "category hash: changed labels invalidate the cache");
+
+    check_int(ContentSearch.category_vocabulary_hash(new string[0]).length, 64,
+        "category hash: an empty vocabulary still hashes");
+
+    string key = ContentSearch.category_label_cache_key("model-a", first, "dog");
+    check(key != ContentSearch.category_label_cache_key("model-b", first, "dog"),
+        "category cache key: the model is part of the key");
+    check(key != ContentSearch.category_label_cache_key("model-a", first, "cat"),
+        "category cache key: the label id is part of the key");
+    check(key != ContentSearch.category_label_cache_key("model-a",
+        ContentSearch.category_vocabulary_hash(changed), "dog"),
+        "category cache key: the vocabulary hash is part of the key");
+}
+
 private void test_sensitivity() {
     check(ContentSearch.sensitivity_to_string(ContentSearch.Sensitivity.STRICT) == "strict",
         "sensitivity: STRICT serializes as strict");
@@ -288,6 +316,7 @@ private void test_search_query_operators() {
 int main() {
     test_normalize_query();
     test_search_query_operators();
+    test_category_vocabulary_hash();
     test_sensitivity();
     test_int64_keys();
     test_float32_codec();
