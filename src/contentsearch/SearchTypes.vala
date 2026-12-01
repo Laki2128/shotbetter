@@ -135,6 +135,160 @@ public static string? normalize_query(string? raw) {
     return normalized;
 }
 
+/**
+ * Which source an explicit search operator targets.
+ */
+public enum SearchTermSource {
+    ANY,
+    OCR,
+    LABEL
+}
+
+public class SearchTerm : Object {
+    public string text;
+    public SearchTermSource source;
+    
+    public SearchTerm(string text, SearchTermSource source) {
+        this.text = text;
+        this.source = source;
+    }
+}
+
+/**
+ * Parses the search box into plain terms plus the optional `ocr:` and `label:`
+ * operators.  Double-quoted phrases are kept as one term, including their
+ * spaces.  The parser is pure logic so it can be unit-tested without GTK.
+ *
+ * Examples:
+ *   total due            -> ANY "total", ANY "due"
+ *   "total due"          -> ANY "total due"
+ *   ocr:"total due"      -> OCR "total due"
+ *   label:dog            -> LABEL "dog"
+ */
+public class SearchQuery : Object {
+    public Gee.ArrayList<SearchTerm> terms = new Gee.ArrayList<SearchTerm>();
+    
+    public static SearchQuery parse(string? raw) {
+        SearchQuery query = new SearchQuery();
+        if (raw == null)
+            return query;
+        
+        int offset = 0;
+        int length = raw.length;
+        while (offset < length) {
+            unichar character;
+            int probe = offset;
+            if (!raw.get_next_char(ref probe, out character))
+                break;
+            
+            if (character == ' ' || character == '\t' || character == '\n'
+                || character == '\r' || character == '\f' || character == '\v') {
+                offset = probe;
+                continue;
+            }
+            
+            SearchTermSource source = SearchTermSource.ANY;
+            string remainder = raw.substring(offset);
+            if (remainder.down().has_prefix("ocr:")) {
+                source = SearchTermSource.OCR;
+                offset += 4;
+            } else if (remainder.down().has_prefix("label:")) {
+                source = SearchTermSource.LABEL;
+                offset += 6;
+            }
+            
+            if (offset >= length)
+                break;
+            
+            string text = "";
+            if (raw[offset] == '"') {
+                int close = raw.index_of("\"", offset + 1);
+                if (close >= 0) {
+                    text = raw.substring(offset + 1, close - offset - 1);
+                    offset = close + 1;
+                } else {
+                    text = raw.substring(offset + 1);
+                    offset = length;
+                }
+            } else {
+                StringBuilder builder = new StringBuilder();
+                while (offset < length) {
+                    int next = offset;
+                    unichar current;
+                    if (!raw.get_next_char(ref next, out current))
+                        break;
+                    if (current == ' ' || current == '\t' || current == '\n'
+                        || current == '\r' || current == '\f' || current == '\v')
+                        break;
+                    builder.append_unichar(current);
+                    offset = next;
+                }
+                text = builder.str;
+            }
+            
+            text = text.strip().down();
+            if (text != "")
+                query.terms.add(new SearchTerm(text, source));
+        }
+        
+        return query;
+    }
+    
+    public bool has_any() {
+        return terms.size > 0;
+    }
+    
+    public bool has_plain_terms() {
+        return has_source(SearchTermSource.ANY);
+    }
+    
+    public bool has_ocr_terms() {
+        return has_source(SearchTermSource.OCR);
+    }
+    
+    public bool has_label_terms() {
+        return has_source(SearchTermSource.LABEL);
+    }
+    
+    private bool has_source(SearchTermSource source) {
+        foreach (SearchTerm term in terms) {
+            if (term.source == source)
+                return true;
+        }
+        
+        return false;
+    }
+    
+    /**
+     * Text sent to the label/CLIP search.  Explicit OCR terms are dropped; the
+     * label search cannot answer them and including them would pollute the
+     * embedding query.  Returns null when nothing is left.
+     */
+    public string? content_text() {
+        StringBuilder builder = new StringBuilder();
+        foreach (SearchTerm term in terms) {
+            if (term.source == SearchTermSource.OCR)
+                continue;
+            
+            if (builder.len > 0)
+                builder.append_c(' ');
+            builder.append(term.text);
+        }
+        
+        string text = builder.str.strip();
+        
+        return (text != "") ? text : null;
+    }
+}
+
+/**
+ * Returns the label-search text for a raw search-box value, or null when the
+ * query has no label-relevant terms.  Convenience wrapper for UI code.
+ */
+public static string? content_search_text(string? raw) {
+    return SearchQuery.parse(raw).content_text();
+}
+
 public static string sensitivity_to_string(Sensitivity sensitivity) {
     switch (sensitivity) {
         case Sensitivity.STRICT:

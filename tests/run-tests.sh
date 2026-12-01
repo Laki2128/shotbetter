@@ -72,6 +72,7 @@ if ! "$VALAC" \
     --pkg glib-2.0 \
     -o "$BUILD_DIR/ocr-test" \
     "$ROOT/tests/ocr-test.vala" \
+    "$ROOT/src/analysis/OcrNaming.vala" \
     "$ROOT/plugins/shotbetter-ocr-tesseract/OcrTsvParser.vala" >"$OCR_COMPILE_LOG" 2>&1; then
     cat "$OCR_COMPILE_LOG" >&2
     echo "OCR test compilation failed." >&2

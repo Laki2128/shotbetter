@@ -478,6 +478,22 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   of truth.  Text in photos must not start a label query.
 - `tools/ocr-benchmark.sh` is development-only and compares the engines when
   both are available.  It is not part of the application build.
+- The Tesseract plugin runs an OSD orientation pass when the `osd` language
+  data is installed, rotates the prepared image before recognition and includes
+  the OSD availability in the engine key (`prep3-osd` / `prep3-noosd`).  The
+  ONNX helper uses its optional angle classifier for the same corrections.
+- `/apps/shotbetter/analysis/ocr/min_confidence` (0..1, default 0) hides lines
+  below the threshold in the Text panels, the box overlay, the Text in Photos
+  page and OCR search.  It is edited from the OCR section of Preferences.
+- The search syntax accepts double-quoted phrases plus `ocr:` and `label:`
+  term operators.  `ContentSearch.SearchQuery` is the pure parser;
+  `content_search_text()` strips `ocr:` terms from the label query.  The search
+  bar also has a "Has text" toggle that filters the current view to photos with
+  stored text for the active engine.
+- `/apps/shotbetter/analysis/ocr/prefer_screenshots` only reorders automatic
+  import work so screenshot-like names are recognized first; it never skips a
+  photo.  The OCR preferences section has per-engine Rescan and Delete-data
+  controls in addition to the all-engine delete.
 
 ## Current label embedding integration
 

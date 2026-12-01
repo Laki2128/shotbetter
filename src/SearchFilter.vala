@@ -66,6 +66,12 @@ public abstract class SearchViewFilter : ViewFilter {
     // Search text filter.  Should only be set to lower-case.
     private string? search_filter = null;
     private string[]? search_filter_words = null;
+    protected ContentSearch.SearchQuery search_query = new ContentSearch.SearchQuery();
+    
+    // "Photos with text" smart filter: only photos with a stored OCR line for
+    // the active engine.
+    protected bool require_ocr_text = false;
+    private Gee.HashSet<int64?>? ocr_text_photo_ids = null;
     
     // Cached person-name search.  A photo can match any named person in it.
     private string? face_search_word = null;
@@ -168,7 +174,7 @@ public abstract class SearchViewFilter : ViewFilter {
     }
     
     public bool has_search_filter() {
-        return !is_string_empty(search_filter);
+        return search_query.has_any();
     }
     
     public unowned string? get_search_filter() {
@@ -180,19 +186,46 @@ public abstract class SearchViewFilter : ViewFilter {
     }
     
     public void set_search_filter(string? text) {
-        search_filter = !is_string_empty(text) ? text.down() : null;
-        search_filter_words = search_filter != null ? search_filter.split(" ") : null;
+        search_filter = !is_string_empty(text) ? text.strip().down() : null;
+        search_query = ContentSearch.SearchQuery.parse(search_filter);
+        search_filter_words = collect_plain_words();
         face_search_word = null;
         face_search_matches = null;
         ocr_word_cache = null;
     }
     
+    private string[]? collect_plain_words() {
+        if (!search_query.has_plain_terms())
+            return null;
+        
+        string[] words = new string[0];
+        foreach (ContentSearch.SearchTerm term in search_query.terms) {
+            if (term.source == ContentSearch.SearchTermSource.ANY)
+                words += term.text;
+        }
+        
+        return words;
+    }
+    
     public void clear_search_filter() {
         search_filter = null;
         search_filter_words = null;
+        search_query = new ContentSearch.SearchQuery();
         face_search_word = null;
         face_search_matches = null;
         ocr_word_cache = null;
+    }
+    
+    public void set_require_ocr_text(bool require) {
+        if (require_ocr_text == require)
+            return;
+        
+        require_ocr_text = require;
+        ocr_text_photo_ids = null;
+    }
+    
+    public bool get_require_ocr_text() {
+        return require_ocr_text;
     }
     
     public void set_search_scope(SearchScope scope) {
@@ -216,6 +249,7 @@ public abstract class SearchViewFilter : ViewFilter {
         ocr_engine_key = null;
         ocr_index_has_text = false;
         ocr_word_cache = null;
+        ocr_text_photo_ids = null;
     }
     
     public void set_content_search_matches(Gee.Collection<int64?> matches, string query_key) {
@@ -276,12 +310,14 @@ public abstract class SearchViewFilter : ViewFilter {
         if (ocr_word_cache == null)
             ocr_word_cache = new Gee.HashMap<string, Gee.HashSet<int64?>>();
         
-        Gee.HashSet<int64?>? matches = ocr_word_cache.get(word);
+        double min_confidence = Config.get_instance().get_ocr_min_confidence();
+        string cache_key = "%s\x1f%f".printf(word, min_confidence);
+        Gee.HashSet<int64?>? matches = ocr_word_cache.get(cache_key);
         if (matches != null)
             return matches;
         
-        matches = OcrLineTable.get_instance().search(word, engine_key);
-        ocr_word_cache.set(word, matches);
+        matches = OcrLineTable.get_instance().search(word, engine_key, min_confidence);
+        ocr_word_cache.set(cache_key, matches);
         
         return matches;
     }
@@ -303,25 +339,50 @@ public abstract class SearchViewFilter : ViewFilter {
     }
     
     /**
-     * True when every search word appears in the same photo's OCR text.  This
-     * is the OCR-only predicate used by the Text in photos scope.
+     * True when every plain and explicit OCR term appears in the same photo's
+     * OCR text.  Label terms are not OCR terms and are ignored here.
      */
     protected bool matches_ocr(MediaSource source) {
-        if (!(source is Photo) || get_search_filter_words() == null)
+        if (!(source is Photo))
             return false;
         
-        bool matched_word = false;
-        foreach (unowned string word in get_search_filter_words()) {
-            if (word == "")
+        bool matched_term = false;
+        foreach (ContentSearch.SearchTerm term in search_query.terms) {
+            if (term.source == ContentSearch.SearchTermSource.LABEL)
                 continue;
             
-            if (!matches_ocr_word(source, word))
+            if (!matches_ocr_word(source, term.text))
                 return false;
             
-            matched_word = true;
+            matched_term = true;
         }
         
-        return matched_word;
+        return matched_term;
+    }
+    
+    /**
+     * "Photos with text" filter: the photo has at least one stored line for the
+     * active engine above the configured confidence floor.
+     */
+    protected bool matches_ocr_text_filter(MediaSource source) {
+        if (!(source is Photo))
+            return false;
+        
+        unowned string? engine_key = get_ocr_engine_key();
+        if (engine_key == null)
+            return false;
+        
+        if (ocr_text_photo_ids == null) {
+            ocr_text_photo_ids = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
+            double min_confidence = Config.get_instance().get_ocr_min_confidence();
+            foreach (int64? photo_id in OcrLineTable.get_instance().get_indexed_photo_ids(
+                engine_key, min_confidence)) {
+                if (photo_id != null)
+                    ocr_text_photo_ids.add(photo_id);
+            }
+        }
+        
+        return ocr_text_photo_ids.contains(((Photo) source).get_photo_id().id);
     }
     
     protected bool matches_face_person(MediaSource source, string word) {
@@ -388,6 +449,9 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
             }
         }
         
+        if (require_ocr_text && !matches_ocr_text_filter(source))
+            return false;
+        
         if (((SearchFilterCriteria.TEXT & criteria) != 0) && has_search_filter()) {
             SearchScope scope = get_search_scope();
             
@@ -408,10 +472,26 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
                 break;
             }
             
-            // The content union is checked first: a content match makes the
-            // photo visible without walking its event, tags and person names.
-            if (matches_content_search(source))
+            // Explicit OCR operators must hold even when the label query found
+            // the photo through its visual content.
+            bool ocr_terms_match = true;
+            foreach (ContentSearch.SearchTerm term in search_query.terms) {
+                if (term.source != ContentSearch.SearchTermSource.OCR)
+                    continue;
+                
+                if (!matches_ocr_word(source, term.text)) {
+                    ocr_terms_match = false;
+                    
+                    break;
+                }
+            }
+            
+            if (matches_content_search(source) && ocr_terms_match)
                 return true;
+            
+            // A label operator can only be answered by the content index.
+            if (search_query.has_label_terms())
+                return false;
             
             unowned string? media_keywords = source.get_indexable_keywords();
             
@@ -424,7 +504,11 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
             int tags_size = (tags != null) ? tags.size : 0;
             
             bool keyword_match = true;
-            foreach (unowned string word in get_search_filter_words()) {
+            foreach (ContentSearch.SearchTerm term in search_query.terms) {
+                if (term.source != ContentSearch.SearchTermSource.ANY)
+                    continue;
+                
+                string word = term.text;
                 if (media_keywords != null && media_keywords.contains(word))
                     continue;
                 
@@ -458,7 +542,7 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
                 break;
             }
             
-            if (!keyword_match && !matches_content_search(source))
+            if (!keyword_match || !ocr_terms_match)
                 return false;
         }
         
@@ -1140,6 +1224,9 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private Gtk.ToolItem search_scope_item;
     private Gtk.ComboBox search_scope_combo;
     private Gtk.ListStore search_scope_store;
+    private Gtk.ToggleToolButton toolbtn_ocr_text;
+    private bool require_ocr_text_filter = false;
+    private bool updating_ocr_text_toggle = false;
     private Gee.ArrayList<SearchScope> search_scope_options =
         new Gee.ArrayList<SearchScope>();
     private bool rebuilding_search_scope = false;
@@ -1190,6 +1277,15 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         setup_search_scope_control();
         insert(search_scope_item, -1);
         rebuild_search_scope_control();
+        
+        toolbtn_ocr_text = new Gtk.ToggleToolButton();
+        toolbtn_ocr_text.set_icon_name("insert-text");
+        toolbtn_ocr_text.set_label(_("Has text"));
+        toolbtn_ocr_text.set_tooltip_text(
+            _("Show only photos that contain recognized text"));
+        toolbtn_ocr_text.toggled.connect(on_ocr_text_toggled);
+        toolbtn_ocr_text.visible = ocr_search_available();
+        insert(toolbtn_ocr_text, -1);
         
         content_status = new LabelToolItem("");
         content_status.set_ellipsized();
@@ -1272,6 +1368,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         recompute_style_cascade();       
         Config.get_instance().colors_changed.connect(on_colors_changed);
         Config.get_instance().string_changed.connect(on_config_string_changed);
+        Config.get_instance().double_changed.connect(on_config_double_changed);
         on_colors_changed(); // Force color change on init.
         
         // hook up signals to actions to be notified when they change
@@ -1310,11 +1407,13 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     ~SearchFilterToolbar() {
         Config.get_instance().colors_changed.disconnect(on_colors_changed);
         Config.get_instance().string_changed.disconnect(on_config_string_changed);
+        Config.get_instance().double_changed.disconnect(on_config_double_changed);
+        
+        toolbtn_ocr_text.toggled.disconnect(on_ocr_text_toggled);
         
         search_box.focused.disconnect(on_search_box_focused);
 
-        actions.flagged_toggled.disconnect(on_flagged_toggled);
-        actions.photos_toggled.disconnect(on_photos_toggled);
+        actions.flagged_toggled.disconnect(on_flagged_toggled);actions.photos_toggled.disconnect(on_photos_toggled);
         actions.videos_toggled.disconnect(on_videos_toggled);
         actions.raw_toggled.disconnect(on_raw_toggled);
         actions.rating_changed.disconnect(on_rating_changed);
@@ -1368,6 +1467,35 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             recompute_style_cascade();
             this.reset_rc_styles();
         }
+    }
+    
+    private void on_config_double_changed(string path, double value) {
+        if (path != "/apps/shotbetter/analysis/ocr/min_confidence")
+            return;
+        
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        if (filter == null)
+            return;
+        
+        filter.invalidate_ocr_cache();
+        if (!filter.is_search_pending() && filter.has_search_filter())
+            filter.refresh();
+    }
+    
+    private void on_ocr_text_toggled() {
+        if (updating_ocr_text_toggle)
+            return;
+        
+        require_ocr_text_filter = toolbtn_ocr_text.active;
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        if (filter != null) {
+            filter.set_require_ocr_text(require_ocr_text_filter);
+            filter.refresh();
+        }
+    }
+    
+    public string? get_search_text() {
+        return actions.text.value;
     }
     
     // Ticket #3260 part IV - display the context menu on secondary click
@@ -1424,7 +1552,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             content_service.prepare();
         
         DefaultSearchViewFilter? filter = get_default_search_filter();
-        string? normalized = ContentSearch.normalize_query(actions.text.value);
+        string? normalized = ContentSearch.normalize_query(ContentSearch.content_search_text(actions.text.value));
         
         if (filter != null && wants_labels && normalized != null) {
             // Keep the previous result set on screen while the debounced content
@@ -1662,13 +1790,13 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         if (!content_search_available() || get_default_search_filter() == null)
             return;
         
-        string? normalized = ContentSearch.normalize_query(actions.text.value);
+        string? normalized = ContentSearch.normalize_query(ContentSearch.content_search_text(actions.text.value));
         if (normalized == null)
             return;
         
         content_debounce_id = Timeout.add(CONTENT_SEARCH_DEBOUNCE_MS, () => {
             content_debounce_id = 0;
-            string? current = ContentSearch.normalize_query(actions.text.value);
+            string? current = ContentSearch.normalize_query(ContentSearch.content_search_text(actions.text.value));
             if (current == null) {
                 // The text became too short while the timeout was queued.
                 content_searching = false;
@@ -1693,7 +1821,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     }
     
     private void on_content_results_ready(ContentSearch.SearchResponse response) {
-        string? current = ContentSearch.normalize_query(actions.text.value);
+        string? current = ContentSearch.normalize_query(ContentSearch.content_search_text(actions.text.value));
         if (current == null || response.query != current)
             return;
         if (response.serial < content_serial)
@@ -1724,7 +1852,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     }
     
     private void on_content_search_failed(uint serial, string query, string message) {
-        string? current = ContentSearch.normalize_query(actions.text.value);
+        string? current = ContentSearch.normalize_query(ContentSearch.content_search_text(actions.text.value));
         if (serial < content_serial || current == null || query != current)
             return;
         
@@ -1810,6 +1938,9 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         
         if (!scope_built || scope_had_ocr != ocr || scope_had_labels != labels)
             rebuild_search_scope_control();
+        
+        if (toolbtn_ocr_text != null)
+            toolbtn_ocr_text.visible = ocr;
         
         if (filter == null || (!ocr && !labels)) {
             content_sensitivity_item.visible = false;
@@ -1965,12 +2096,17 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         // Keep the current content result union when switching between photo pages.
         DefaultSearchViewFilter? filter = get_default_search_filter();
         if (filter != null) {
+            filter.set_require_ocr_text(require_ocr_text_filter);
             filter.set_search_pending(content_searching);
             if (last_content_ids != null && content_query != null
-                && content_query == ContentSearch.normalize_query(actions.text.value)) {
+                && content_query == ContentSearch.normalize_query(ContentSearch.content_search_text(actions.text.value))) {
                 filter.set_content_search_matches(last_content_ids, content_query);
             }
         }
+        
+        updating_ocr_text_toggle = true;
+        toolbtn_ocr_text.active = require_ocr_text_filter;
+        updating_ocr_text_toggle = false;
         
         update();
         update_content_status();

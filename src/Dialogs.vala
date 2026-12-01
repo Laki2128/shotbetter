@@ -68,6 +68,15 @@ public bool confirm_delete_ocr_data() {
         _("Delete OCR Data"));
 }
 
+public bool confirm_delete_ocr_engine_data() {
+    string msg = _("This will delete the recognized text and scan history for the " +
+        "active OCR engine only.  Other engines and your photos are not changed.  " +
+        "Continue?");
+    
+    return AppWindow.negate_affirm_question(msg, _("_Cancel"), _("_Delete"),
+        _("Delete Engine Data"));
+}
+
 }
 
 namespace ExportUI {
@@ -1810,6 +1819,8 @@ public class PreferencesDialog {
     private Gtk.Button ocr_scan_button;
     private Gtk.Button ocr_pause_button;
     private Gtk.Button ocr_delete_button;
+    private Gtk.Button ocr_rescan_button;
+    private Gtk.Button ocr_delete_engine_button;
     private Gtk.ListStore sidebar_order_store;
     private Gtk.TreeView sidebar_order_view;
     private Gtk.Button sidebar_up_button;
@@ -2231,9 +2242,41 @@ public class PreferencesDialog {
         ocr_engine.set_line_wrap(true);
         page.pack_start(ocr_engine, false, false, 0);
         
+        Gtk.HBox confidence_row = new Gtk.HBox(false, 6);
+        Gtk.Label confidence_caption = new Gtk.Label(_("Minimum line confidence:"));
+        confidence_caption.set_alignment(0, 0.5f);
+        confidence_row.pack_start(confidence_caption, false, false, 0);
+        Gtk.SpinButton confidence_spin = new Gtk.SpinButton.with_range(0.0, 100.0, 5.0);
+        confidence_spin.set_value(Config.get_instance().get_ocr_min_confidence() * 100.0);
+        confidence_spin.set_tooltip_text(
+            _("Hide recognized lines below this confidence in the Text panel and search"));
+        confidence_spin.value_changed.connect(() => {
+            Config.get_instance().set_ocr_min_confidence(confidence_spin.get_value() / 100.0);
+        });
+        confidence_row.pack_start(confidence_spin, false, false, 0);
+        page.pack_start(confidence_row, false, false, 0);
+        
+        Gtk.CheckButton screenshot_check = new Gtk.CheckButton.with_label(
+            _("Analyze screenshots first during automatic indexing"));
+        screenshot_check.active = Config.get_instance().get_ocr_prefer_screenshots();
+        screenshot_check.toggled.connect(() => {
+            Config.get_instance().set_ocr_prefer_screenshots(screenshot_check.active);
+        });
+        page.pack_start(screenshot_check, false, false, 0);
+        
         ocr_scan_button = new Gtk.Button.with_mnemonic(_("_Scan Existing Library"));
         ocr_scan_button.clicked.connect(on_scan_existing_ocr);
         page.pack_start(ocr_scan_button, false, false, 4);
+        
+        Gtk.HBox engine_actions = new Gtk.HBox(false, 6);
+        ocr_rescan_button = new Gtk.Button.with_mnemonic(_("_Rescan This Engine"));
+        ocr_rescan_button.clicked.connect(on_rescan_ocr_engine);
+        engine_actions.pack_start(ocr_rescan_button, false, false, 0);
+        ocr_delete_engine_button = new Gtk.Button.with_mnemonic(
+            _("Delete This Engine's Data"));
+        ocr_delete_engine_button.clicked.connect(on_delete_ocr_engine_data);
+        engine_actions.pack_start(ocr_delete_engine_button, false, false, 0);
+        page.pack_start(engine_actions, false, false, 0);
         
         Gtk.Label progress_heading = new Gtk.Label(_("Scan progress"));
         progress_heading.set_alignment(0, 0.5f);
@@ -2300,6 +2343,10 @@ public class PreferencesDialog {
         ocr_pause_button.set_sensitive(active);
         ocr_pause_button.set_label(indexer.is_paused() ? _("_Resume") : _("_Pause"));
         
+        ocr_rescan_button.set_sensitive(has_ocr && !active);
+        ocr_delete_engine_button.set_sensitive(has_ocr && engine_key != null
+            && !indexer.is_active() && OcrScanTable.get_instance().count(engine_key) > 0);
+        
         bool has_data = OcrScanTable.get_instance().count() > 0
             || OcrLineTable.get_instance().has_any();
         ocr_delete_button.set_sensitive(has_data);
@@ -2334,6 +2381,26 @@ public class PreferencesDialog {
         Analysis.OcrIndexer.get_instance().delete_all_ocr_data();
         ocr_progress.set_fraction(0.0);
         ocr_status.set_text(_("OCR data deleted."));
+        update_ocr_controls();
+    }
+    
+    private void on_rescan_ocr_engine() {
+        Analysis.OcrIndexer.get_instance().rescan_active_engine();
+        update_ocr_controls();
+    }
+    
+    private void on_delete_ocr_engine_data() {
+        Analysis.OcrIndexer indexer = Analysis.OcrIndexer.get_instance();
+        string? engine_key = indexer.get_active_engine_key();
+        if (engine_key == null)
+            return;
+        
+        if (!Dialogs.confirm_delete_ocr_engine_data())
+            return;
+        
+        indexer.delete_engine_data(engine_key);
+        ocr_progress.set_fraction(0.0);
+        ocr_status.set_text(_("Data for the active OCR engine was deleted."));
         update_ocr_controls();
     }
     

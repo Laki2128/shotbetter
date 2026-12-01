@@ -156,6 +156,60 @@ public class OcrLineTable : DatabaseTable {
         if (res != Sqlite.OK)
             throw_error("OcrLineTable.remove_all", res);
     }
+    
+    /**
+     * Removes every line stored by one provider.  Used by the per-engine delete
+     * control in the OCR preferences page.
+     */
+    public void remove_for_provider(string provider_id) throws DatabaseError {
+        if (fts_available) {
+            Sqlite.Statement stmt;
+            int res = db.prepare_v2("DELETE FROM " + FTS_TABLE + " WHERE photo_id IN "
+                + "(SELECT photo_id FROM OcrLineTable WHERE provider_id=?) "
+                + "AND engine_key IN (SELECT engine_key FROM OcrLineTable "
+                + "WHERE provider_id=?)", -1, out stmt);
+            if (res == Sqlite.OK) {
+                stmt.bind_text(1, provider_id);
+                stmt.bind_text(2, provider_id);
+                stmt.step();
+            }
+        }
+
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("DELETE FROM OcrLineTable WHERE provider_id=?",
+            -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(1, provider_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("OcrLineTable.remove_for_provider", res);
+    }
+    
+    /**
+     * Removes every line stored for one exact engine key.
+     */
+    public void remove_for_engine(string engine_key) throws DatabaseError {
+        if (fts_available) {
+            Sqlite.Statement stmt;
+            int res = db.prepare_v2("DELETE FROM " + FTS_TABLE + " WHERE engine_key=?",
+                -1, out stmt);
+            if (res == Sqlite.OK) {
+                stmt.bind_text(1, engine_key);
+                stmt.step();
+            }
+        }
+
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("DELETE FROM OcrLineTable WHERE engine_key=?",
+            -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(1, engine_key);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("OcrLineTable.remove_for_engine", res);
+    }
 
     public void copy_for_photo(PhotoID source_id, PhotoID destination_id) throws DatabaseError {
         Gee.ArrayList<OcrLineRow> lines = new Gee.ArrayList<OcrLineRow>();
@@ -211,15 +265,17 @@ public class OcrLineTable : DatabaseTable {
         }
     }
 
-    public Gee.List<OcrLineRow> get_for_photo(PhotoID photo_id, string engine_key) {
-        return get_rows(photo_id, engine_key);
+    public Gee.List<OcrLineRow> get_for_photo(PhotoID photo_id, string engine_key,
+        double min_confidence = 0.0) {
+        return get_rows(photo_id, engine_key, min_confidence);
     }
 
     public Gee.List<OcrLineRow> get_all_for_photo(PhotoID photo_id) {
-        return get_rows(photo_id, null);
+        return get_rows(photo_id, null, 0.0);
     }
 
-    private Gee.List<OcrLineRow> get_rows(PhotoID photo_id, string? engine_key) {
+    private Gee.List<OcrLineRow> get_rows(PhotoID photo_id, string? engine_key,
+        double min_confidence) {
         Gee.ArrayList<OcrLineRow> lines = new Gee.ArrayList<OcrLineRow>();
 
         Sqlite.Statement stmt;
@@ -228,14 +284,21 @@ public class OcrLineTable : DatabaseTable {
             + "FROM OcrLineTable WHERE photo_id=?";
         if (engine_key != null)
             sql += " AND engine_key=?";
+        if (min_confidence > 0.0)
+            sql += " AND confidence>=?";
         sql += " ORDER BY block_index, paragraph_index, line_index, id";
 
         int res = db.prepare_v2(sql, -1, out stmt);
         assert(res == Sqlite.OK);
-        res = stmt.bind_int64(1, photo_id.id);
+        int parameter = 1;
+        res = stmt.bind_int64(parameter++, photo_id.id);
         assert(res == Sqlite.OK);
         if (engine_key != null) {
-            res = stmt.bind_text(2, engine_key);
+            res = stmt.bind_text(parameter++, engine_key);
+            assert(res == Sqlite.OK);
+        }
+        if (min_confidence > 0.0) {
+            res = stmt.bind_double(parameter++, min_confidence);
             assert(res == Sqlite.OK);
         }
 
@@ -291,36 +354,46 @@ public class OcrLineTable : DatabaseTable {
      * engine.  FTS is used for 3+ character terms when available; a miss is not
      * retried as a LIKE scan.
      */
-    public Gee.HashSet<int64?> search(string word, string engine_key) {
+    public Gee.HashSet<int64?> search(string word, string engine_key,
+        double min_confidence = 0.0) {
         Gee.HashSet<int64?> matches = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
         if (is_string_empty(word))
             return matches;
 
         if (fts_available && word.length >= 3) {
-            search_fts(word, engine_key, matches);
+            search_fts(word, engine_key, min_confidence, matches);
 
             return matches;
         }
 
-        search_like(word, engine_key, matches);
+        search_like(word, engine_key, min_confidence, matches);
 
         return matches;
     }
 
     /**
      * Returns the distinct IDs of photos that have at least one recognized line
-     * for the supplied engine.  Used by the "Text in Photos" sidebar page; the
-     * caller still reads paragraphs per photo.
+     * for the supplied engine.  Used by the "Text in Photos" sidebar page and
+     * the "Photos with text" filter; the caller still reads paragraphs per
+     * photo.
      */
-    public Gee.List<int64?> get_indexed_photo_ids(string engine_key) {
+    public Gee.List<int64?> get_indexed_photo_ids(string engine_key,
+        double min_confidence = 0.0) {
         Gee.ArrayList<int64?> photo_ids = new Gee.ArrayList<int64?>();
 
         Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT DISTINCT photo_id FROM OcrLineTable "
-            + "WHERE engine_key=? ORDER BY photo_id DESC", -1, out stmt);
+        string sql = "SELECT DISTINCT photo_id FROM OcrLineTable WHERE engine_key=?";
+        if (min_confidence > 0.0)
+            sql += " AND confidence>=?";
+        sql += " ORDER BY photo_id DESC";
+        int res = db.prepare_v2(sql, -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_text(1, engine_key);
         assert(res == Sqlite.OK);
+        if (min_confidence > 0.0) {
+            res = stmt.bind_double(2, min_confidence);
+            assert(res == Sqlite.OK);
+        }
 
         while ((res = stmt.step()) == Sqlite.ROW)
             photo_ids.add(stmt.column_int64(0));
@@ -361,40 +434,60 @@ public class OcrLineTable : DatabaseTable {
         return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
     }
 
-    private void search_fts(string word, string engine_key,
+    private void search_fts(string word, string engine_key, double min_confidence,
         Gee.HashSet<int64?> matches) {
         string escaped = word.down().replace("\"", "\"\"");
         Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT DISTINCT photo_id FROM " + FTS_TABLE
-            + " WHERE engine_key=? AND " + FTS_TABLE + " MATCH ?", -1, out stmt);
+        string sql = "SELECT DISTINCT " + FTS_TABLE + ".photo_id FROM " + FTS_TABLE
+            + " JOIN OcrLineTable l ON l.photo_id=" + FTS_TABLE + ".photo_id"
+            + " AND l.engine_key=" + FTS_TABLE + ".engine_key"
+            + " WHERE " + FTS_TABLE + ".engine_key=? AND " + FTS_TABLE + " MATCH ?";
+        if (min_confidence > 0.0)
+            sql += " AND l.confidence>=?";
+        int res = db.prepare_v2(sql, -1, out stmt);
         if (res != Sqlite.OK)
             return;
 
-        res = stmt.bind_text(1, engine_key);
+        int parameter = 1;
+        res = stmt.bind_text(parameter++, engine_key);
         if (res != Sqlite.OK)
             return;
-        res = stmt.bind_text(2, "\"%s\"".printf(escaped));
+        res = stmt.bind_text(parameter++, "\"%s\"".printf(escaped));
         if (res != Sqlite.OK)
             return;
+        if (min_confidence > 0.0) {
+            res = stmt.bind_double(parameter++, min_confidence);
+            if (res != Sqlite.OK)
+                return;
+        }
 
         while ((res = stmt.step()) == Sqlite.ROW)
             matches.add(stmt.column_int64(0));
     }
 
-    private void search_like(string word, string engine_key,
+    private void search_like(string word, string engine_key, double min_confidence,
         Gee.HashSet<int64?> matches) {
         Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT DISTINCT photo_id FROM OcrLineTable "
-            + "WHERE engine_key=? AND LOWER(text) LIKE ?", -1, out stmt);
+        string sql = "SELECT DISTINCT photo_id FROM OcrLineTable "
+            + "WHERE engine_key=? AND LOWER(text) LIKE ?";
+        if (min_confidence > 0.0)
+            sql += " AND confidence>=?";
+        int res = db.prepare_v2(sql, -1, out stmt);
         if (res != Sqlite.OK)
             return;
 
-        res = stmt.bind_text(1, engine_key);
+        int parameter = 1;
+        res = stmt.bind_text(parameter++, engine_key);
         if (res != Sqlite.OK)
             return;
-        res = stmt.bind_text(2, "%%%s%%".printf(word.down()));
+        res = stmt.bind_text(parameter++, "%%%s%%".printf(word.down()));
         if (res != Sqlite.OK)
             return;
+        if (min_confidence > 0.0) {
+            res = stmt.bind_double(parameter++, min_confidence);
+            if (res != Sqlite.OK)
+                return;
+        }
 
         while ((res = stmt.step()) == Sqlite.ROW)
             matches.add(stmt.column_int64(0));

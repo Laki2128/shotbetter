@@ -103,12 +103,26 @@ private void test_raw_coordinates() {
     }
 }
 
+private void test_screenshot_names() {
+    check(Analysis.OcrNaming.is_screenshot("Screenshot 2026-12-01", "shot.png"),
+        "screenshot: title is detected");
+    check(Analysis.OcrNaming.is_screenshot("", "Screenshot_20261201.png"),
+        "screenshot: file name is detected");
+    check(Analysis.OcrNaming.is_screenshot("Screen Shot 2026-12-01", null),
+        "screenshot: spaced form is detected");
+    check(!Analysis.OcrNaming.is_screenshot("Holiday", "DSC_0001.jpg"),
+        "screenshot: ordinary photo is not a screenshot");
+    check(!Analysis.OcrNaming.is_screenshot(null, null),
+        "screenshot: null values are safe");
+}
+
 public int main(string[] args) {
     test_multiple_lines();
     test_empty_and_bad_rows();
     test_crlf();
     test_empty_input();
     test_raw_coordinates();
+    test_screenshot_names();
 
     stdout.printf("\n%d checks, %d failure(s)\n", ocr_checks, ocr_failures);
 

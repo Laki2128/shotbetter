@@ -187,8 +187,25 @@ public class OcrIndexer : Object {
     public void index_imported_photos(Gee.Collection<LibraryPhoto> photos) {
         if (!is_auto_enabled())
             return;
-
-        index_photos(photos, false, false, true);
+        
+        Gee.ArrayList<LibraryPhoto> ordered = new Gee.ArrayList<LibraryPhoto>();
+        if (Config.get_instance().get_ocr_prefer_screenshots()) {
+            // Screenshot-first is only an ordering preference; every imported
+            // photo is still queued.
+            foreach (LibraryPhoto photo in photos) {
+                if (OcrNaming.is_screenshot(photo.get_title(), photo.get_name()))
+                    ordered.add(photo);
+            }
+            foreach (LibraryPhoto photo in photos) {
+                if (!OcrNaming.is_screenshot(photo.get_title(), photo.get_name()))
+                    ordered.add(photo);
+            }
+        } else {
+            foreach (LibraryPhoto photo in photos)
+                ordered.add(photo);
+        }
+        
+        index_photos(ordered, false, false, true);
     }
 
     /**
@@ -333,8 +350,7 @@ public class OcrIndexer : Object {
     /**
      * Cancels any scan and removes every OCR line and scan row.
      */
-    public void delete_all_ocr_data() {
-        generation++;
+    public void delete_all_ocr_data() {        generation++;
 
         if (current_job != null)
             current_job.cancel();
@@ -364,6 +380,41 @@ public class OcrIndexer : Object {
         paused_changed(false);
         changed();
         finished(0);
+    }
+    
+    /**
+     * Removes only the rows and scan ledger belonging to one engine key.  Used
+     * by the per-engine delete control; other engines' data is untouched.
+     */
+    public void delete_engine_data(string engine_key) {
+        if (active && batch_engine_key == engine_key)
+            abort_batch(true);
+        
+        try {
+            OcrLineTable.get_instance().remove_for_engine(engine_key);
+            OcrScanTable.get_instance().remove_for_engine(engine_key);
+        } catch (DatabaseError err) {
+            warning("Unable to delete OCR data for %s: %s", engine_key, err.message);
+        }
+        
+        changed();
+    }
+    
+    /**
+     * Forces a full rescan of the library for the active engine.
+     */
+    public void rescan_active_engine() {
+        if ((Analysis.get_capabilities() & Spit.MediaAnalysis.Capabilities.OCR) == 0)
+            return;
+        
+        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
+        foreach (DataObject object in LibraryPhoto.global.get_all()) {
+            LibraryPhoto? photo = object as LibraryPhoto;
+            if (photo != null)
+                photos.add(photo);
+        }
+        
+        index_photos(photos, true, false, false);
     }
 
     private void abort_batch(bool notify_finished) {

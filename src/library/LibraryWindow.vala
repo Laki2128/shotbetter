@@ -1028,6 +1028,14 @@ public class LibraryWindow : AppWindow {
         search_toolbar.take_focus();
     }
     
+    /**
+     * Current search-box text, used by the photo view to highlight matching
+     * recognized lines.  Null when the search bar is empty.
+     */
+    public string? get_search_text() {
+        return search_toolbar.get_search_text();
+    }
+    
     private void on_media_altered() {
         set_common_action_sensitive("CommonJumpToEvent", can_jump_to_event());
     }

@@ -14,6 +14,7 @@ UNIT_FILES := \
 	FaceIndexer.vala \
 	FaceClusterer.vala \
 	LabelIndexer.vala \
+	OcrNaming.vala \
 	OcrIndexer.vala
 
 # Any unit this unit relies upon (and should be initialized before it's initialized) should

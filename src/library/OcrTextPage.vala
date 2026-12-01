@@ -93,6 +93,9 @@ public class OcrTextPage : Page {
         copy_all_button = new Gtk.Button.with_mnemonic(_("Copy _All"));
         copy_all_button.clicked.connect(on_copy_all);
         buttons.pack_start(copy_all_button, false, false, 0);
+        Gtk.Button export_button = new Gtk.Button.with_mnemonic(_("_Export..."));
+        export_button.clicked.connect(on_export_all);
+        buttons.pack_start(export_button, false, false, 0);
         detail.pack_start(buttons, false, false, 0);
 
         Gtk.HPaned paned = new Gtk.HPaned();
@@ -115,6 +118,7 @@ public class OcrTextPage : Page {
 
         Analysis.OcrIndexer.get_instance().changed.connect(on_ocr_changed);
         Plugins.Notifier.get_instance().pluggable_activation.connect(on_plugin_activation);
+        Config.get_instance().double_changed.connect(on_config_double_changed);
 
         rebuild();
     }
@@ -122,6 +126,7 @@ public class OcrTextPage : Page {
     ~OcrTextPage() {
         Analysis.OcrIndexer.get_instance().changed.disconnect(on_ocr_changed);
         Plugins.Notifier.get_instance().pluggable_activation.disconnect(on_plugin_activation);
+        Config.get_instance().double_changed.disconnect(on_config_double_changed);
     }
 
     public override void switched_to() {
@@ -163,6 +168,11 @@ public class OcrTextPage : Page {
     private void on_plugin_activation(Spit.Pluggable pluggable, bool enabled) {
         rebuild();
     }
+    
+    private void on_config_double_changed(string path, double value) {
+        if (path == "/apps/shotbetter/analysis/ocr/min_confidence")
+            rebuild();
+    }
 
     private void rebuild() {
         int64 keep_photo_id = selected_photo_id;
@@ -193,7 +203,8 @@ public class OcrTextPage : Page {
         }
 
         Gee.List<int64?> photo_ids =
-            OcrLineTable.get_instance().get_indexed_photo_ids(engine_key);
+            OcrLineTable.get_instance().get_indexed_photo_ids(engine_key,
+            Config.get_instance().get_ocr_min_confidence());
         Gtk.TreePath? select_path = null;
         int count = 0;
         foreach (int64? photo_id in photo_ids) {
@@ -309,7 +320,8 @@ public class OcrTextPage : Page {
         }
 
         Gee.List<OcrLineRow> lines = OcrLineTable.get_instance().get_for_photo(
-            PhotoID(photo_id), engine_key);
+            PhotoID(photo_id), engine_key,
+            Config.get_instance().get_ocr_min_confidence());
 
         if (lines.size == 0) {
             photo_header.set_text(photo.get_name());
@@ -399,6 +411,46 @@ public class OcrTextPage : Page {
         }
 
         copy_text_to_clipboard(text.str);
+    }
+    
+    private void on_export_all() {
+        if (paragraphs.size == 0)
+            return;
+        
+        StringBuilder builder = new StringBuilder();
+        foreach (string paragraph in paragraphs) {
+            if (builder.len > 0)
+                builder.append_c('\n');
+            if (builder.len > 0)
+                builder.append_c('\n');
+            builder.append(paragraph);
+        }
+        
+        string filename = "recognized-text.txt";
+        if (selected_photo_id >= 0) {
+            LibraryPhoto? photo = LibraryPhoto.global.fetch(PhotoID(selected_photo_id));
+            if (photo != null)
+                filename = "%s-text.txt".printf(photo.get_name());
+        }
+        
+        Gtk.FileChooserDialog chooser = new Gtk.FileChooserDialog(
+            _("Export Recognized Text"), LibraryWindow.get_app(),
+            Gtk.FileChooserAction.SAVE, Gtk.Stock.CANCEL, Gtk.ResponseType.CANCEL,
+            Gtk.Stock.SAVE, Gtk.ResponseType.ACCEPT);
+        chooser.set_do_overwrite_confirmation(true);
+        chooser.set_current_name(filename);
+        
+        if (chooser.run() == Gtk.ResponseType.ACCEPT) {
+            try {
+                FileUtils.set_contents_full(chooser.get_filename(), builder.str, -1,
+                    FileSetContentsFlags.CONSISTENT, 0644);
+                status_label.set_text(_("Recognized text exported."));
+            } catch (Error err) {
+                status_label.set_text(_("Unable to export text: %s").printf(err.message));
+            }
+        }
+        
+        chooser.destroy();
     }
 
     private void copy_text_to_clipboard(string text) {

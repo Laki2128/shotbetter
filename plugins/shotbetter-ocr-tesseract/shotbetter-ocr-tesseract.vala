@@ -13,12 +13,13 @@
 extern const string _VERSION;
 
 private const int OCR_TIMEOUT_MS = 60000;
+private const int OSD_TIMEOUT_MS = 15000;
 private const int OCR_WATCHDOG_MS = 100;
 private const int STATUS_TIMEOUT_MS = 5000;
 private const int MAX_LONG_EDGE = 2600;
 private const int MIN_LONG_EDGE = 1000;
 private const int64 MAX_PIXELS = 6000000;
-private const string PREP_REVISION = "prep2";
+private const string PREP_REVISION = "prep3";
 private const string TESSERACT_ENV = "SHOTBETTER_TESSERACT";
 
 public Spit.Module? spit_entry_point(Spit.EntryPointParams *params) {
@@ -61,6 +62,7 @@ private class TesseractStatus : Object {
     public string? path = null;
     public string? version = null;
     public string[] languages = new string[0];
+    public bool has_osd = false;
     public bool available = false;
 }
 
@@ -163,8 +165,9 @@ private class OcrTesseractDescriptor : Object, Spit.Pluggable,
         string? configured = read_config_string(CONFIG_KEY_LANGUAGE);
         string language = resolve_language(status, configured);
         string version = (status.version != null) ? status.version : "unknown";
+        string osd = status.has_osd ? "osd" : "noosd";
 
-        return "tesseract-%s|%s|%s".printf(version, language, PREP_REVISION);
+        return "tesseract-%s|%s|%s-%s".printf(version, language, PREP_REVISION, osd);
     }
 
     public Spit.MediaAnalysis.Result[] analyze(Spit.MediaAnalysis.MediaItem item,
@@ -218,6 +221,33 @@ private class OcrTesseractDescriptor : Object, Spit.Pluggable,
                 out image_height);
             if (format == null || image_width <= 0 || image_height <= 0)
                 return results;
+
+            // OSD is a second Tesseract pass; only run it when its language data
+            // is installed.  A rotated page is corrected and written back before
+            // the normal recognition pass, so the stored boxes match display
+            // orientation.
+            if (status.has_osd && !host.is_cancelled()) {
+                host.report_progress(0.20, _("Checking page orientation"));
+                int rotation = detect_rotation(status.path, image_path, host);
+                if (rotation != 0) {
+                    Gdk.Pixbuf? rotated = rotate_prepared(prepared, rotation);
+                    if (rotated != null) {
+                        try {
+                            rotated.save(image_path, "png", "compression", "1", null);
+                            prepared = rotated;
+                            format = Gdk.Pixbuf.get_file_info(image_path,
+                                out image_width, out image_height);
+                            if (format == null || image_width <= 0 || image_height <= 0)
+                                return results;
+                            debug("OCR (Tesseract): corrected page rotation %d for %s",
+                                rotation, source_path);
+                        } catch (Error err) {
+                            warning("Unable to write rotated OCR image %s: %s",
+                                image_path, err.message);
+                        }
+                    }
+                }
+            }
 
             OcrTsvLine[] lines = recognize(status.path, image_path, language,
                 item.thorough, image_width, image_height, host);
@@ -373,8 +403,87 @@ private class OcrTesseractDescriptor : Object, Spit.Pluggable,
         }
     }
 
-    private OcrTsvLine[] recognize(string tesseract, string image_path,
-        string language, bool thorough, int image_width, int image_height,
+    /**
+     * Runs Tesseract's OSD pass and returns the clockwise correction angle
+     * (0/90/180/270).  Low-confidence or unparseable output means "leave the
+     * image alone".
+     */
+    private int detect_rotation(string tesseract, string image_path,
+        Spit.MediaAnalysis.HostInterface host) {
+        string[] argv = {
+            tesseract,
+            image_path,
+            "stdout",
+            "-l",
+            "osd",
+            "--psm",
+            "0"
+        };
+
+        ProcessResult result = run_process(argv, host, OSD_TIMEOUT_MS);
+        if (result.timed_out || result.status != 0)
+            return 0;
+
+        string output = (result.standard_output != null) ? result.standard_output : "";
+        int rotation = parse_rotation(output);
+        if (rotation == 0)
+            return 0;
+
+        return (parse_orientation_confidence(output) >= 0.5) ? rotation : 0;
+    }
+
+    private static int parse_rotation(string output) {
+        try {
+            Regex regex = new Regex("Rotate:\\s*(\\d+)",
+                RegexCompileFlags.CASELESS);
+            MatchInfo info;
+            if (regex.match(output, 0, out info)) {
+                int rotation = int.parse(info.fetch(1)) % 360;
+                if (rotation == 90 || rotation == 180 || rotation == 270)
+                    return rotation;
+            }
+        } catch (Error err) {
+            debug("Unable to parse Tesseract OSD rotation: %s", err.message);
+        }
+
+        return 0;
+    }
+
+    private static double parse_orientation_confidence(string output) {
+        try {
+            Regex regex = new Regex("Orientation confidence:\\s*([0-9.]+)",
+                RegexCompileFlags.CASELESS);
+            MatchInfo info;
+            if (regex.match(output, 0, out info))
+                return double.parse(info.fetch(1));
+        } catch (Error err) {
+            debug("Unable to parse Tesseract OSD confidence: %s", err.message);
+        }
+
+        return 0.0;
+    }
+
+    /**
+     * Applies the OSD correction angle to the prepared pixbuf.  The returned
+     * pixbuf owns its pixels; the caller writes it to the temporary PNG.
+     */
+    private static Gdk.Pixbuf? rotate_prepared(Gdk.Pixbuf source, int rotation) {
+        switch (rotation) {
+            case 90:
+                return source.rotate_simple(Gdk.PixbufRotation.CLOCKWISE);
+
+            case 180:
+                return source.rotate_simple(Gdk.PixbufRotation.UPSIDEDOWN);
+
+            case 270:
+                return source.rotate_simple(Gdk.PixbufRotation.COUNTERCLOCKWISE);
+
+            default:
+                return null;
+        }
+    }
+
+    private OcrTsvLine[] recognize(string tesseract, string image_path,        string language, bool thorough, int image_width, int image_height,
         Spit.MediaAnalysis.HostInterface host) {
         OcrTsvLine[]? best = null;
         double best_score = -1.0;
@@ -478,9 +587,19 @@ private class OcrTesseractDescriptor : Object, Spit.Pluggable,
             return status;
 
         status.languages = parse_languages(languages_result.combined());
+        status.has_osd = contains_osd(languages_result.combined());
         status.available = status.languages.length > 0;
 
         return status;
+    }
+    
+    private static bool contains_osd(string output) {
+        foreach (string raw_line in output.split("\n")) {
+            if (raw_line.strip() == "osd")
+                return true;
+        }
+        
+        return false;
     }
 
     private static string? parse_version(string output) {

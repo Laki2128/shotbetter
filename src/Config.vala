@@ -266,6 +266,8 @@ public class Config {
     
     public signal void string_changed(string path, string value);
     
+    public signal void double_changed(string path, double value);
+    
     private Config() {
         client = new SettingsStore();
 
@@ -391,6 +393,8 @@ public class Config {
     private bool set_double(string path, double value) {
         try {
             client.set_double(path, value);
+
+            double_changed(path, value);
             
             return true;
         } catch (GLib.Error err) {
@@ -923,6 +927,31 @@ public class Config {
     
     public bool set_show_ocr_boxes(bool show) {
         return set_bool("/apps/shotbetter/preferences/ui/show_ocr_boxes", show);
+    }
+    
+    /**
+     * Minimum line confidence (0..1) shown in the Text panel and used by OCR
+     * search.  Zero keeps every recognized line.
+     */
+    public double get_ocr_min_confidence() {
+        return get_double("/apps/shotbetter/analysis/ocr/min_confidence", 0.0).clamp(
+            0.0, 1.0);
+    }
+    
+    public bool set_ocr_min_confidence(double confidence) {
+        return set_double("/apps/shotbetter/analysis/ocr/min_confidence",
+            confidence.clamp(0.0, 1.0));
+    }
+    
+    /**
+     * Queue screenshot-like imports before other photos during automatic OCR.
+     */
+    public bool get_ocr_prefer_screenshots() {
+        return get_bool("/apps/shotbetter/analysis/ocr/prefer_screenshots", false);
+    }
+    
+    public bool set_ocr_prefer_screenshots(bool prefer) {
+        return set_bool("/apps/shotbetter/analysis/ocr/prefer_screenshots", prefer);
     }
     
     public bool get_people_show_hidden() {

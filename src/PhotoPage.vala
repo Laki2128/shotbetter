@@ -541,6 +541,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         Analysis.OcrIndexer.get_instance().status_changed.connect(on_ocr_status_changed);
         Plugins.Notifier.get_instance().pluggable_activation.connect(
             on_ocr_pluggable_activation);
+        Config.get_instance().double_changed.connect(on_config_double_changed);
         
         // monitor when the ViewCollection's contents change
         get_view().contents_altered.connect(on_view_contents_ordering_altered);
@@ -684,6 +685,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         Analysis.OcrIndexer.get_instance().status_changed.disconnect(on_ocr_status_changed);
         Plugins.Notifier.get_instance().pluggable_activation.disconnect(
             on_ocr_pluggable_activation);
+        Config.get_instance().double_changed.disconnect(on_config_double_changed);
         
         get_view().contents_altered.disconnect(on_view_contents_ordering_altered);
         get_view().ordering_changed.disconnect(on_view_contents_ordering_altered);
@@ -2332,6 +2334,10 @@ public abstract class EditingHostPage : SinglePhotoPage {
         photo_text_copy_all.clicked.connect(on_copy_all_text);
         buttons.pack_start(photo_text_copy_all, false, false, 0);
         
+        Gtk.Button export_text = new Gtk.Button.with_mnemonic(_("_Export..."));
+        export_text.clicked.connect(on_export_text);
+        buttons.pack_start(export_text, false, false, 0);
+        
         photo_text_rerun = new Gtk.Button.with_mnemonic(_("_Re-run"));
         photo_text_rerun.clicked.connect(on_rerun_ocr);
         buttons.pack_start(photo_text_rerun, false, false, 0);
@@ -2360,6 +2366,17 @@ public abstract class EditingHostPage : SinglePhotoPage {
             update_photo_text_panel();
         
         if (show_text_overlay)
+            repaint();
+    }
+    
+    private void on_config_double_changed(string path, double value) {
+        if (path != "/apps/shotbetter/analysis/ocr/min_confidence")
+            return;
+        
+        invalidate_text_caches();
+        if (photo_text_panel != null)
+            update_photo_text_panel();
+        if (show_text_overlay || select_text_mode)
             repaint();
     }
     
@@ -2431,7 +2448,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
             descriptor.get_pluggable_name()));
         
         Gee.List<OcrLineRow> lines = OcrLineTable.get_instance().get_for_photo(
-            photo.get_photo_id(), engine_key);
+            photo.get_photo_id(), engine_key,
+            Config.get_instance().get_ocr_min_confidence());
         
         bool scanned = OcrScanTable.get_instance().is_scanned(photo.get_photo_id(),
             engine_key);
@@ -2537,6 +2555,42 @@ public abstract class EditingHostPage : SinglePhotoPage {
         copy_text_to_clipboard(text.str);
     }
     
+    private void on_export_text() {
+        if (!has_photo() || photo_text_paragraphs.size == 0)
+            return;
+        
+        StringBuilder builder = new StringBuilder();
+        foreach (string paragraph in photo_text_paragraphs) {
+            if (builder.len > 0)
+                builder.append_c('\n');
+            if (builder.len > 0)
+                builder.append_c('\n');
+            builder.append(paragraph);
+        }
+        
+        Gtk.FileChooserDialog chooser = new Gtk.FileChooserDialog(
+            _("Export Recognized Text"), get_container(), Gtk.FileChooserAction.SAVE,
+            Gtk.Stock.CANCEL, Gtk.ResponseType.CANCEL,
+            Gtk.Stock.SAVE, Gtk.ResponseType.ACCEPT);
+        chooser.set_do_overwrite_confirmation(true);
+        chooser.set_current_name("%s-text.txt".printf(get_photo().get_name()));
+        
+        if (chooser.run() == Gtk.ResponseType.ACCEPT) {
+            try {
+                FileUtils.set_contents_full(chooser.get_filename(), builder.str, -1,
+                    FileSetContentsFlags.CONSISTENT, 0644);
+                if (photo_text_status != null)
+                    photo_text_status.set_text(_("Recognized text exported."));
+            } catch (Error err) {
+                if (photo_text_status != null)
+                    photo_text_status.set_text(_("Unable to export text: %s").printf(
+                        err.message));
+            }
+        }
+        
+        chooser.destroy();
+    }
+    
     private void on_rerun_ocr() {
         recognize_current_photo();
     }
@@ -2566,7 +2620,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         if (engine_key != null)
             cached_text_lines = OcrLineTable.get_instance().get_for_photo(
-                photo.get_photo_id(), engine_key);
+                photo.get_photo_id(), engine_key,
+                Config.get_instance().get_ocr_min_confidence());
     }
     
     private void paint_text_overlay(Cairo.Context ctx, Gdk.Rectangle scaled_rect) {
@@ -2581,6 +2636,10 @@ public abstract class EditingHostPage : SinglePhotoPage {
         ctx.set_source_rgba(0.15, 0.75, 0.95, 0.9);
         ctx.set_line_width(1.5);
         
+        string? raw_query = LibraryWindow.get_app().get_search_text();
+        ContentSearch.SearchQuery? search_query = !is_string_empty(raw_query)
+            ? ContentSearch.SearchQuery.parse(raw_query) : null;
+        
         foreach (OcrLineRow line in cached_text_lines) {
             double nx, ny, nw, nh;
             if (!get_text_display_box(get_photo(), line, out nx, out ny, out nw, out nh))
@@ -2593,11 +2652,41 @@ public abstract class EditingHostPage : SinglePhotoPage {
             if (width <= 1.0 || height <= 1.0)
                 continue;
             
+            bool matched = (search_query != null)
+                && line_matches_search(line, search_query);
+            if (matched) {
+                ctx.set_source_rgba(1.0, 0.78, 0.15, 0.25);
+                ctx.rectangle(x, y, width, height);
+                ctx.fill_preserve();
+                ctx.set_source_rgba(1.0, 0.7, 0.1, 0.95);
+                ctx.set_line_width(2.0);
+            } else {
+                ctx.set_source_rgba(0.15, 0.75, 0.95, 0.9);
+                ctx.set_line_width(1.5);
+            }
+            
             ctx.rectangle(x, y, width, height);
             ctx.stroke();
         }
         
         ctx.restore();
+    }
+    
+    private static bool line_matches_search(OcrLineRow line,
+        ContentSearch.SearchQuery query) {
+        string text = line.text.down();
+        if (text == "")
+            return false;
+        
+        foreach (ContentSearch.SearchTerm term in query.terms) {
+            if (term.source == ContentSearch.SearchTermSource.LABEL)
+                continue;
+            
+            if (term.text != "" && text.contains(term.text))
+                return true;
+        }
+        
+        return false;
     }
     
     /**

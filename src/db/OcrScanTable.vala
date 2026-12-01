@@ -138,6 +138,22 @@ public class OcrScanTable : DatabaseTable {
         if (res != Sqlite.OK)
             throw_error("OcrScanTable.remove_all", res);
     }
+    
+    /**
+     * Removes the scan ledger for one exact engine key without touching other
+     * engines' rows.
+     */
+    public void remove_for_engine(string engine_key) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("DELETE FROM OcrScanTable WHERE engine_key=?",
+            -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(1, engine_key);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("OcrScanTable.remove_for_engine", res);
+    }
 
     public int count(string? engine_key = null) {
         Sqlite.Statement stmt;

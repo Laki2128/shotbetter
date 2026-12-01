@@ -247,8 +247,47 @@ private void test_scoring() {
         ContentSearch.Sensitivity.BALANCED).results.size, 0, "scoring: empty snapshot is safe");
 }
 
+private void test_search_query_operators() {
+    ContentSearch.SearchQuery simple = ContentSearch.SearchQuery.parse("total due");
+    check_int(simple.terms.size, 2, "query: words are separate terms");
+    check(simple.terms[0].source == ContentSearch.SearchTermSource.ANY,
+        "query: plain word has ANY source");
+    check(simple.content_text() == "total due", "query: plain content text");
+
+    ContentSearch.SearchQuery phrase = ContentSearch.SearchQuery.parse("\"total due\"");
+    check_int(phrase.terms.size, 1, "query: quoted phrase stays one term");
+    check(phrase.terms[0].text == "total due", "query: phrase keeps its space");
+    check(phrase.content_text() == "total due", "query: phrase content text");
+
+    ContentSearch.SearchQuery operators =
+        ContentSearch.SearchQuery.parse("ocr:\"total due\" label:Dog invoice");
+    check_int(operators.terms.size, 3, "query: operators parse into three terms");
+    check(operators.terms[0].source == ContentSearch.SearchTermSource.OCR,
+        "query: ocr operator source");
+    check(operators.terms[0].text == "total due", "query: ocr operator phrase");
+    check(operators.terms[1].source == ContentSearch.SearchTermSource.LABEL,
+        "query: label operator source");
+    check(operators.terms[1].text == "dog", "query: operator text is lowercased");
+    check(operators.content_text() == "dog invoice",
+        "query: OCR terms are removed from the label query (got %s)".printf(
+        operators.content_text() ?? "null"));
+    check(operators.has_ocr_terms(), "query: reports OCR terms");
+    check(operators.has_label_terms(), "query: reports label terms");
+
+    ContentSearch.SearchQuery ocr_only = ContentSearch.SearchQuery.parse("ocr:receipt");
+    check(ocr_only.content_text() == null, "query: OCR-only query has no label text");
+
+    ContentSearch.SearchQuery malformed = ContentSearch.SearchQuery.parse("\"unclosed");
+    check_int(malformed.terms.size, 1, "query: unclosed quote is still a term");
+    check(malformed.terms[0].text == "unclosed", "query: unclosed quote text");
+
+    ContentSearch.SearchQuery empty = ContentSearch.SearchQuery.parse(null);
+    check(!empty.has_any(), "query: null yields no terms");
+}
+
 int main() {
     test_normalize_query();
+    test_search_query_operators();
     test_sensitivity();
     test_int64_keys();
     test_float32_codec();
