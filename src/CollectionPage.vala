@@ -232,7 +232,8 @@ public abstract class CollectionPage : MediaPage {
     }
 
     private static InjectionGroup create_photos_menu_edits_injectables() {
-        InjectionGroup group = new InjectionGroup("/MenuBar/PhotosMenu/PhotosExtrasEditsPlaceholder");
+        InjectionGroup group = new InjectionGroup(
+            "/MenuBar/PhotosMenu/PhotosEditMenu/PhotosExtrasEditsPlaceholder");
         
         group.add_menu_item("RotateClockwise");
         group.add_menu_item("RotateCounterclockwise");
@@ -246,20 +247,29 @@ public abstract class CollectionPage : MediaPage {
     }
   
     private static InjectionGroup create_photos_menu_date_injectables() {
-        InjectionGroup group = new InjectionGroup("/MenuBar/PhotosMenu/PhotosExtrasDateTimePlaceholder");
+        InjectionGroup group = new InjectionGroup(
+            "/MenuBar/PhotosMenu/PhotosMetadataMenu/PhotosExtrasDateTimePlaceholder");
         
         group.add_menu_item("AdjustDateTime");
         
         return group;
     }
 
-    private static InjectionGroup create_photos_menu_externals_injectables() {
-        InjectionGroup group = new InjectionGroup("/MenuBar/PhotosMenu/PhotosExtrasExternalsPlaceholder");
+    private static InjectionGroup create_photos_menu_analysis_injectables() {
+        InjectionGroup group = new InjectionGroup(
+            "/MenuBar/PhotosMenu/PhotosAnalysisMenu/PhotosExtrasAnalysisPlaceholder");
         
         group.add_menu_item("DetectFaces");
         group.add_menu_item("AnalyzePhotos");
         group.add_menu_item("FindSimilarPhotos");
-        group.add_separator();
+        
+        return group;
+    }
+
+    private static InjectionGroup create_photos_menu_externals_injectables() {
+        InjectionGroup group = new InjectionGroup(
+            "/MenuBar/PhotosMenu/PhotosExternalMenu/PhotosExtrasExternalsPlaceholder");
+        
         group.add_menu_item("ExternalEdit");
         group.add_menu_item("ExternalEditRAW");
         group.add_menu_item("PlayVideo");
@@ -337,6 +347,25 @@ public abstract class CollectionPage : MediaPage {
         adjust_date_time.label = Resources.ADJUST_DATE_TIME_MENU;
         actions += adjust_date_time;
         
+        Gtk.ActionEntry photos_edit_menu = { "PhotosEditMenu", null, TRANSLATABLE, null, null, null };
+        photos_edit_menu.label = _("Edit _Photos");
+        actions += photos_edit_menu;
+        
+        Gtk.ActionEntry photos_metadata_menu = { "PhotosMetadataMenu", null, TRANSLATABLE, null,
+            null, null };
+        photos_metadata_menu.label = _("_Metadata");
+        actions += photos_metadata_menu;
+        
+        Gtk.ActionEntry photos_analysis_menu = { "PhotosAnalysisMenu", null, TRANSLATABLE, null,
+            null, null };
+        photos_analysis_menu.label = _("_Analysis");
+        actions += photos_analysis_menu;
+        
+        Gtk.ActionEntry photos_external_menu = { "PhotosExternalMenu", null, TRANSLATABLE, null,
+            null, null };
+        photos_external_menu.label = _("_External");
+        actions += photos_external_menu;
+        
         Gtk.ActionEntry detect_faces = { "DetectFaces", null, TRANSLATABLE, null,
             TRANSLATABLE, on_detect_faces };
         detect_faces.label = _("Detect _Faces");
@@ -405,6 +434,7 @@ public abstract class CollectionPage : MediaPage {
         groups += create_view_menu_fullscreen_injectables();
         groups += create_photos_menu_edits_injectables();
         groups += create_photos_menu_date_injectables();
+        groups += create_photos_menu_analysis_injectables();
         groups += create_photos_menu_externals_injectables();
         
         return groups;
@@ -478,6 +508,7 @@ public abstract class CollectionPage : MediaPage {
         set_action_visible("FindSimilarPhotos", has_labels);
         set_action_sensitive("FindSimilarPhotos", has_labels && one_selected
             && get_view().get_selected_at(0).get_source() is LibraryPhoto);
+        set_action_visible("PhotosAnalysisMenu", has_faces || has_labels);
         
         bool has_ocr = (Analysis.get_capabilities()
             & Spit.MediaAnalysis.Capabilities.OCR) != 0;

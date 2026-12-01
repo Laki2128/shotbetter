@@ -93,7 +93,9 @@ The practical verification loop is:
    loading and warnings.
 3. For UI, schema or import changes, run `./build.sh check-integration`
    (needs a display or `xvfb-run`); it upgrades a version-12 fixture and
-   performs a real `--import`.
+   performs a real `--import`.  After changing `ui/*.ui`, run
+   `tools/check-menus.py` to report duplicate action keys per menubar or popup;
+   `--inventory` prints every menu.
 4. For UI or import changes, exercise the feature with `--datadir` pointed at
    a throwaway directory. Use the Xephyr workflow below when the UI needs
    clicking or typing.
@@ -172,7 +174,7 @@ src/                      Valve/Vala sources, one directory per unit
 plugins/                  bundled SPIT plugins (labels, faces, OCR, views, transitions)
 labeld/                   out-of-process CLIP-style embedding helper
 ocrd/                     out-of-process ONNX OCR helper
-tools/                    development-only pack building tools
+tools/                    development-only helpers (menu checker, perf, Xephyr drive, model tools)
 data/labels/              stable category vocabulary
 ui/                       GTK UI definitions
 thumbnailer/              video thumbnailer

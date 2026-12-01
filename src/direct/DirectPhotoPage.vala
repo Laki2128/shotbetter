@@ -79,10 +79,6 @@ public class DirectPhotoPage : EditingHostPage {
         photo.label = _("_Photo");
         actions += photo;
         
-        Gtk.ActionEntry tools = { "Tools", null, TRANSLATABLE, null, null, null };
-        tools.label = _("_Tools");
-        actions += tools;
-        
         Gtk.ActionEntry prev = { "PrevPhoto", Gtk.Stock.GO_BACK, TRANSLATABLE, null,
             TRANSLATABLE, on_previous_photo };
         prev.label = _("_Previous Photo");
@@ -157,6 +153,15 @@ public class DirectPhotoPage : EditingHostPage {
         set_background.tooltip = Resources.SET_BACKGROUND_TOOLTIP;
         actions += set_background;
 
+        Gtk.ActionEntry photo_edit_menu = { "PhotoEditMenu", null, TRANSLATABLE, null, null, null };
+        photo_edit_menu.label = _("Edit _Photo");
+        actions += photo_edit_menu;
+        
+        Gtk.ActionEntry photo_metadata_menu = { "PhotoMetadataMenu", null, TRANSLATABLE, null,
+            null, null };
+        photo_metadata_menu.label = _("_Metadata");
+        actions += photo_metadata_menu;
+        
         Gtk.ActionEntry view = { "ViewMenu", null, TRANSLATABLE, null, null, null };
         view.label = _("_View");
         actions += view;

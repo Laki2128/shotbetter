@@ -77,8 +77,6 @@
         </menu>
                 
         <menu name="PhotosMenu" action="PhotosMenu">
-            <placeholder name="PhotosExtrasEditsPlaceholder" />
-            <separator />
             <menuitem name="Flag" action="Flag" />
             <menu name="Rate" action="Rate">
                 <menuitem name="RateFive" action="RateFive" />
@@ -93,16 +91,24 @@
                 <menuitem name="DecreaseRating" action="DecreaseRating" />
             </menu>
             <separator />
-            <menuitem name="EditTitle" action="EditTitle" />
-            <placeholder name="PhotosExtrasDateTimePlaceholder" />
-            <separator />
+            <menu name="PhotosEditMenu" action="PhotosEditMenu">
+                <placeholder name="PhotosExtrasEditsPlaceholder" />
+            </menu>
+            <menu name="PhotosMetadataMenu" action="PhotosMetadataMenu">
+                <menuitem name="EditTitle" action="EditTitle" />
+                <placeholder name="PhotosExtrasDateTimePlaceholder" />
+            </menu>
             <menu name="OcrMenu" action="OcrMenu">
                 <menuitem name="RecognizeText" action="RecognizeText" />
                 <menuitem name="ShowRecognizedText" action="ShowRecognizedText" />
                 <menuitem name="CopyAllRecognizedText" action="CopyAllRecognizedText" />
             </menu>
-            <separator />
-            <placeholder name="PhotosExtrasExternalsPlaceholder" />
+            <menu name="PhotosAnalysisMenu" action="PhotosAnalysisMenu">
+                <placeholder name="PhotosExtrasAnalysisPlaceholder" />
+            </menu>
+            <menu name="PhotosExternalMenu" action="PhotosExternalMenu">
+                <placeholder name="PhotosExtrasExternalsPlaceholder" />
+            </menu>
         </menu>
 
         <menu name="EventsMenu" action="EventsMenu">

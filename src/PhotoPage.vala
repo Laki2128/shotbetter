@@ -3790,9 +3790,19 @@ public class LibraryPhotoPage : EditingHostPage {
         photo.label = _("_Photo");
         actions += photo;
         
-        Gtk.ActionEntry tools = { "Tools", null, TRANSLATABLE, null, null, null };
-        tools.label = _("_Tools");
-        actions += tools;
+        Gtk.ActionEntry photo_edit_menu = { "PhotoEditMenu", null, TRANSLATABLE, null, null, null };
+        photo_edit_menu.label = _("Edit _Photo");
+        actions += photo_edit_menu;
+        
+        Gtk.ActionEntry photo_metadata_menu = { "PhotoMetadataMenu", null, TRANSLATABLE, null,
+            null, null };
+        photo_metadata_menu.label = _("_Metadata");
+        actions += photo_metadata_menu;
+        
+        Gtk.ActionEntry photo_external_menu = { "PhotoExternalMenu", null, TRANSLATABLE, null,
+            null, null };
+        photo_external_menu.label = _("_External");
+        actions += photo_external_menu;
         
         Gtk.ActionEntry prev = { "PrevPhoto", Gtk.Stock.GO_BACK, TRANSLATABLE, null,
             TRANSLATABLE, on_previous_photo };

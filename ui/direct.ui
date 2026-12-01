@@ -35,20 +35,23 @@
             <menuitem name="PrevPhoto" action="PrevPhoto" />
             <menuitem name="NextPhoto" action="NextPhoto" />
             <separator />
-            <menuitem name="RotateClockwise" action="RotateClockwise" />
-            <menuitem name="RotateCounterclockwise" action="RotateCounterclockwise" />
-            <menuitem name="FlipHorizontally" action="FlipHorizontally" />
-            <menuitem name="FlipVertically" action="FlipVertically" />
-            <separator />
-            <menu name="Tools" action="Tools">
+            <menu name="PhotoEditMenu" action="PhotoEditMenu">
+                <menuitem name="RotateClockwise" action="RotateClockwise" />
+                <menuitem name="RotateCounterclockwise" action="RotateCounterclockwise" />
+                <menuitem name="FlipHorizontally" action="FlipHorizontally" />
+                <menuitem name="FlipVertically" action="FlipVertically" />
+                <separator />
                 <menuitem name="Enhance" action="Enhance" />
                 <menuitem name="Crop" action="Crop" />
                 <menuitem name="RedEye" action="RedEye" />
                 <menuitem name="Adjust" action="Adjust" />
+                <separator />
+                <menuitem name="Revert" action="Revert" />
             </menu>
-            <menuitem name="Revert" action="Revert" />
             <separator />
-            <menuitem name="AdjustDateTime" action="AdjustDateTime" />
+            <menu name="PhotoMetadataMenu" action="PhotoMetadataMenu">
+                <menuitem name="AdjustDateTime" action="AdjustDateTime" />
+            </menu>
         </menu>
         
         <menu name="HelpMenu" action="HelpMenu">
