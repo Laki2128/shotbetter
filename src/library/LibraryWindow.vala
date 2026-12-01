@@ -412,6 +412,7 @@ public class LibraryWindow : AppWindow {
             }
             
             sync_ocr_text_toggle();
+            apply_sidebar_menu_visibility_to_pages();
             return;
         }
 
@@ -432,6 +433,7 @@ public class LibraryWindow : AppWindow {
         }
         
         sync_ocr_text_toggle();
+        apply_sidebar_menu_visibility_to_pages();
     }
 
     // Add/remove plugin-provided sidebar views.  A view that declares required
@@ -880,6 +882,10 @@ public class LibraryWindow : AppWindow {
         assert(searchbar_action != null);
         
         toggle_search_bar(should_show_search_bar(), get_current_page());
+        
+        // show_all() can reveal menu items that were hidden before the window
+        // was mapped, so restore the saved sidebar and analysis visibility.
+        apply_sidebar_menu_visibility_to_pages();
         
         apply_view_options();
     }
@@ -1904,6 +1910,15 @@ public class LibraryWindow : AppWindow {
         Gtk.Action? albums_menu = page.ui.get_action("/MenuBar/AlbumsMenu");
         if (albums_menu != null)
             albums_menu.visible = !hidden_sidebar_keys.contains("albums");
+        
+        // The shared action is hidden before the first page builds its menu, so
+        // GTK can still show a proxy created later.  Apply the current state to
+        // the page's own menu item as well.
+        bool ocr_enabled = (Analysis.get_capabilities()
+            & Spit.MediaAnalysis.Capabilities.OCR) != 0;
+        Gtk.Widget? show_ocr_text = page.ui.get_widget("/MenuBar/ViewMenu/ShowOcrText");
+        if (show_ocr_text != null)
+            show_ocr_text.visible = ocr_enabled;
     }
     
     private void on_destroying_page(Sidebar.PageRepresentative entry, Page page) {
