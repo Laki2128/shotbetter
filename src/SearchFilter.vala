@@ -13,6 +13,9 @@ public enum SearchFilterCriteria {
     FLAG,
     MEDIA,
     RATING,
+    // Plain name search (people, albums, events).  The text box stays visible
+    // but content-scope, sensitivity and media/rating controls are hidden.
+    NAME,
     ALL = 0xFFFFFFFF
 }
 
@@ -101,6 +104,12 @@ public abstract class SearchViewFilter : ViewFilter {
     // IMPORTANT: There is no signal on this, changing this value after the
     // view filter is installed will NOT update the GUI.
     public abstract uint get_criteria();
+    
+    // Optional tooltip for the search entry.  Directory pages that only search
+    // names use this to explain the reduced toolbar.
+    public virtual string? get_search_tooltip() {
+        return null;
+    }
     
     public void set_rating_filter(RatingFilter rf) {
         rating_filter = rf;
@@ -1113,6 +1122,10 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         public void set_bg_color(Gtk.StateType state, Gdk.Color? color) {
             entry.modify_bg(state, color);
         }
+        
+        public void set_search_tooltip(string? text) {
+            entry.set_tooltip_text(text);
+        }
     }
     
     // Star buttons for exact rating filters (1 star only, 2 stars only, etc.).
@@ -1218,6 +1231,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private RatingFilterToolButton toolbtn_rating_rejected;
     private Gtk.SeparatorToolItem sepr_mediatype_flagged;
     private Gtk.SeparatorToolItem sepr_flagged_rating;
+    private Gtk.SeparatorToolItem sepr_search_content;
+    private Gtk.SeparatorToolItem sepr_content_media;
     private LabelToolItem content_status;
     private Gtk.ToolItem content_sensitivity_item;
     private Gtk.ComboBox content_sensitivity_combo;
@@ -1293,10 +1308,12 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         content_status.visible = false;
         insert(content_status, -1);
         
-        insert(new Gtk.SeparatorToolItem(), -1);
+        sepr_search_content = new Gtk.SeparatorToolItem();
+        insert(sepr_search_content, -1);
         setup_content_sensitivity_control();
         insert(content_sensitivity_item, -1);
-        insert(new Gtk.SeparatorToolItem(), -1);
+        sepr_content_media = new Gtk.SeparatorToolItem();
+        insert(sepr_content_media, -1);
         
         // Media type toggles
         toolbtn_photos = new ToggleActionToolButton(actions.photos); 
@@ -1544,7 +1561,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         content_service.cancel_query();
         
         SearchScope scope = get_effective_search_scope();
-        bool wants_labels = scope_uses_labels(scope) && content_search_available();
+        bool wants_labels = content_search_applies()
+            && scope_uses_labels(scope) && content_search_available();
         
         // Start the embedding index load as soon as the user commits to a
         // search so it overlaps the debounce and the text encoder.
@@ -1680,7 +1698,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         scope_built = true;
         scope_had_ocr = ocr;
         scope_had_labels = labels;
-        search_scope_item.visible = ocr || labels;
+        search_scope_item.visible = (ocr || labels)
+            && (actions.get_criteria() & SearchFilterCriteria.NAME) == 0;
         if (!search_scope_item.visible) {
             rebuilding_search_scope = true;
             search_scope_store.clear();
@@ -1772,8 +1791,17 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0;
     }
     
+    // True on photo pages.  Name-only directory pages must never start a label
+    // query or an embedding-index load.
+    private bool content_search_applies() {
+        SearchFilterCriteria criteria = actions.get_criteria();
+        
+        return (criteria & SearchFilterCriteria.TEXT) != 0
+            && (criteria & SearchFilterCriteria.NAME) == 0;
+    }
+    
     private void on_search_box_focused() {
-        if (content_search_available())
+        if (content_search_applies() && content_search_available())
             content_service.prepare();
     }
     
@@ -1929,6 +1957,17 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private void update_content_status() {
         if (content_status == null)
             return;
+        
+        // Name-only directory pages (People, Albums, Events) never start a
+        // content query, so none of the content controls may appear there.
+        if ((actions.get_criteria() & SearchFilterCriteria.NAME) != 0) {
+            search_scope_item.visible = false;
+            content_sensitivity_item.visible = false;
+            content_status.visible = false;
+            toolbtn_ocr_text.visible = false;
+            
+            return;
+        }
         
         bool ocr = ocr_search_available();
         bool labels = content_search_available();
@@ -2139,11 +2178,30 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         // Ticket #3290, part III - check the current criteria
         // and show or hide widgets as needed.
         SearchFilterCriteria criteria = actions.get_criteria();
+        bool name_only = (criteria & SearchFilterCriteria.NAME) != 0;
         bool allow_ratings = (criteria & SearchFilterCriteria.RATING) != 0;
         bool allow_flag = (criteria & SearchFilterCriteria.FLAG) != 0;
         bool allow_media = (criteria & SearchFilterCriteria.MEDIA) != 0;
         
-        search_box.visible = ((criteria & SearchFilterCriteria.TEXT) != 0);
+        search_box.visible = ((criteria & (SearchFilterCriteria.TEXT
+            | SearchFilterCriteria.NAME)) != 0);
+        
+        // Directory pages that only search names (People, Albums, Events) keep
+        // the entry but hide every content-search and media control, including
+        // the separators that would otherwise trail after it.
+        if (name_only) {
+            search_scope_item.visible = false;
+            content_sensitivity_item.visible = false;
+            content_status.visible = false;
+            toolbtn_ocr_text.visible = false;
+            sepr_search_content.visible = false;
+            sepr_content_media.visible = false;
+        } else {
+            sepr_search_content.visible = true;
+            sepr_content_media.visible = true;
+        }
+        search_box.set_search_tooltip(name_only
+            ? search_filter.get_search_tooltip() : null);
 
         label_rating.visible = allow_ratings;
         toolbtn_rating_one.visible = allow_ratings;

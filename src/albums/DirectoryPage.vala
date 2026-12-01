@@ -9,9 +9,13 @@ public class Albums.DirectoryPage : CheckerboardPage {
 
     private class AlbumSearchViewFilter : SearchViewFilter {
         public override uint get_criteria() {
-            return SearchFilterCriteria.TEXT;
+            return SearchFilterCriteria.NAME;
         }
-
+        
+        public override string? get_search_tooltip() {
+            return _("Search albums by name");
+        }
+        
         public override bool predicate(DataView view) {
             Album? album = view.get_source() as Album;
             if (album == null)

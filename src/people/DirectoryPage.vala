@@ -16,6 +16,7 @@ public class DirectoryPage : CheckerboardPage {
     private Gee.HashMap<int64?, PersonItem> item_map =
         new Gee.HashMap<int64?, PersonItem>(Int64Keys.hash, Int64Keys.equal);
     private Gtk.Box header_box;
+    private Gtk.Label summary_label;
     private Gtk.Box progress_row;
     private Gtk.ProgressBar progress_bar;
     private Gtk.Label progress_label;
@@ -37,10 +38,14 @@ public class DirectoryPage : CheckerboardPage {
     private int? cached_face_count = null;
     private int64 drag_person_id = -1;
 
-    // Named people are always shown.  An unnamed cluster needs at least this
-    // many distinct photos before it earns a tile; the filter row tells the
-    // user how many were held back and offers Show All.
-    private const int MIN_UNNAMED_PHOTOS = 3;
+    // One filter instance shared by the toolbar and the view, so typed text
+    // actually reaches the predicate that filters tiles.
+    private PersonSearchViewFilter search_filter = new PersonSearchViewFilter();
+
+    // Named people are always shown.  An unnamed cluster needs at least the
+    // configured number of distinct photos before it earns a tile; the filter
+    // row tells the user how many were held back and offers Show All.
+    private const int FALLBACK_MIN_UNNAMED_PHOTOS = 4;
     
     private const Gtk.TargetEntry[] PERSON_DRAG_TARGETS = {
         { "text/plain", Gtk.TargetFlags.SAME_APP, 0 }
@@ -165,6 +170,11 @@ public class DirectoryPage : CheckerboardPage {
     private void setup_chrome() {
         header_box = new Gtk.VBox(false, 4);
         header_box.set_border_width(8);
+        
+        summary_label = new Gtk.Label("");
+        summary_label.set_alignment(0, 0.5f);
+        summary_label.set_line_wrap(true);
+        header_box.pack_start(summary_label, false, false, 0);
         
         suggestion_box = new Gtk.HBox(false, 6);
         suggestion_box.set_border_width(6);
@@ -324,12 +334,16 @@ public class DirectoryPage : CheckerboardPage {
     }
     
     public override SearchViewFilter get_search_view_filter() {
-        return new PersonSearchViewFilter();
+        return search_filter;
     }
     
     private class PersonSearchViewFilter : SearchViewFilter {
         public override uint get_criteria() {
-            return SearchFilterCriteria.TEXT;
+            return SearchFilterCriteria.NAME;
+        }
+        
+        public override string? get_search_tooltip() {
+            return _("Search people by name");
         }
         
         public override bool predicate(DataView view) {
@@ -381,6 +395,9 @@ public class DirectoryPage : CheckerboardPage {
             selected_id = selected.person.id;
         
         bool show_hidden = Config.get_instance().get_people_show_hidden();
+        int min_unnamed_photos = Config.get_instance().get_people_min_new_person_photos();
+        if (min_unnamed_photos < 1)
+            min_unnamed_photos = FALLBACK_MIN_UNNAMED_PHOTOS;
         Gee.ArrayList<PersonRow> people =
             PersonTable.get_instance().get_people(show_hidden);
         Gee.HashMap<int64?, FaceDetectionRow> covers =
@@ -390,6 +407,8 @@ public class DirectoryPage : CheckerboardPage {
             new Gee.HashMap<int64?, PersonRow>(Int64Keys.hash, Int64Keys.equal);
         int small_unnamed = 0;
         int unnamed_seen = 0;
+        int named_shown = 0;
+        int unnamed_shown = 0;
         foreach (PersonRow person in people) {
             if (person.photo_count == 0)
                 continue;
@@ -398,12 +417,16 @@ public class DirectoryPage : CheckerboardPage {
             if (!named)
                 unnamed_seen++;
             if (!named && !show_all_unnamed
-                && person.photo_count < MIN_UNNAMED_PHOTOS) {
+                && person.photo_count < min_unnamed_photos) {
                 small_unnamed++;
                 continue;
             }
             
             desired.set(person.id, person);
+            if (named)
+                named_shown++;
+            else
+                unnamed_shown++;
         }
         
         // Remove tiles that disappeared without clearing the whole view.
@@ -443,7 +466,10 @@ public class DirectoryPage : CheckerboardPage {
         if (selected_id >= 0 && get_view().get_selected_count() == 0)
             update_selection_after_reload(selected_id);
         
-        update_filter_row(show_all_unnamed, small_unnamed, unnamed_seen);
+        update_filter_row(show_all_unnamed, small_unnamed, unnamed_seen,
+            min_unnamed_photos);
+        update_summary(named_shown, unnamed_shown, show_all_unnamed,
+            min_unnamed_photos);
         update_scan_ui();
         update_suggestions();
         
@@ -463,7 +489,8 @@ public class DirectoryPage : CheckerboardPage {
         get_view().select_marked(get_view().mark(item));
     }
     
-    private void update_filter_row(bool show_all, int small_unnamed, int unnamed_seen) {
+    private void update_filter_row(bool show_all, int small_unnamed, int unnamed_seen,
+        int min_unnamed_photos) {
         if (show_all && unnamed_seen > 0) {
             filter_label.set_text(_("Showing every unnamed person."));
             show_all_button.set_label(_("Show Fewer"));
@@ -485,13 +512,32 @@ public class DirectoryPage : CheckerboardPage {
         filter_label.set_text(ngettext(
             "%d unnamed person has fewer than %d photos and is hidden.",
             "%d unnamed people have fewer than %d photos and are hidden.",
-            small_unnamed).printf(small_unnamed, MIN_UNNAMED_PHOTOS));
+            small_unnamed).printf(small_unnamed, min_unnamed_photos));
         show_all_button.set_label(_("Show All"));
         filter_label.show();
         show_all_button.show();
         filter_row.show();
         header_box.show();
         header_box.queue_resize();
+    }
+    
+    private void update_summary(int named, int unnamed, bool show_all,
+        int min_unnamed_photos) {
+        int total = named + unnamed;
+        if (total == 0) {
+            summary_label.hide();
+            
+            return;
+        }
+        
+        string text = ngettext("%d person", "%d people", total).printf(total);
+        text += " · " + _("%d named").printf(named);
+        text += " · " + _("%d unnamed").printf(unnamed);
+        if (!show_all)
+            text += " · " + _("unnamed with %d+ photos").printf(min_unnamed_photos);
+        
+        summary_label.set_text(text);
+        summary_label.show();
     }
     
     private void log_reload(string reason, int64 started, int items, int small_unnamed) {

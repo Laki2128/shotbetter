@@ -1971,6 +1971,67 @@ public class PreferencesDialog {
         note.set_alignment(0, 0.5f);
         page.pack_start(note, false, false, 0);
         
+        Gtk.Label grouping_heading = new Gtk.Label(null);
+        grouping_heading.set_markup("<b>%s</b>".printf(_("Grouping")));
+        grouping_heading.set_alignment(0, 0.5f);
+        page.pack_start(grouping_heading, false, false, 8);
+        
+        Gtk.Label grouping_note = new Gtk.Label(
+            _("Grouping decides which faces become people.  Changes apply to the " +
+            "next grouping pass, e.g. after Scan Existing Library."));
+        grouping_note.set_line_wrap(true);
+        grouping_note.set_alignment(0, 0.5f);
+        page.pack_start(grouping_note, false, false, 0);
+        
+        Gtk.Table grouping = new Gtk.Table(3, 2, false);
+        grouping.set_row_spacings(4);
+        grouping.set_col_spacings(8);
+        
+        Gtk.Label min_photos_label = new Gtk.Label(
+            _("Minimum photos for a new person:"));
+        min_photos_label.set_alignment(0, 0.5f);
+        Gtk.Adjustment min_photos_adjustment = new Gtk.Adjustment(
+            Config.get_instance().get_people_min_new_person_photos(),
+            1, 50, 1, 5, 0);
+        Gtk.SpinButton min_photos_spin = new Gtk.SpinButton(min_photos_adjustment,
+            1, 0);
+        min_photos_spin.set_tooltip_text(
+            _("Clusters with fewer distinct photos stay unassigned instead of " +
+            "becoming people on their own."));
+        min_photos_spin.value_changed.connect(on_people_min_photos_changed);
+        grouping.attach(min_photos_label, 0, 1, 0, 1, Gtk.AttachOptions.FILL, 0, 0, 0);
+        grouping.attach(min_photos_spin, 1, 2, 0, 1, Gtk.AttachOptions.SHRINK, 0, 0, 0);
+        
+        Gtk.Label assign_label = new Gtk.Label(
+            _("Automatic match similarity:"));
+        assign_label.set_alignment(0, 0.5f);
+        Gtk.Adjustment assign_adjustment = new Gtk.Adjustment(
+            Config.get_instance().get_people_assign_threshold(),
+            0.0, 1.0, 0.01, 0.05, 0);
+        Gtk.SpinButton assign_spin = new Gtk.SpinButton(assign_adjustment, 0.01, 2);
+        assign_spin.set_tooltip_text(
+            _("Higher values group only very similar faces.  The historical " +
+            "value is 0.45."));
+        assign_spin.value_changed.connect(on_people_assign_threshold_changed);
+        grouping.attach(assign_label, 0, 1, 1, 2, Gtk.AttachOptions.FILL, 0, 0, 0);
+        grouping.attach(assign_spin, 1, 2, 1, 2, Gtk.AttachOptions.SHRINK, 0, 0, 0);
+        
+        Gtk.Label merge_label = new Gtk.Label(
+            _("Merge unnamed people above similarity:"));
+        merge_label.set_alignment(0, 0.5f);
+        Gtk.Adjustment merge_adjustment = new Gtk.Adjustment(
+            Config.get_instance().get_people_unnamed_merge_threshold(),
+            0.0, 1.0, 0.01, 0.05, 0);
+        Gtk.SpinButton merge_spin = new Gtk.SpinButton(merge_adjustment, 0.01, 2);
+        merge_spin.set_tooltip_text(
+            _("Only unnamed people without confirmed faces are merged.  This is " +
+            "deliberately stricter than single-face matching."));
+        merge_spin.value_changed.connect(on_people_merge_threshold_changed);
+        grouping.attach(merge_label, 0, 1, 2, 3, Gtk.AttachOptions.FILL, 0, 0, 0);
+        grouping.attach(merge_spin, 1, 2, 2, 3, Gtk.AttachOptions.SHRINK, 0, 0, 0);
+        
+        page.pack_start(grouping, false, false, 4);
+        
         face_scan_button = new Gtk.Button.with_mnemonic(_("_Scan Existing Library"));
         face_scan_button.clicked.connect(on_scan_existing_faces);
         page.pack_start(face_scan_button, false, false, 4);
@@ -2032,6 +2093,19 @@ public class PreferencesDialog {
     
     private void on_face_pluggable_activation(Spit.Pluggable pluggable, bool enabled) {
         update_face_controls();
+    }
+    
+    private void on_people_min_photos_changed(Gtk.SpinButton spin) {
+        Config.get_instance().set_people_min_new_person_photos(
+            spin.get_value_as_int());
+    }
+    
+    private void on_people_assign_threshold_changed(Gtk.SpinButton spin) {
+        Config.get_instance().set_people_assign_threshold(spin.get_value());
+    }
+    
+    private void on_people_merge_threshold_changed(Gtk.SpinButton spin) {
+        Config.get_instance().set_people_unnamed_merge_threshold(spin.get_value());
     }
     
     private void on_scan_existing_faces() {

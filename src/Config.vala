@@ -218,6 +218,12 @@ public class Config {
     public const string BOOL_SHOW_SIDEBAR = PATH_SHOTBETTER_PREFS + "/ui/show_sidebar";
     public const string BOOL_SHOW_BOTTOM_BAR = PATH_SHOTBETTER_PREFS + "/ui/show_bottom_bar";
     
+    // Defaults for people grouping.  The live values live in the people
+    // config keys and are snapshotted into People.ClusteringSettings.
+    public const int DEFAULT_PEOPLE_MIN_NEW_PERSON_PHOTOS = 4;
+    public const double DEFAULT_PEOPLE_ASSIGN_THRESHOLD = 0.45;
+    public const double DEFAULT_PEOPLE_UNNAMED_MERGE_THRESHOLD = 0.55;
+    
     public const double SLIDESHOW_DELAY_MAX = 30.0;
     public const double SLIDESHOW_DELAY_MIN = 1.0;
     public const double SLIDESHOW_DELAY_DEFAULT = 3.0;
@@ -960,6 +966,50 @@ public class Config {
     
     public bool set_people_show_hidden(bool show) {
         return set_bool("/apps/shotbetter/people/show_hidden", show);
+    }
+    
+    /**
+     * Minimum number of distinct photos an unnamed cluster needs before it is
+     * stored as a new automatic person during a grouping pass.  Faces below
+     * the threshold stay unassigned instead of producing one-person tiles.
+     */
+    public int get_people_min_new_person_photos() {
+        return get_int("/apps/shotbetter/people/min_new_person_photos",
+            DEFAULT_PEOPLE_MIN_NEW_PERSON_PHOTOS).clamp(1, 50);
+    }
+    
+    public bool set_people_min_new_person_photos(int photos) {
+        return set_int("/apps/shotbetter/people/min_new_person_photos",
+            photos.clamp(1, 50));
+    }
+    
+    /**
+     * Similarity required to assign a face to an existing person (and to merge
+     * faces during the batch pass).  The default keeps the historical 0.45.
+     */
+    public double get_people_assign_threshold() {
+        return get_double("/apps/shotbetter/people/assign_threshold",
+            DEFAULT_PEOPLE_ASSIGN_THRESHOLD).clamp(0.0, 1.0);
+    }
+    
+    public bool set_people_assign_threshold(double threshold) {
+        return set_double("/apps/shotbetter/people/assign_threshold",
+            threshold.clamp(0.0, 1.0));
+    }
+    
+    /**
+     * Higher similarity used when consolidating existing unnamed people after
+     * the batch pass.  Merging whole people is more destructive than assigning
+     * a single face, so this is deliberately above the assignment threshold.
+     */
+    public double get_people_unnamed_merge_threshold() {
+        return get_double("/apps/shotbetter/people/unnamed_merge_threshold",
+            DEFAULT_PEOPLE_UNNAMED_MERGE_THRESHOLD).clamp(0.0, 1.0);
+    }
+    
+    public bool set_people_unnamed_merge_threshold(double threshold) {
+        return set_double("/apps/shotbetter/people/unnamed_merge_threshold",
+            threshold.clamp(0.0, 1.0));
     }
     
     public bool get_albums_show_multiple_images() {

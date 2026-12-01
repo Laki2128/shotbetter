@@ -200,7 +200,10 @@ private class ClusteringCoordinator : Object {
         }
         
         running = true;
-        workers.enqueue(new ClusteringJob(this, on_completed, on_cancelled));
+        // Config must be read on the GTK loop; the worker only receives the
+        // snapshot.
+        workers.enqueue(new ClusteringJob(this, ClusteringSettings.from_config(),
+            on_completed, on_cancelled));
     }
     
     private void on_completed(BackgroundJob background_job) {
@@ -233,10 +236,12 @@ private class ClusteringCoordinator : Object {
 
 private class ClusteringJob : BackgroundJob {
     public ClusteringPlan? plan = null;
+    private ClusteringSettings settings;
     
-    public ClusteringJob(Object owner, CompletionCallback callback,
-        CancellationCallback cancellation) {
+    public ClusteringJob(Object owner, ClusteringSettings settings,
+        CompletionCallback callback, CancellationCallback cancellation) {
         base (owner, callback, new Cancellable(), cancellation);
+        this.settings = settings;
     }
     
     public override JobPriority get_priority() {
@@ -248,7 +253,7 @@ private class ClusteringJob : BackgroundJob {
             return;
         
         try {
-            plan = Clustering.compute();
+            plan = Clustering.compute(settings);
         } catch (DatabaseError err) {
             warning("Unable to compute people clustering: %s", err.message);
         }

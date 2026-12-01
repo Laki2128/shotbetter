@@ -377,10 +377,18 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   stored boxes.
 - `src/people/` owns automatic grouping and user corrections. `Clustering`
   uses only unassigned `AUTO` faces, computes person centroids from confirmed
-  faces when available, assigns above `ASSIGN_THRESHOLD` (0.45), stores
-  suggestions in `0.36..0.45`, and batch-clusters leftovers with
-  average-linkage only when at least three faces remain. Thresholds are named
-  constants in `Clustering.vala`.
+  faces when available, assigns above the configurable assignment threshold
+  (default 0.45), stores suggestions in `0.36..0.45`, and batch-clusters
+  leftovers with average-linkage only when at least three faces remain.
+  Grouping preferences are snapshotted into `ClusteringSettings` on the GTK
+  loop and passed to the worker: `/apps/shotbetter/people/min_new_person_photos`
+  (default 4 distinct photos for a new automatic person),
+  `.../assign_threshold` and `.../unnamed_merge_threshold` (default 0.55).
+  A post-batch consolidation pass merges unnamed people whose centroids exceed
+  the merge threshold; it never touches named people, people with confirmed
+  faces, different `model_id`s, or pairs blocked by a not-same constraint.
+  `SHOTBETTER_DEBUG_PEOPLE=1` logs people/unnamed/singleton counts and planned
+  merges.
 - `PersonTable` stores name, hidden, nullable cover face and creation time.
   `PersonRow.photo_count` is the number of distinct non-trashed photos and is
   what the People tiles, person header, sort order and merge dialog display;
@@ -408,8 +416,10 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   drag one tile onto another to merge.  Opening the overview runs one people
   query plus one batched cover query through `FaceDetectionTable.get_cover_faces()`;
   subsequent notifier updates replace only changed tiles.  Unnamed clusters
-  below the `MIN_UNNAMED_PHOTOS` threshold are held back with a count and
-  Show All control rather than silently disappearing.
+  below the configured `min_new_person_photos` threshold are held back with a
+  count and Show All control rather than silently disappearing.  The People
+  search bar is name-only: it hides content scope, sensitivity, media, flag
+  and rating controls while the text box searches person names.
 - `PersonPage` is a `CollectionPage` of the person's photos with a circular key
   face and editable name header. Its photo context menu includes **This Is Not
   <name>** and **Set Key Photo**. All person actions go through the commands in

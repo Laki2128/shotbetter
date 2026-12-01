@@ -7,17 +7,55 @@
 namespace People {
 
 /**
- * Thresholds for automatic grouping.  They live here so incremental
- * assignment, suggestions and batch clustering cannot drift apart.
+ * Default thresholds for automatic grouping.  The live values are read from
+ * Config on the GTK loop and passed to the worker through ClusteringSettings,
+ * so incremental assignment, suggestions and batch clustering cannot drift
+ * apart.
  */
-public const double ASSIGN_THRESHOLD = 0.45;
+public const double DEFAULT_ASSIGN_THRESHOLD = 0.45;
 public const double SUGGESTION_THRESHOLD = 0.36;
-public const double BATCH_MERGE_THRESHOLD = 0.45;
+public const double DEFAULT_BATCH_MERGE_THRESHOLD = 0.45;
+public const double DEFAULT_UNNAMED_MERGE_THRESHOLD = 0.55;
+public const int DEFAULT_MIN_NEW_PERSON_PHOTOS = 4;
 public const int MIN_BATCH_GROUP_SIZE = 3;
 // Exact average-linkage is O(n^3) in the simple implementation below.  Use it
 // for small leftovers, but switch to a centroid pass for large libraries so a
 // first scan of thousands of faces does not stall for hours.
 private const int EXACT_BATCH_LIMIT = 96;
+
+/**
+ * Immutable snapshot of the user's grouping preferences.  Built on the GTK
+ * loop because Config is not safe to read from the clustering worker.
+ */
+public class ClusteringSettings : Object {
+    public int min_new_person_photos = DEFAULT_MIN_NEW_PERSON_PHOTOS;
+    public double assign_threshold = DEFAULT_ASSIGN_THRESHOLD;
+    public double merge_threshold = DEFAULT_BATCH_MERGE_THRESHOLD;
+    public double unnamed_merge_threshold = DEFAULT_UNNAMED_MERGE_THRESHOLD;
+    
+    public static ClusteringSettings from_config() {
+        ClusteringSettings settings = new ClusteringSettings();
+        settings.min_new_person_photos =
+            Config.get_instance().get_people_min_new_person_photos();
+        settings.assign_threshold =
+            Config.get_instance().get_people_assign_threshold();
+        settings.merge_threshold = settings.assign_threshold;
+        settings.unnamed_merge_threshold =
+            Config.get_instance().get_people_unnamed_merge_threshold();
+        
+        return settings;
+    }
+}
+
+public class PersonMerge : Object {
+    public int64 target_id;
+    public int64 source_id;
+    
+    public PersonMerge(int64 target_id, int64 source_id) {
+        this.target_id = target_id;
+        this.source_id = source_id;
+    }
+}
 
 public class PersonAssignment : Object {
     public int64 person_id;
@@ -51,11 +89,12 @@ public class ClusteringPlan : Object {
         new Gee.ArrayList<PersonSuggestion>();
     public Gee.ArrayList<NewPersonGroup> new_people =
         new Gee.ArrayList<NewPersonGroup>();
+    public Gee.ArrayList<PersonMerge> merges = new Gee.ArrayList<PersonMerge>();
     public Gee.ArrayList<int64?> suggestion_clears = new Gee.ArrayList<int64?>();
     
     public bool is_empty() {
         return assignments.size == 0 && suggestions.size == 0 && new_people.size == 0
-            && suggestion_clears.size == 0;
+            && merges.size == 0 && suggestion_clears.size == 0;
     }
 }
 
@@ -82,27 +121,66 @@ private class FaceCluster : Object {
 }
 
 /**
+ * A person-shaped cluster during the unnamed consolidation pass.  It is either
+ * an existing unnamed person (person_id >= 0) or a batch group that will become
+ * a new person (person_id < 0).
+ */
+private class MergeCluster : Object {
+    public int64 person_id = -1;
+    public string model_id = "";
+    public Gee.ArrayList<FaceDetectionRow> faces = new Gee.ArrayList<FaceDetectionRow>();
+    public double[] centroid;
+    
+    public static MergeCluster? from_faces(Gee.ArrayList<FaceDetectionRow> faces,
+        int64 person_id) {
+        if (faces.size == 0)
+            return null;
+        
+        MergeCluster cluster = new MergeCluster();
+        cluster.person_id = person_id;
+        cluster.model_id = faces[0].model_id;
+        foreach (FaceDetectionRow face in faces) {
+            // Different embedding spaces cannot be compared; leave the person
+            // out of consolidation entirely.
+            if (face.model_id != cluster.model_id)
+                return null;
+            
+            cluster.faces.add(face);
+        }
+        cluster.centroid = Clustering.centroid_for(cluster.faces);
+        
+        return cluster;
+    }
+}
+
+/**
  * Pure clustering logic.  It reads current rows, computes a plan, and never
  * writes to the database itself; the coordinator applies the plan from the GTK
  * loop.
  */
 public class Clustering : Object {
-    public static ClusteringPlan compute() throws DatabaseError {
+    public static ClusteringPlan compute(ClusteringSettings settings)
+        throws DatabaseError {
         ClusteringPlan plan = new ClusteringPlan();
         
         Gee.ArrayList<FaceDetectionRow> all_faces =
             FaceDetectionTable.get_instance().get_all();
         Gee.ArrayList<PersonRow> people = PersonTable.get_instance().get_people(true);
         
-        Gee.HashMap<int64?, PersonRow> people_by_id = new Gee.HashMap<int64?, PersonRow>();
+        Gee.HashMap<int64?, PersonRow> people_by_id =
+            new Gee.HashMap<int64?, PersonRow>(Int64Keys.hash, Int64Keys.equal);
         Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>> person_faces =
-            new Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>>();
+            new Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>>(Int64Keys.hash,
+                Int64Keys.equal);
         Gee.HashMap<int64?, Gee.HashSet<int64?>> same_links =
-            new Gee.HashMap<int64?, Gee.HashSet<int64?>>();
+            new Gee.HashMap<int64?, Gee.HashSet<int64?>>(Int64Keys.hash,
+                Int64Keys.equal);
         Gee.HashMap<int64?, Gee.HashSet<int64?>> not_same_links =
-            new Gee.HashMap<int64?, Gee.HashSet<int64?>>();
+            new Gee.HashMap<int64?, Gee.HashSet<int64?>>(Int64Keys.hash,
+                Int64Keys.equal);
         Gee.ArrayList<FaceDetectionRow> unassigned = new Gee.ArrayList<FaceDetectionRow>();
-        Gee.HashSet<int64?> assigned_this_run = new Gee.HashSet<int64?>();
+        Gee.HashSet<int64?> assigned_this_run = new Gee.HashSet<int64?>(
+            Int64Keys.hash, Int64Keys.equal);
         
         foreach (PersonRow person in people) {
             people_by_id.set(person.id, person);
@@ -142,7 +220,7 @@ public class Clustering : Object {
                 }
             }
             
-            if (best_person != null && best_score >= ASSIGN_THRESHOLD) {
+            if (best_person != null && best_score >= settings.assign_threshold) {
                 PersonAssignment assignment = find_or_add_assignment(plan,
                     best_person.id);
                 assignment.face_ids.add(face.id);
@@ -161,9 +239,14 @@ public class Clustering : Object {
         
         // Batch the remaining faces with average-linkage agglomerative clustering.
         Gee.ArrayList<FaceDetectionRow> leftovers = new Gee.ArrayList<FaceDetectionRow>();
+        Gee.HashMap<int64?, FaceDetectionRow> leftover_faces =
+            new Gee.HashMap<int64?, FaceDetectionRow>(Int64Keys.hash,
+                Int64Keys.equal);
         foreach (FaceDetectionRow face in unassigned) {
-            if (!assigned_this_run.contains(face.id))
+            if (!assigned_this_run.contains(face.id)) {
                 leftovers.add(face);
+                leftover_faces.set(face.id, face);
+            }
         }
         
         if (leftovers.size >= MIN_BATCH_GROUP_SIZE) {
@@ -193,42 +276,227 @@ public class Clustering : Object {
                         }
                     }
                     
-                    if (best_a < 0 || best_score < BATCH_MERGE_THRESHOLD)
+                    if (best_a < 0 || best_score < settings.merge_threshold)
                         break;
                     
                     clusters[best_a].merge(clusters[best_b]);
                     clusters.remove_at(best_b);
                 }
             } else {
-                clusters = cluster_greedy(leftovers, same_links, not_same_links);
+                clusters = cluster_greedy(leftovers, same_links, not_same_links,
+                    settings.merge_threshold);
             }
             
-            Gee.HashSet<int64?> grouped = new Gee.HashSet<int64?>();
             foreach (FaceCluster cluster in clusters) {
                 if (cluster.faces.size < MIN_BATCH_GROUP_SIZE)
                     continue;
                 
                 NewPersonGroup group = new NewPersonGroup();
-                foreach (FaceDetectionRow face in cluster.faces) {
+                foreach (FaceDetectionRow face in cluster.faces)
                     group.face_ids.add(face.id);
-                    grouped.add(face.id);
-                }
                 
                 plan.new_people.add(group);
             }
-            
-            // A suggestion is useful only if the face is still unassigned after
-            // batch clustering.
-            Gee.ArrayList<PersonSuggestion> filtered =
-                new Gee.ArrayList<PersonSuggestion>();
-            foreach (PersonSuggestion suggestion in plan.suggestions) {
-                if (!grouped.contains(suggestion.face_id))
-                    filtered.add(suggestion);
-            }
-            plan.suggestions = filtered;
         }
         
+        // Consolidate existing unnamed people and this run's batch groups.  Named
+        // people, people with confirmed faces and not-same pairs are untouched.
+        consolidate_unnamed(plan, people, person_faces, not_same_links,
+            leftover_faces, settings);
+        
+        // A suggestion is useful only if the face is still unassigned after the
+        // merge pass.
+        Gee.HashSet<int64?> grouped = new Gee.HashSet<int64?>(Int64Keys.hash,
+            Int64Keys.equal);
+        foreach (NewPersonGroup group in plan.new_people) {
+            foreach (int64? face_id in group.face_ids)
+                grouped.add(face_id);
+        }
+        Gee.ArrayList<PersonSuggestion> filtered = new Gee.ArrayList<PersonSuggestion>();
+        foreach (PersonSuggestion suggestion in plan.suggestions) {
+            if (!grouped.contains(suggestion.face_id))
+                filtered.add(suggestion);
+        }
+        plan.suggestions = filtered;
+        
+        log_plan(people, person_faces, plan);
+        
         return plan;
+    }
+    
+    /**
+     * Merges unnamed people whose centroids are close enough.  It only ever
+     * touches automatic, unnamed clusters: named people, hidden people and
+     * anyone carrying a confirmed face are left alone, and a not-same pair
+     * anywhere between two clusters blocks the merge.
+     */
+    private static void consolidate_unnamed(ClusteringPlan plan,
+        Gee.ArrayList<PersonRow> people,
+        Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>> person_faces,
+        Gee.HashMap<int64?, Gee.HashSet<int64?>> not_same_links,
+        Gee.HashMap<int64?, FaceDetectionRow> leftover_faces,
+        ClusteringSettings settings) {
+        Gee.ArrayList<MergeCluster> clusters = new Gee.ArrayList<MergeCluster>();
+        
+        foreach (PersonRow person in people) {
+            if (!is_string_empty(person.name) || person.hidden)
+                continue;
+            
+            Gee.ArrayList<FaceDetectionRow>? faces = person_faces.get(person.id);
+            if (faces == null || faces.size == 0)
+                continue;
+            
+            bool has_confirmed = false;
+            foreach (FaceDetectionRow face in faces) {
+                if (face.state == FaceState.CONFIRMED) {
+                    has_confirmed = true;
+                    break;
+                }
+            }
+            if (has_confirmed)
+                continue;
+            
+            MergeCluster? cluster = MergeCluster.from_faces(faces, person.id);
+            if (cluster != null)
+                clusters.add(cluster);
+        }
+        
+        foreach (NewPersonGroup group in plan.new_people) {
+            Gee.ArrayList<FaceDetectionRow> faces = new Gee.ArrayList<FaceDetectionRow>();
+            foreach (int64? face_id in group.face_ids) {
+                FaceDetectionRow? face = leftover_faces.get(face_id);
+                if (face != null)
+                    faces.add(face);
+            }
+            
+            MergeCluster? cluster = MergeCluster.from_faces(faces, -1);
+            if (cluster != null)
+                clusters.add(cluster);
+        }
+        
+        while (clusters.size > 1) {
+            int best_a = -1;
+            int best_b = -1;
+            double best_score = -2.0;
+            
+            for (int a = 0; a < clusters.size; a++) {
+                for (int b = a + 1; b < clusters.size; b++) {
+                    if (clusters[a].model_id != clusters[b].model_id)
+                        continue;
+                    if (clusters[a].person_id >= 0
+                        && clusters[a].person_id == clusters[b].person_id)
+                        continue;
+                    if (has_not_same_link(not_same_links, clusters[a].faces,
+                        clusters[b].faces))
+                        continue;
+                    
+                    double score = dot(clusters[a].centroid, clusters[b].centroid);
+                    if (score > best_score) {
+                        best_score = score;
+                        best_a = a;
+                        best_b = b;
+                    }
+                }
+            }
+            
+            if (best_a < 0 || best_score < settings.unnamed_merge_threshold)
+                break;
+            
+            MergeCluster a = clusters[best_a];
+            MergeCluster b = clusters[best_b];
+            if (a.person_id < 0 && b.person_id >= 0) {
+                // Absorb the new batch group into the existing person instead of
+                // creating a duplicate person for the same faces.
+                a.person_id = b.person_id;
+            } else if (a.person_id >= 0 && b.person_id >= 0) {
+                plan.merges.add(new PersonMerge(a.person_id, b.person_id));
+            }
+            
+            a.faces.add_all(b.faces);
+            a.centroid = centroid_for(a.faces);
+            clusters.remove_at(best_b);
+        }
+        
+        plan.new_people = new Gee.ArrayList<NewPersonGroup>();
+        foreach (MergeCluster cluster in clusters) {
+            if (cluster.person_id < 0) {
+                int photos = count_distinct_photos(cluster.faces);
+                if (photos < settings.min_new_person_photos)
+                    continue;
+                
+                NewPersonGroup group = new NewPersonGroup();
+                foreach (FaceDetectionRow face in cluster.faces)
+                    group.face_ids.add(face.id);
+                
+                plan.new_people.add(group);
+            } else {
+                foreach (FaceDetectionRow face in cluster.faces) {
+                    if (face.person_id < 0) {
+                        find_or_add_assignment(plan, cluster.person_id).face_ids.add(
+                            face.id);
+                    }
+                }
+            }
+        }
+        
+        // Suggestions that pointed at a merged-away person follow the survivor.
+        Gee.HashMap<int64?, int64?> retarget = new Gee.HashMap<int64?, int64?>(
+            Int64Keys.hash, Int64Keys.equal);
+        foreach (PersonMerge merge in plan.merges)
+            retarget.set(merge.source_id, merge.target_id);
+        foreach (PersonSuggestion suggestion in plan.suggestions) {
+            if (retarget.has_key(suggestion.person_id))
+                suggestion.person_id = retarget.get(suggestion.person_id);
+        }
+    }
+    
+    private static bool has_not_same_link(
+        Gee.HashMap<int64?, Gee.HashSet<int64?>> links,
+        Gee.ArrayList<FaceDetectionRow> a, Gee.ArrayList<FaceDetectionRow> b) {
+        foreach (FaceDetectionRow face_a in a) {
+            Gee.HashSet<int64?>? linked = links.get(face_a.id);
+            if (linked == null)
+                continue;
+            
+            foreach (FaceDetectionRow face_b in b) {
+                if (linked.contains(face_b.id))
+                    return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    private static int count_distinct_photos(Gee.ArrayList<FaceDetectionRow> faces) {
+        Gee.HashSet<int64?> photos = new Gee.HashSet<int64?>(Int64Keys.hash,
+            Int64Keys.equal);
+        foreach (FaceDetectionRow face in faces)
+            photos.add(face.photo_id);
+        
+        return photos.size;
+    }
+    
+    private static void log_plan(Gee.ArrayList<PersonRow> people,
+        Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>> person_faces,
+        ClusteringPlan plan) {
+        if (Environment.get_variable("SHOTBETTER_DEBUG_PEOPLE") != "1")
+            return;
+        
+        int unnamed = 0;
+        int singletons = 0;
+        foreach (PersonRow person in people) {
+            if (!is_string_empty(person.name))
+                continue;
+            
+            unnamed++;
+            Gee.ArrayList<FaceDetectionRow>? faces = person_faces.get(person.id);
+            if (faces == null || faces.size <= 1)
+                singletons++;
+        }
+        
+        debug("People clustering: %d people, %d unnamed, %d singleton(s), "
+            + "%d merge(s) planned", people.size, unnamed, singletons,
+            plan.merges.size);
     }
     
     /**
@@ -250,6 +518,17 @@ public class Clustering : Object {
                 int64 person_id = PersonTable.get_instance().create_person(null);
                 foreach (int64? face_id in group.face_ids)
                     FaceDetectionTable.get_instance().assign_person(face_id, person_id);
+            }
+            
+            // Consolidate unnamed people after the batch pass.  Source faces keep
+            // their AUTO state; automatic merges never confirm an identity.
+            foreach (PersonMerge merge in plan.merges) {
+                foreach (FaceDetectionRow face in
+                    FaceDetectionTable.get_instance().get_for_person(merge.source_id)) {
+                    FaceDetectionTable.get_instance().assign_person(face.id,
+                        merge.target_id);
+                }
+                PersonTable.get_instance().delete_person_row(merge.source_id);
             }
             
             foreach (PersonSuggestion suggestion in plan.suggestions) {
@@ -311,14 +590,14 @@ public class Clustering : Object {
         int64 a, int64 b) {
         Gee.HashSet<int64?>? a_links = links.get(a);
         if (a_links == null) {
-            a_links = new Gee.HashSet<int64?>();
+            a_links = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
             links.set(a, a_links);
         }
         a_links.add(b);
         
         Gee.HashSet<int64?>? b_links = links.get(b);
         if (b_links == null) {
-            b_links = new Gee.HashSet<int64?>();
+            b_links = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
             links.set(b, b_links);
         }
         b_links.add(a);
@@ -364,7 +643,8 @@ public class Clustering : Object {
     private static Gee.ArrayList<FaceCluster> cluster_greedy(
         Gee.ArrayList<FaceDetectionRow> faces,
         Gee.HashMap<int64?, Gee.HashSet<int64?>> same_links,
-        Gee.HashMap<int64?, Gee.HashSet<int64?>> not_same_links) {
+        Gee.HashMap<int64?, Gee.HashSet<int64?>> not_same_links,
+        double merge_threshold) {
         Gee.ArrayList<FaceCluster> clusters = new Gee.ArrayList<FaceCluster>();
         
         foreach (FaceDetectionRow face in faces) {
@@ -385,7 +665,7 @@ public class Clustering : Object {
                 }
             }
             
-            if (best != null && best_score >= BATCH_MERGE_THRESHOLD)
+            if (best != null && best_score >= merge_threshold)
                 best.add(face);
             else
                 clusters.add(new FaceCluster(face));

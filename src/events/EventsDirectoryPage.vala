@@ -13,9 +13,13 @@ public abstract class EventsDirectoryPage : CheckerboardPage {
     
     private class EventsDirectorySearchViewFilter : SearchViewFilter {
         public override uint get_criteria() {
-            return SearchFilterCriteria.TEXT;
+            return SearchFilterCriteria.NAME;
         }
-
+        
+        public override string? get_search_tooltip() {
+            return _("Search events by name");
+        }
+        
         public override bool predicate(DataView view) {
             assert(view.get_source() is Event);
             if (is_string_empty(get_search_filter()))
