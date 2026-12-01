@@ -1782,6 +1782,10 @@ public class LibraryWindow : AppWindow {
         
         switch_to_page(start_page);
         start_page.grab_focus();
+        
+        // The first page may have been prepared before the saved sidebar
+        // settings were applied, so make the menu bar match them now.
+        apply_sidebar_menu_visibility_to_pages();
     }
     
     public override void set_current_page(Page page) {
@@ -1817,6 +1821,11 @@ public class LibraryWindow : AppWindow {
             layout.remove(current_page.get_menubar());
         layout.pack_start(page.get_menubar(), false, false, 0);
         page.get_menubar().visible = !browser_fullscreen;
+        
+        // Keep the section menus in step with the saved sidebar settings, even
+        // when this page was created in an earlier session or before the
+        // preference was changed.
+        apply_sidebar_menu_visibility(page);
         
         Gtk.AccelGroup accel_group = page.ui.get_accel_group();
         if (accel_group != null)
