@@ -501,6 +501,28 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private string cached_text_engine_key = "";
     private Gee.List<OcrLineRow> cached_text_lines =
         new Gee.ArrayList<OcrLineRow>();
+
+    // Select Text mode.  The rectangle is in canvas coordinates; intersection
+    // tests map it through get_text_display_box() so rotated/cropped photos
+    // line up with the remembered boxes.  Unknown regions fall back to an
+    // on-demand crop OCR that is never written back to OcrLineTable.
+    protected bool select_text_mode = false;
+    private bool selecting_text = false;
+    private Gdk.Point text_selection_start;
+    private Gdk.Rectangle text_selection_rect;
+    private Gdk.Point text_selection_anchor;
+    private Gee.ArrayList<OcrLineRow> selected_text_lines =
+        new Gee.ArrayList<OcrLineRow>();
+    private string text_selection_text = "";
+    private int text_selection_generation = 0;
+    private OcrCropJob? crop_ocr_job = null;
+    private static Workers? crop_workers = null;
+
+    private Gtk.Window? text_selection_popup = null;
+    private Gtk.Label? text_selection_status = null;
+    private Gtk.TextView? text_selection_view = null;
+    private Gtk.Button? text_selection_copy = null;
+    private Gtk.Button? text_selection_cancel = null;
     
     protected EditingHostPage(SourceCollection sources, string name) {
         base(name, false);
@@ -641,7 +663,13 @@ public abstract class EditingHostPage : SinglePhotoPage {
     
     public override void destroy() {
         disconnect_editing_signals();
-        
+
+        cancel_crop_ocr();
+        if (text_selection_popup != null) {
+            text_selection_popup.destroy();
+            text_selection_popup = null;
+        }
+
         base.destroy();
     }
     
@@ -967,6 +995,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         cancel_zoom();
         is_pan_in_progress = false;
+        clear_text_selection(true);
         
         deactivate_tool();
 
@@ -1317,6 +1346,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         refresh_caches("replace_photo");
         
         invalidate_text_caches();
+        clear_text_selection(true);
         update_photo_text_panel();
     }
     
@@ -1617,9 +1647,27 @@ public abstract class EditingHostPage : SinglePhotoPage {
     // Return true to block the DnD handler from activating a drag
     protected override bool on_left_click(Gdk.EventButton event) {
         // report double-click if no tool is active, otherwise all double-clicks are eaten
-        if (event.type == Gdk.EventType.2BUTTON_PRESS)
+        if (event.type == Gdk.EventType.2BUTTON_PRESS) {
+            if (select_text_mode && current_tool == null && get_zoom_state().is_default()) {
+                select_text_paragraph_at((int) event.x, (int) event.y);
+
+                // Swallow the double-click even when it misses text so Select
+                // Text mode does not navigate back to the collection.
+                return true;
+            }
+
             return (current_tool == null) ? on_double_click(event) : false;
-        
+        }
+
+        if (select_text_mode && current_tool == null && get_zoom_state().is_default()) {
+            if (!is_inside_pixbuf((int) event.x, (int) event.y))
+                return true;
+
+            begin_text_selection((int) event.x, (int) event.y);
+
+            return true;
+        }
+
         if (show_face_overlay && current_tool == null && get_zoom_state().is_default()) {
             FaceDetectionRow? face = face_at_event((int) event.x, (int) event.y);
             if (face != null && face.person_id < 0) {
@@ -1665,6 +1713,12 @@ public abstract class EditingHostPage : SinglePhotoPage {
     }
     
     protected override bool on_left_released(Gdk.EventButton event) {
+        if (selecting_text) {
+            finish_text_selection((int) event.x, (int) event.y);
+
+            return true;
+        }
+
         if (is_pan_in_progress) {
             Gdk.Point viewport_center = get_zoom_state().get_viewport_center();
             int delta_x = ((int) event.x) - zoom_pan_start_point.x;
@@ -1731,6 +1785,12 @@ public abstract class EditingHostPage : SinglePhotoPage {
     }
     
     private void update_cursor_for_zoom_context() {
+        if (select_text_mode && get_zoom_state().is_default()) {
+            set_page_cursor(Gdk.CursorType.CROSSHAIR);
+
+            return;
+        }
+
         if (is_panning_possible())
             set_page_cursor(Gdk.CursorType.FLEUR);
         else
@@ -1743,7 +1803,15 @@ public abstract class EditingHostPage : SinglePhotoPage {
             current_tool.on_motion(x, y, mask);
             return true;
         }
-        
+
+        if (selecting_text) {
+            update_text_selection_rect(x, y);
+            update_selected_text_lines();
+            repaint();
+
+            return true;
+        }
+
         update_cursor_for_zoom_context();
         
         if (is_pan_in_progress) {
@@ -1821,6 +1889,27 @@ public abstract class EditingHostPage : SinglePhotoPage {
     }
     
     public override bool key_press_event(Gdk.EventKey event) {
+        if (select_text_mode) {
+            string? key_name = Gdk.keyval_name(event.keyval);
+            if (key_name == "Escape") {
+                Gtk.ToggleAction? action = get_action("SelectText") as Gtk.ToggleAction;
+                if (action != null)
+                    action.set_active(false);
+                else
+                    set_select_text_mode(false);
+
+                return true;
+            }
+
+            if ((key_name == "c" || key_name == "C")
+                && (event.state & Gdk.ModifierType.CONTROL_MASK) != 0
+                && text_selection_text != "") {
+                copy_text_to_clipboard(text_selection_text);
+
+                return true;
+            }
+        }
+
         // editing tool gets first crack at the keypress
         if (current_tool != null) {
             if (current_tool.on_keypress(event))
@@ -1955,6 +2044,9 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         if (show_text_overlay)
             paint_text_overlay(ctx, scaled_rect);
+
+        if (select_text_mode)
+            paint_text_selection(ctx, scaled_rect);
         
         // paint trinkets last
         
@@ -2549,6 +2641,563 @@ public abstract class EditingHostPage : SinglePhotoPage {
         return width > 0.0 && height > 0.0;
     }
     
+    // ---------------------------------------------------------------------
+    // Select Text mode
+    // ---------------------------------------------------------------------
+
+    protected void on_select_text_mode(Gtk.Action action) {
+        set_select_text_mode(((Gtk.ToggleAction) action).active);
+    }
+
+    public void set_select_text_mode(bool active) {
+        if (select_text_mode == active)
+            return;
+
+        select_text_mode = active;
+
+        Gtk.ToggleAction? action = get_action("SelectText") as Gtk.ToggleAction;
+        if (action != null && action.active != active)
+            action.set_active(active);
+
+        if (!active) {
+            clear_text_selection(true);
+            update_cursor_for_zoom_context();
+        } else {
+            set_page_cursor(Gdk.CursorType.CROSSHAIR);
+        }
+
+        repaint();
+    }
+
+    private void begin_text_selection(int x, int y) {
+        cancel_crop_ocr();
+        selected_text_lines.clear();
+        text_selection_text = "";
+
+        text_selection_start.x = x;
+        text_selection_start.y = y;
+        text_selection_anchor.x = x;
+        text_selection_anchor.y = y;
+        update_text_selection_rect(x, y);
+
+        selecting_text = true;
+        hide_text_selection_popup();
+        suspend_cursor_hiding();
+        repaint();
+    }
+
+    private void update_text_selection_rect(int x, int y) {
+        text_selection_rect.x = text_selection_start.x;
+        text_selection_rect.y = text_selection_start.y;
+        text_selection_rect.width = x - text_selection_start.x;
+        text_selection_rect.height = y - text_selection_start.y;
+    }
+
+    private void finish_text_selection(int x, int y) {
+        update_text_selection_rect(x, y);
+        selecting_text = false;
+        restore_cursor_hiding();
+
+        Gdk.Rectangle bounds = get_text_selection_bounds();
+        if (bounds.width < 6 || bounds.height < 6) {
+            clear_text_selection(false);
+            repaint();
+
+            return;
+        }
+
+        update_selected_text_lines();
+        if (selected_text_lines.size > 0) {
+            build_selected_text();
+            show_text_selection_popup();
+        } else {
+            start_crop_ocr(bounds);
+        }
+
+        repaint();
+    }
+
+    private void clear_text_selection(bool hide_popup) {
+        cancel_crop_ocr();
+        selecting_text = false;
+        selected_text_lines.clear();
+        text_selection_text = "";
+        text_selection_rect.x = 0;
+        text_selection_rect.y = 0;
+        text_selection_rect.width = 0;
+        text_selection_rect.height = 0;
+
+        if (hide_popup)
+            hide_text_selection_popup();
+    }
+
+    private void cancel_crop_ocr() {
+        text_selection_generation++;
+
+        if (crop_ocr_job != null) {
+            crop_ocr_job.cancel();
+            crop_ocr_job = null;
+        }
+    }
+
+    private static Gdk.Rectangle normalize_selection_rect(Gdk.Rectangle rect) {
+        Gdk.Rectangle result = { 0 };
+        result.x = (rect.width >= 0) ? rect.x : rect.x + rect.width;
+        result.y = (rect.height >= 0) ? rect.y : rect.y + rect.height;
+        result.width = (rect.width >= 0) ? rect.width : -rect.width;
+        result.height = (rect.height >= 0) ? rect.height : -rect.height;
+
+        return result;
+    }
+
+    /**
+     * Returns the selection rectangle clamped to the displayed image, in
+     * canvas coordinates.  Empty when the drag did not start on the image.
+     */
+    private Gdk.Rectangle get_text_selection_bounds() {
+        Gdk.Rectangle rect = normalize_selection_rect(text_selection_rect);
+        Gdk.Rectangle display = get_scaled_pixbuf_position();
+
+        Gdk.Rectangle result = { 0 };
+        if (display.width <= 0 || display.height <= 0)
+            return result;
+
+        int left = int.max(rect.x, display.x);
+        int top = int.max(rect.y, display.y);
+        int right = int.min(rect.x + rect.width, display.x + display.width);
+        int bottom = int.min(rect.y + rect.height, display.y + display.height);
+
+        result.x = left;
+        result.y = top;
+        result.width = int.max(0, right - left);
+        result.height = int.max(0, bottom - top);
+
+        return result;
+    }
+
+    private static bool rectangles_intersect(double ax, double ay, double aw, double ah,
+        double bx, double by, double bw, double bh) {
+        return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
+    }
+
+    private void update_selected_text_lines() {
+        selected_text_lines.clear();
+
+        if (!has_photo())
+            return;
+
+        Gdk.Rectangle bounds = get_text_selection_bounds();
+        Gdk.Rectangle display = get_scaled_pixbuf_position();
+        if (bounds.width <= 0 || bounds.height <= 0
+            || display.width <= 0 || display.height <= 0) {
+            return;
+        }
+
+        load_text_lines(get_photo());
+
+        double rx = (double) (bounds.x - display.x) / display.width;
+        double ry = (double) (bounds.y - display.y) / display.height;
+        double rw = (double) bounds.width / display.width;
+        double rh = (double) bounds.height / display.height;
+
+        foreach (OcrLineRow line in cached_text_lines) {
+            double lx, ly, lw, lh;
+            if (!get_text_display_box(get_photo(), line, out lx, out ly, out lw, out lh))
+                continue;
+
+            if (rectangles_intersect(rx, ry, rw, rh, lx, ly, lw, lh))
+                selected_text_lines.add(line);
+        }
+    }
+
+    private OcrLineRow? text_line_at_point(int x, int y) {
+        if (!has_photo())
+            return null;
+
+        Gdk.Rectangle display = get_scaled_pixbuf_position();
+        if (display.width <= 0 || display.height <= 0)
+            return null;
+
+        if (x < display.x || y < display.y
+            || x > display.x + display.width || y > display.y + display.height) {
+            return null;
+        }
+
+        double nx = (double) (x - display.x) / display.width;
+        double ny = (double) (y - display.y) / display.height;
+
+        load_text_lines(get_photo());
+
+        foreach (OcrLineRow line in cached_text_lines) {
+            double lx, ly, lw, lh;
+            if (!get_text_display_box(get_photo(), line, out lx, out ly, out lw, out lh))
+                continue;
+
+            if (nx >= lx && nx <= lx + lw && ny >= ly && ny <= ly + lh)
+                return line;
+        }
+
+        return null;
+    }
+
+    private bool select_text_paragraph_at(int x, int y) {
+        OcrLineRow? hit = text_line_at_point(x, y);
+        if (hit == null)
+            return false;
+
+        cancel_crop_ocr();
+        selected_text_lines.clear();
+        load_text_lines(get_photo());
+
+        foreach (OcrLineRow line in cached_text_lines) {
+            if (line.block_index == hit.block_index
+                && line.paragraph_index == hit.paragraph_index) {
+                selected_text_lines.add(line);
+            }
+        }
+
+        build_selected_text();
+        text_selection_anchor.x = x;
+        text_selection_anchor.y = y;
+        show_text_selection_popup();
+        repaint();
+
+        return true;
+    }
+
+    private void build_selected_text() {
+        StringBuilder builder = new StringBuilder();
+        int last_block = int.MIN;
+        int last_paragraph = int.MIN;
+
+        foreach (OcrLineRow line in selected_text_lines) {
+            if (is_string_empty(line.text))
+                continue;
+
+            bool new_paragraph = line.block_index != last_block
+                || line.paragraph_index != last_paragraph;
+
+            if (builder.len > 0) {
+                builder.append_c('\n');
+                if (new_paragraph)
+                    builder.append_c('\n');
+            }
+
+            builder.append(line.text);
+            last_block = line.block_index;
+            last_paragraph = line.paragraph_index;
+        }
+
+        text_selection_text = builder.str;
+    }
+
+    private void start_crop_ocr(Gdk.Rectangle bounds) {
+        ensure_text_selection_popup();
+
+        Gtk.Window? popup = text_selection_popup;
+        Gtk.Label? status = text_selection_status;
+        Gtk.TextView? view = text_selection_view;
+        Gtk.Button? copy = text_selection_copy;
+        Gtk.Button? cancel = text_selection_cancel;
+        if (popup == null || status == null || view == null || copy == null || cancel == null)
+            return;
+
+        Spit.MediaAnalysis.Descriptor? descriptor =
+            Analysis.OcrIndexer.get_instance().get_active_descriptor();
+        Gdk.Pixbuf? scaled = get_scaled_pixbuf();
+
+        if (scaled == null || descriptor == null) {
+            text_selection_text = "";
+            status.set_text(descriptor == null
+                ? _("No OCR engine is enabled.")
+                : _("The photo is not available."));
+            view.get_buffer().set_text("", -1);
+            copy.set_sensitive(false);
+            position_text_selection_popup();
+            popup.show_all();
+            cancel.set_visible(false);
+
+            return;
+        }
+
+        Gdk.Rectangle display = get_scaled_pixbuf_position();
+        Gdk.Pixbuf sub = new Gdk.Pixbuf.subpixbuf(scaled, bounds.x - display.x,
+            bounds.y - display.y, bounds.width, bounds.height);
+        Gdk.Pixbuf crop = sub.copy();
+
+        int generation = text_selection_generation;
+        show_crop_recognizing_popup();
+
+        OcrCropJob job = new OcrCropJob(this, crop, descriptor, generation,
+            on_crop_ocr_completed, on_crop_ocr_cancelled);
+        crop_ocr_job = job;
+        get_crop_workers().enqueue(job);
+    }
+
+    private static Workers get_crop_workers() {
+        if (crop_workers == null)
+            crop_workers = new Workers(1, false);
+
+        return crop_workers;
+    }
+
+    private void on_crop_ocr_completed(BackgroundJob background_job) {
+        OcrCropJob job = (OcrCropJob) background_job;
+        if (crop_ocr_job == job)
+            crop_ocr_job = null;
+
+        if (job.generation != text_selection_generation)
+            return;
+
+        Gtk.Label? status = text_selection_status;
+        Gtk.TextView? view = text_selection_view;
+        Gtk.Button? copy = text_selection_copy;
+        Gtk.Button? cancel = text_selection_cancel;
+        if (status == null || view == null || copy == null || cancel == null)
+            return;
+
+        text_selection_text = job.text;
+        if (job.failed)
+            status.set_text(_("Recognition failed."));
+        else if (text_selection_text.strip() == "")
+            status.set_text(_("No text was recognized."));
+        else
+            status.set_text(_("Recognized text"));
+
+        view.get_buffer().set_text(text_selection_text, -1);
+        copy.set_sensitive(text_selection_text.strip() != "");
+        cancel.set_visible(false);
+    }
+
+    private void on_crop_ocr_cancelled(BackgroundJob background_job) {
+        OcrCropJob job = (OcrCropJob) background_job;
+        if (crop_ocr_job == job)
+            crop_ocr_job = null;
+
+        if (job.generation != text_selection_generation)
+            return;
+
+        Gtk.Label? status = text_selection_status;
+        Gtk.Button? copy = text_selection_copy;
+        Gtk.Button? cancel = text_selection_cancel;
+        if (status == null || copy == null || cancel == null)
+            return;
+
+        status.set_text(_("Recognition cancelled."));
+        copy.set_sensitive(false);
+        cancel.set_visible(false);
+    }
+
+    private void paint_text_selection(Cairo.Context ctx, Gdk.Rectangle scaled_rect) {
+        if (!has_photo())
+            return;
+
+        ctx.save();
+
+        if (selecting_text) {
+            Gdk.Rectangle rect = normalize_selection_rect(text_selection_rect);
+            if (rect.width > 0 && rect.height > 0) {
+                ctx.set_source_rgba(0.2, 0.55, 0.95, 0.16);
+                ctx.rectangle(rect.x, rect.y, rect.width, rect.height);
+                ctx.fill_preserve();
+                ctx.set_source_rgba(0.2, 0.55, 0.95, 0.9);
+                ctx.set_line_width(1.0);
+                ctx.stroke();
+            }
+        }
+
+        foreach (OcrLineRow line in selected_text_lines) {
+            double nx, ny, nw, nh;
+            if (!get_text_display_box(get_photo(), line, out nx, out ny, out nw, out nh))
+                continue;
+
+            double x = scaled_rect.x + nx * scaled_rect.width;
+            double y = scaled_rect.y + ny * scaled_rect.height;
+            double width = nw * scaled_rect.width;
+            double height = nh * scaled_rect.height;
+            if (width <= 1.0 || height <= 1.0)
+                continue;
+
+            ctx.set_source_rgba(1.0, 0.82, 0.15, 0.28);
+            ctx.rectangle(x, y, width, height);
+            ctx.fill_preserve();
+            ctx.set_source_rgba(1.0, 0.75, 0.1, 0.9);
+            ctx.set_line_width(1.0);
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    }
+
+    private void ensure_text_selection_popup() {
+        if (text_selection_popup != null)
+            return;
+
+        Gtk.Window window = new Gtk.Window(Gtk.WindowType.TOPLEVEL);
+        window.set_decorated(false);
+        window.set_resizable(false);
+        window.set_skip_taskbar_hint(true);
+        window.set_skip_pager_hint(true);
+        window.set_keep_above(true);
+        window.set_type_hint(Gdk.WindowTypeHint.UTILITY);
+
+        Gtk.Window? container = get_container();
+        if (container != null) {
+            window.set_transient_for(container);
+            window.set_destroy_with_parent(true);
+        }
+
+        Gtk.Frame frame = new Gtk.Frame(null);
+        frame.set_shadow_type(Gtk.ShadowType.ETCHED_IN);
+
+        Gtk.VBox box = new Gtk.VBox(false, 6);
+        box.set_border_width(8);
+
+        Gtk.Label status = new Gtk.Label("");
+        status.set_alignment(0.0f, 0.5f);
+        status.set_line_wrap(true);
+        box.pack_start(status, false, false, 0);
+
+        Gtk.ScrolledWindow scroller = new Gtk.ScrolledWindow(null, null);
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
+        scroller.set_shadow_type(Gtk.ShadowType.IN);
+        scroller.set_size_request(360, 150);
+
+        Gtk.TextView view = new Gtk.TextView();
+        view.set_editable(false);
+        view.set_cursor_visible(false);
+        view.set_wrap_mode(Gtk.WrapMode.WORD);
+        scroller.add(view);
+        box.pack_start(scroller, true, true, 0);
+
+        Gtk.HBox buttons = new Gtk.HBox(false, 6);
+
+        Gtk.Button copy = new Gtk.Button.with_mnemonic(_("Cop_y"));
+        copy.clicked.connect(on_copy_text_selection);
+        buttons.pack_start(copy, false, false, 0);
+
+        Gtk.Button cancel = new Gtk.Button.with_mnemonic(_("_Cancel"));
+        cancel.clicked.connect(on_cancel_selection_recognition);
+        buttons.pack_start(cancel, false, false, 0);
+
+        Gtk.Button close = new Gtk.Button.with_mnemonic(_("_Close"));
+        close.clicked.connect(() => hide_text_selection_popup());
+        buttons.pack_end(close, false, false, 0);
+
+        box.pack_start(buttons, false, false, 0);
+        frame.add(box);
+        window.add(frame);
+        frame.show_all();
+
+        window.delete_event.connect(() => {
+            hide_text_selection_popup();
+
+            return true;
+        });
+        window.key_press_event.connect(on_text_selection_popup_key);
+
+        text_selection_popup = window;
+        text_selection_status = status;
+        text_selection_view = view;
+        text_selection_copy = copy;
+        text_selection_cancel = cancel;
+    }
+
+    private bool on_text_selection_popup_key(Gdk.EventKey event) {
+        string? key_name = Gdk.keyval_name(event.keyval);
+        if (key_name == "Escape") {
+            hide_text_selection_popup();
+
+            return true;
+        }
+
+        if ((key_name == "c" || key_name == "C")
+            && (event.state & Gdk.ModifierType.CONTROL_MASK) != 0) {
+            on_copy_text_selection();
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private void show_text_selection_popup() {
+        ensure_text_selection_popup();
+
+        Gtk.Window? popup = text_selection_popup;
+        Gtk.Label? status = text_selection_status;
+        Gtk.TextView? view = text_selection_view;
+        Gtk.Button? copy = text_selection_copy;
+        Gtk.Button? cancel = text_selection_cancel;
+        if (popup == null || status == null || view == null || copy == null || cancel == null)
+            return;
+
+        status.set_text(_("%d line(s) selected").printf(selected_text_lines.size));
+        view.get_buffer().set_text(text_selection_text, -1);
+        copy.set_sensitive(text_selection_text.strip() != "");
+        cancel.set_visible(false);
+
+        position_text_selection_popup();
+        popup.show_all();
+        cancel.set_visible(false);
+    }
+
+    private void show_crop_recognizing_popup() {
+        ensure_text_selection_popup();
+
+        Gtk.Window? popup = text_selection_popup;
+        Gtk.Label? status = text_selection_status;
+        Gtk.TextView? view = text_selection_view;
+        Gtk.Button? copy = text_selection_copy;
+        Gtk.Button? cancel = text_selection_cancel;
+        if (popup == null || status == null || view == null || copy == null || cancel == null)
+            return;
+
+        status.set_text(_("Recognizing text..."));
+        view.get_buffer().set_text("", -1);
+        copy.set_sensitive(false);
+
+        position_text_selection_popup();
+        popup.show_all();
+        cancel.set_visible(true);
+    }
+
+    private void position_text_selection_popup() {
+        Gtk.Window? popup = text_selection_popup;
+        if (popup == null || canvas.window == null)
+            return;
+
+        int origin_x = 0;
+        int origin_y = 0;
+        canvas.window.get_origin(out origin_x, out origin_y);
+
+        int x = origin_x + text_selection_anchor.x + 12;
+        int y = origin_y + text_selection_anchor.y + 12;
+
+        Gdk.Screen? screen = Gdk.Screen.get_default();
+        if (screen != null) {
+            x = x.clamp(0, int.max(0, screen.get_width() - 420));
+            y = y.clamp(0, int.max(0, screen.get_height() - 320));
+        }
+
+        popup.move(x, y);
+    }
+
+    private void hide_text_selection_popup() {
+        if (text_selection_popup != null)
+            text_selection_popup.hide();
+    }
+
+    private void on_copy_text_selection() {
+        if (text_selection_text != "")
+            copy_text_to_clipboard(text_selection_text);
+    }
+
+    private void on_cancel_selection_recognition() {
+        clear_text_selection(true);
+        repaint();
+    }
+
     // ---------------------------------------------------------------------
     // OCR actions
     // ---------------------------------------------------------------------
@@ -3302,6 +3951,12 @@ public class LibraryPhotoPage : EditingHostPage {
         photo_text.label = _("Show Photo _Text");
         photo_text.tooltip = _("Show the recognized text for this photo");
         toggle_actions += photo_text;
+
+        Gtk.ToggleActionEntry select_text = { "SelectText", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_select_text_mode, false };
+        select_text.label = _("Select _Text");
+        select_text.tooltip = _("Drag over the photo to select recognized text");
+        toggle_actions += select_text;
         
         return toggle_actions;
     }
@@ -3370,6 +4025,16 @@ public class LibraryPhotoPage : EditingHostPage {
         set_action_sensitive("RecognizeText", ocr_photo);
         set_action_visible("ShowRecognizedText", ocr_available);
         set_action_sensitive("ShowRecognizedText", ocr_photo);
+
+        set_action_visible("SelectText", ocr_available);
+        set_action_sensitive("SelectText", ocr_photo);
+        if (!ocr_available && select_text_mode) {
+            Gtk.ToggleAction? select_action = get_action("SelectText") as Gtk.ToggleAction;
+            if (select_action != null)
+                select_action.set_active(false);
+            else
+                set_select_text_mode(false);
+        }
         
         set_action_sensitive("PrevPhoto", multiple);
         set_action_sensitive("NextPhoto", multiple);
@@ -3926,6 +4591,112 @@ public class LibraryPhotoPage : EditingHostPage {
             return;
         
         get_command_manager().execute(new ModifyTagsCommand(photo, new_tags));
+    }
+}
+
+/**
+ * Recognizes text in an arbitrary on-screen crop without writing anything to
+ * OcrLineTable.  The cropped pixbuf is saved to a temporary PNG, handed to the
+ * active OCR provider, and always removed in a finally block.
+ */
+private class OcrCropJob : BackgroundJob {
+    public Gdk.Pixbuf crop;
+    public Spit.MediaAnalysis.Descriptor descriptor;
+    public int generation;
+    public string text = "";
+    public string error_text = "";
+    public bool failed = false;
+
+    public OcrCropJob(Object owner, Gdk.Pixbuf crop,
+        Spit.MediaAnalysis.Descriptor descriptor, int generation,
+        CompletionCallback completed, CancellationCallback cancelled) {
+        base (owner, completed, new Cancellable(), cancelled);
+
+        this.crop = crop;
+        this.descriptor = descriptor;
+        this.generation = generation;
+    }
+
+    public override void execute() {
+        if (is_cancelled())
+            return;
+
+        string? directory = null;
+        string? path = null;
+
+        try {
+            directory = DirUtils.make_tmp("shotbetter-ocr-crop-XXXXXX");
+            path = Path.build_filename(directory, "crop.png");
+            crop.save(path, "png", "compression", "1", null);
+
+            if (is_cancelled())
+                return;
+
+            Spit.MediaAnalysis.MediaItem item = new Spit.MediaAnalysis.MediaItem(
+                File.new_for_path(path), 0, false, crop.get_width(), crop.get_height(),
+                null, 1, true);
+
+            Gee.Collection<Spit.MediaAnalysis.Result> results =
+                Analysis.analyze_with(descriptor, item, get_cancellable());
+
+            if (is_cancelled())
+                return;
+
+            text = build_text(results);
+        } catch (Error err) {
+            if (!is_cancelled()) {
+                failed = true;
+                error_text = err.message;
+            }
+        } finally {
+            if (path != null)
+                FileUtils.unlink(path);
+            if (directory != null)
+                DirUtils.remove(directory);
+        }
+    }
+
+    private static string build_text(Gee.Collection<Spit.MediaAnalysis.Result> results) {
+        StringBuilder builder = new StringBuilder();
+        int last_block = int.MIN;
+        int last_paragraph = int.MIN;
+        double last_bottom = -1.0;
+
+        foreach (Spit.MediaAnalysis.Result result in results) {
+            if (result.kind != Spit.MediaAnalysis.ResultKind.TEXT)
+                continue;
+
+            string? value = result.value;
+            if (value == null || value.strip() == "")
+                continue;
+
+            bool grouped = result.block_index >= 0 && result.paragraph_index >= 0;
+            bool new_paragraph;
+
+            if (grouped) {
+                new_paragraph = result.block_index != last_block
+                    || result.paragraph_index != last_paragraph;
+                last_block = result.block_index;
+                last_paragraph = result.paragraph_index;
+            } else {
+                new_paragraph = builder.len > 0
+                    && (!result.has_box() || result.box_y > last_bottom
+                        + result.box_height * 0.6);
+            }
+
+            if (builder.len > 0) {
+                builder.append_c('\n');
+                if (new_paragraph)
+                    builder.append_c('\n');
+            }
+
+            builder.append(value);
+
+            if (result.has_box())
+                last_bottom = result.box_y + result.box_height;
+        }
+
+        return builder.str;
     }
 }
 
