@@ -307,6 +307,27 @@ public class OcrLineTable : DatabaseTable {
         return matches;
     }
 
+    /**
+     * Returns the distinct IDs of photos that have at least one recognized line
+     * for the supplied engine.  Used by the "Text in Photos" sidebar page; the
+     * caller still reads paragraphs per photo.
+     */
+    public Gee.List<int64?> get_indexed_photo_ids(string engine_key) {
+        Gee.ArrayList<int64?> photo_ids = new Gee.ArrayList<int64?>();
+
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT DISTINCT photo_id FROM OcrLineTable "
+            + "WHERE engine_key=? ORDER BY photo_id DESC", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(1, engine_key);
+        assert(res == Sqlite.OK);
+
+        while ((res = stmt.step()) == Sqlite.ROW)
+            photo_ids.add(stmt.column_int64(0));
+
+        return photo_ids;
+    }
+
     public bool has_any(string? engine_key = null) {
         Sqlite.Statement stmt;
         string sql = "SELECT 1 FROM OcrLineTable";

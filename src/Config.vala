@@ -909,6 +909,14 @@ public class Config {
         return set_bool("/apps/shotbetter/preferences/ui/show_photo_text", show);
     }
     
+    public bool get_show_ocr_text_branch() {
+        return get_bool("/apps/shotbetter/preferences/ui/show_ocr_text_branch", false);
+    }
+    
+    public bool set_show_ocr_text_branch(bool show) {
+        return set_bool("/apps/shotbetter/preferences/ui/show_ocr_text_branch", show);
+    }
+    
     public bool get_show_ocr_boxes() {
         return get_bool("/apps/shotbetter/preferences/ui/show_ocr_boxes", false);
     }

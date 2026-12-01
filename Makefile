@@ -117,6 +117,7 @@ RESOURCE_FILES = \
 	albums.ui \
 	albums_directory.ui \
 	categories.ui \
+	ocr_text.ui \
 	fullscreen.ui \
 	import_queue.ui \
 	import.ui \

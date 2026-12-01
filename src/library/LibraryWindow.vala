@@ -50,6 +50,7 @@ public class LibraryWindow : AppWindow {
         PEOPLE,
         ALBUMS,
         CATEGORIES,
+        OCR_TEXT,
         TAGS,
         TRASH,
         OFFLINE
@@ -146,6 +147,7 @@ public class LibraryWindow : AppWindow {
     private Albums.Branch albums_branch = new Albums.Branch();
     private ContentSearch.CategoriesBranch categories_branch =
         new ContentSearch.CategoriesBranch();
+    private Library.OcrTextBranch ocr_text_branch = new Library.OcrTextBranch();
     private Library.OfflineBranch offline_branch = new Library.OfflineBranch();
     private Library.FavoritesBranch favorites_branch = new Library.FavoritesBranch();
     private Gee.HashMap<string, PluginViewBranch> plugin_view_branches =
@@ -225,6 +227,7 @@ public class LibraryWindow : AppWindow {
         update_plugin_views();
         update_people_branch();
         update_categories_branch();
+        update_ocr_text_branch();
         apply_sidebar_order();
         log_startup_stage("LibraryWindow: sidebar branches");
         
@@ -314,6 +317,7 @@ public class LibraryWindow : AppWindow {
         update_plugin_views();
         update_people_branch();
         update_categories_branch();
+        update_ocr_text_branch();
     }
     
     private void register_sidebar_branch(string key, Sidebar.Branch branch) {
@@ -387,6 +391,43 @@ public class LibraryWindow : AppWindow {
         }
     }
     
+    private void update_ocr_text_branch() {
+        bool enabled = (Analysis.get_capabilities()
+            & Spit.MediaAnalysis.Capabilities.OCR) != 0;
+
+        if (!enabled) {
+            if (sidebar_tree.has_branch(ocr_text_branch)) {
+                if (get_current_page() is Library.OcrTextPage)
+                    switch_to_page(library_branch.get_main_page());
+
+                sidebar_tree.prune(ocr_text_branch);
+            }
+
+            if (sidebar_branch_keys.has_key(ocr_text_branch)) {
+                sidebar_branches.unset("ocr-text");
+                sidebar_branch_keys.unset(ocr_text_branch);
+            }
+
+            return;
+        }
+
+        // Unlike the other branches, "Text in Photos" is opt-in: the config key
+        // decides its initial visibility and the hidden set is kept in sync so
+        // Preferences > Sidebar shows the right state.
+        if (Config.get_instance().get_show_ocr_text_branch())
+            hidden_sidebar_keys.remove("ocr-text");
+        else
+            hidden_sidebar_keys.add("ocr-text");
+
+        register_sidebar_branch("ocr-text", ocr_text_branch);
+
+        if (!hidden_sidebar_keys.contains("ocr-text")
+            && !sidebar_tree.has_branch(ocr_text_branch)) {
+            sidebar_tree.graft(ocr_text_branch, SidebarRootPosition.OCR_TEXT);
+            apply_sidebar_order();
+        }
+    }
+
     // Add/remove plugin-provided sidebar views.  A view that declares required
     // media-analysis capabilities is only present while an enabled analyzer
     // supplies all of them; this is what keeps the People view hidden unless
@@ -523,7 +564,10 @@ public class LibraryWindow : AppWindow {
             hidden_sidebar_keys.add(key);
         
         Config.get_instance().set_sidebar_hidden(hidden_sidebar_keys);
-        
+
+        if (key == "ocr-text")
+            Config.get_instance().set_show_ocr_text_branch(visible);
+
         Sidebar.Branch? branch = sidebar_branches.get(key);
         if (branch == null)
             return;
@@ -1298,7 +1342,7 @@ public class LibraryWindow : AppWindow {
         remove_from_notebook(page);
     }
     
-    public void open_photo_by_id(int64 photo_id) {
+    public void open_photo_by_id(int64 photo_id, bool show_text = false) {
         LibraryPhoto photo = LibraryPhoto.global.fetch(PhotoID(photo_id));
         if (photo == null)
             return;
@@ -1307,6 +1351,9 @@ public class LibraryWindow : AppWindow {
         Library.MainPage page = library_branch.get_main_page();
         switch_to_page(page);
         switch_to_photo_page(page, photo, origin);
+        
+        if (show_text && photo_page != null)
+            photo_page.set_photo_text_visible(true);
     }
     
     private void on_camera_added(DiscoveredCamera camera) {
