@@ -20,6 +20,7 @@
             <menuitem name="DisplaySearchbar" action="CommonDisplaySearchbar" />
             <menuitem name="DisplaySidebar" action="CommonDisplaySidebar" />
             <menuitem name="DisplayBottomBar" action="CommonDisplayBottomBar" />
+            <menuitem name="ShowOcrText" action="CommonShowOcrText" />
             <separator />
             <menuitem name="Fullscreen" action="CommonFullscreen" />
         </menu>

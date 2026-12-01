@@ -355,6 +355,29 @@ public abstract class CollectionPage : MediaPage {
         find_similar.tooltip = _("Show photos that look like the selected photo");
         actions += find_similar;
         
+        Gtk.ActionEntry ocr_menu = { "OcrMenu", null, TRANSLATABLE, null, null, null };
+        ocr_menu.label = _("_OCR");
+        actions += ocr_menu;
+        
+        Gtk.ActionEntry recognize_text = { "RecognizeText", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_recognize_text };
+        recognize_text.label = _("Recognize _Text");
+        recognize_text.tooltip = _("Recognize text in the selected photos");
+        actions += recognize_text;
+        
+        Gtk.ActionEntry show_recognized_text = { "ShowRecognizedText", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_show_recognized_text };
+        show_recognized_text.label = _("Show Recognized _Text");
+        show_recognized_text.tooltip = _("Open the recognized-text panel for the selected photo");
+        actions += show_recognized_text;
+        
+        Gtk.ActionEntry copy_all_recognized_text = { "CopyAllRecognizedText", null,
+            TRANSLATABLE, null, TRANSLATABLE, on_copy_all_recognized_text };
+        copy_all_recognized_text.label = _("_Copy All Recognized Text");
+        copy_all_recognized_text.tooltip =
+            _("Copy every recognized paragraph for the selected photos");
+        actions += copy_all_recognized_text;
+        
         Gtk.ActionEntry external_edit = { "ExternalEdit", Gtk.Stock.EDIT, TRANSLATABLE, "<Ctrl>Return",
             TRANSLATABLE, on_external_edit };
         external_edit.label = Resources.EXTERNAL_EDIT_MENU;
@@ -455,6 +478,20 @@ public abstract class CollectionPage : MediaPage {
         set_action_visible("FindSimilarPhotos", has_labels);
         set_action_sensitive("FindSimilarPhotos", has_labels && one_selected
             && get_view().get_selected_at(0).get_source() is LibraryPhoto);
+        
+        bool has_ocr = (Analysis.get_capabilities()
+            & Spit.MediaAnalysis.Capabilities.OCR) != 0;
+        bool one_photo_selected = one_selected
+            && get_view().get_selected_at(0).get_source() is LibraryPhoto;
+        set_action_visible("OcrMenu", has_ocr);
+        set_action_sensitive("OcrMenu", has_ocr);
+        set_action_visible("RecognizeText", has_ocr);
+        set_action_sensitive("RecognizeText", has_ocr && has_selected && selection_has_photo());
+        set_action_visible("ShowRecognizedText", has_ocr);
+        set_action_sensitive("ShowRecognizedText", has_ocr && one_photo_selected);
+        set_action_visible("CopyAllRecognizedText", has_ocr);
+        set_action_sensitive("CopyAllRecognizedText",
+            has_ocr && has_selected && selection_has_photo());
         
         set_action_sensitive("RotateClockwise", (!selection_has_videos) && has_selected);
         set_action_sensitive("RotateCounterclockwise", (!selection_has_videos) && has_selected);
@@ -816,6 +853,78 @@ public abstract class CollectionPage : MediaPage {
         LibraryPhoto? photo = get_view().get_selected_at(0).get_source() as LibraryPhoto;
         if (photo != null)
             ContentSearch.SimilarPage.show_for_photo(photo);
+    }
+    
+    private void on_recognize_text() {
+        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
+        foreach (DataSource source in get_view().get_selected_sources()) {
+            if (source is LibraryPhoto)
+                photos.add((LibraryPhoto) source);
+        }
+        
+        if (photos.size > 0)
+            Analysis.OcrIndexer.get_instance().index_photos(photos, true, true, false);
+    }
+    
+    private void on_show_recognized_text() {
+        if (get_view().get_selected_count() != 1)
+            return;
+        
+        LibraryPhoto? photo = get_view().get_selected_at(0).get_source() as LibraryPhoto;
+        if (photo != null)
+            LibraryWindow.get_app().open_photo_by_id(photo.get_photo_id().id, true);
+    }
+    
+    private void on_copy_all_recognized_text() {
+        string? engine_key = Analysis.OcrIndexer.get_instance().get_active_engine_key();
+        if (engine_key == null) {
+            show_ocr_message(_("No OCR engine is enabled."));
+            return;
+        }
+        
+        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
+        foreach (DataSource source in get_view().get_selected_sources()) {
+            if (source is LibraryPhoto)
+                photos.add((LibraryPhoto) source);
+        }
+        
+        if (photos.size == 0)
+            return;
+        
+        double min_confidence = Config.get_instance().get_ocr_min_confidence();
+        bool single = photos.size == 1;
+        Gee.ArrayList<string> chunks = new Gee.ArrayList<string>();
+        foreach (LibraryPhoto photo in photos) {
+            Gee.List<OcrLineRow> lines = OcrLineTable.get_instance().get_for_photo(
+                photo.get_photo_id(), engine_key, min_confidence);
+            Gee.List<string> paragraphs = Analysis.OcrText.extract(lines).paragraphs;
+            if (paragraphs.size == 0)
+                continue;
+            
+            if (single)
+                chunks.add(Analysis.OcrText.format_paragraphs(paragraphs));
+            else
+                chunks.add(Analysis.OcrText.format_with_heading(photo.get_name(), paragraphs));
+        }
+        
+        if (chunks.size == 0) {
+            show_ocr_message(_("No text has been recognized for the selected photos."));
+            return;
+        }
+        
+        Gtk.Clipboard clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD);
+        clipboard.set_text(Analysis.OcrText.format_paragraphs(chunks), -1);
+        clipboard.store();
+    }
+    
+    // Text-in-Photos actions only report success or failure quietly; an empty
+    // selection is not an error worth an alert.
+    private void show_ocr_message(string message) {
+        Gtk.MessageDialog dialog = new Gtk.MessageDialog(AppWindow.get_instance(),
+            Gtk.DialogFlags.MODAL, Gtk.MessageType.INFO, Gtk.ButtonsType.OK, "%s", message);
+        dialog.title = _("OCR");
+        dialog.run();
+        dialog.destroy();
     }
     
     private void on_external_edit() {

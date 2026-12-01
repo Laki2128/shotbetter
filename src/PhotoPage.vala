@@ -2543,30 +2543,20 @@ public abstract class EditingHostPage : SinglePhotoPage {
     }
     
     private void on_copy_all_text() {
-        StringBuilder text = new StringBuilder();
-        foreach (string paragraph in photo_text_paragraphs) {
-            if (text.len > 0)
-                text.append_c('\n');
-            if (text.len > 0)
-                text.append_c('\n');
-            text.append(paragraph);
+        if (photo_text_paragraphs.size == 0) {
+            if (photo_text_status != null)
+                photo_text_status.set_text(_("No text has been recognized for this photo."));
+            return;
         }
         
-        copy_text_to_clipboard(text.str);
+        copy_text_to_clipboard(Analysis.OcrText.format_paragraphs(photo_text_paragraphs));
     }
     
     private void on_export_text() {
         if (!has_photo() || photo_text_paragraphs.size == 0)
             return;
         
-        StringBuilder builder = new StringBuilder();
-        foreach (string paragraph in photo_text_paragraphs) {
-            if (builder.len > 0)
-                builder.append_c('\n');
-            if (builder.len > 0)
-                builder.append_c('\n');
-            builder.append(paragraph);
-        }
+        string builder = Analysis.OcrText.format_paragraphs(photo_text_paragraphs);
         
         Gtk.FileChooserDialog chooser = new Gtk.FileChooserDialog(
             _("Export Recognized Text"), get_container(), Gtk.FileChooserAction.SAVE,
@@ -2577,7 +2567,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         if (chooser.run() == Gtk.ResponseType.ACCEPT) {
             try {
-                FileUtils.set_contents_full(chooser.get_filename(), builder.str, -1,
+                FileUtils.set_contents_full(chooser.get_filename(), builder, -1,
                     FileSetContentsFlags.CONSISTENT, 0644);
                 if (photo_text_status != null)
                     photo_text_status.set_text(_("Recognized text exported."));
@@ -3318,6 +3308,10 @@ public abstract class EditingHostPage : SinglePhotoPage {
         set_photo_text_visible(true);
     }
     
+    protected void on_copy_all_recognized_text(Gtk.Action action) {
+        on_copy_all_text();
+    }
+    
     public bool is_rotate_available(Photo photo) {
         return !photo_missing;
     }
@@ -3883,6 +3877,10 @@ public class LibraryPhotoPage : EditingHostPage {
         edit_raw.label = Resources.EXTERNAL_EDIT_RAW_MENU;
         actions += edit_raw;
         
+        Gtk.ActionEntry ocr_menu = { "OcrMenu", null, TRANSLATABLE, null, null, null };
+        ocr_menu.label = _("_OCR");
+        actions += ocr_menu;
+
         Gtk.ActionEntry recognize_text = { "RecognizeText", null, TRANSLATABLE, null,
             TRANSLATABLE, on_recognize_text };
         recognize_text.label = _("Recognize _Text");
@@ -3894,6 +3892,13 @@ public class LibraryPhotoPage : EditingHostPage {
         show_recognized_text.label = _("Show Recognized _Text");
         show_recognized_text.tooltip = _("Open the recognized-text panel for this photo");
         actions += show_recognized_text;
+        
+        Gtk.ActionEntry copy_all_recognized_text = { "CopyAllRecognizedText", null,
+            TRANSLATABLE, null, TRANSLATABLE, on_copy_all_recognized_text };
+        copy_all_recognized_text.label = _("_Copy All Recognized Text");
+        copy_all_recognized_text.tooltip =
+            _("Copy every recognized paragraph for this photo");
+        actions += copy_all_recognized_text;
         
         Gtk.ActionEntry send_to = { "SendTo", "document-send", TRANSLATABLE, null,
             TRANSLATABLE, on_send_to };
@@ -4110,10 +4115,14 @@ public class LibraryPhotoPage : EditingHostPage {
         bool ocr_available = (Analysis.get_capabilities()
             & Spit.MediaAnalysis.Capabilities.OCR) != 0;
         bool ocr_photo = ocr_available && has_photo() && get_photo() is LibraryPhoto;
+        set_action_visible("OcrMenu", ocr_available);
+        set_action_sensitive("OcrMenu", ocr_available);
         set_action_visible("RecognizeText", ocr_available);
         set_action_sensitive("RecognizeText", ocr_photo);
         set_action_visible("ShowRecognizedText", ocr_available);
         set_action_sensitive("ShowRecognizedText", ocr_photo);
+        set_action_visible("CopyAllRecognizedText", ocr_available);
+        set_action_sensitive("CopyAllRecognizedText", ocr_photo);
 
         set_action_visible("SelectText", ocr_available);
         set_action_sensitive("SelectText", ocr_photo);

@@ -176,6 +176,7 @@ public class LibraryWindow : AppWindow {
     private bool is_search_toolbar_visible = true;
     private bool is_sidebar_visible = true;
     private bool is_bottom_bar_visible = true;
+    private bool updating_ocr_text_toggle = false;
     
     // Want to instantiate this in the constructor rather than here because the search bar has its
     // own UIManager which will suck up the accelerators, and we want them to be associated with
@@ -409,7 +410,8 @@ public class LibraryWindow : AppWindow {
                 sidebar_branches.unset("ocr-text");
                 sidebar_branch_keys.unset(ocr_text_branch);
             }
-
+            
+            sync_ocr_text_toggle();
             return;
         }
 
@@ -428,6 +430,8 @@ public class LibraryWindow : AppWindow {
             sidebar_tree.graft(ocr_text_branch, SidebarRootPosition.OCR_TEXT);
             apply_sidebar_order();
         }
+        
+        sync_ocr_text_toggle();
     }
 
     // Add/remove plugin-provided sidebar views.  A view that declares required
@@ -571,8 +575,11 @@ public class LibraryWindow : AppWindow {
             Config.get_instance().set_show_ocr_text_branch(visible);
 
         Sidebar.Branch? branch = sidebar_branches.get(key);
-        if (branch == null)
+        if (branch == null) {
+            if (key == "ocr-text")
+                sync_ocr_text_toggle();
             return;
+        }
         
         bool grafted = sidebar_tree.has_branch(branch);
         if (visible && !grafted) {
@@ -586,6 +593,9 @@ public class LibraryWindow : AppWindow {
             sidebar_tree.prune(branch);
             apply_sidebar_order();
         }
+        
+        if (key == "ocr-text")
+            sync_ocr_text_toggle();
     }
     
     public void apply_view_options() {
@@ -612,6 +622,37 @@ public class LibraryWindow : AppWindow {
         is_bottom_bar_visible = ((Gtk.ToggleAction) action).get_active();
         Config.get_instance().set_show_bottom_bar(is_bottom_bar_visible);
         apply_view_options();
+    }
+    
+    private void on_show_ocr_text(Gtk.Action action) {
+        if (updating_ocr_text_toggle)
+            return;
+        
+        bool visible = ((Gtk.ToggleAction) action).get_active();
+        bool enabled = (Analysis.get_capabilities()
+            & Spit.MediaAnalysis.Capabilities.OCR) != 0;
+        if (visible && !enabled) {
+            sync_ocr_text_toggle();
+            return;
+        }
+        
+        set_sidebar_section_visible("ocr-text", visible);
+    }
+    
+    // Keeps the View toggle in step with the config key and the sidebar branch
+    // without re-entering on_show_ocr_text().
+    private void sync_ocr_text_toggle() {
+        bool enabled = (Analysis.get_capabilities()
+            & Spit.MediaAnalysis.Capabilities.OCR) != 0;
+        Gtk.ToggleAction? action = get_common_action("CommonShowOcrText") as Gtk.ToggleAction;
+        if (action == null)
+            return;
+        
+        set_common_action_visible("CommonShowOcrText", enabled);
+        
+        updating_ocr_text_toggle = true;
+        action.set_active(enabled && Config.get_instance().get_show_ocr_text_branch());
+        updating_ocr_text_toggle = false;
     }
     
     public bool is_browser_fullscreen() {
@@ -734,6 +775,12 @@ public class LibraryWindow : AppWindow {
         bottom_bar.label = _("_Bottom Bar");
         bottom_bar.tooltip = _("Display the bottom bar");
         actions += bottom_bar;
+        
+        Gtk.ToggleActionEntry show_ocr_text = { "CommonShowOcrText", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_show_ocr_text, false };
+        show_ocr_text.label = _("Text in Photos");
+        show_ocr_text.tooltip = _("Display the Text in Photos sidebar entry");
+        actions += show_ocr_text;
         
         return actions;
     }

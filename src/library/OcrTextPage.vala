@@ -333,57 +333,22 @@ public class OcrTextPage : Page {
         selected_photo_id = photo_id;
         photo_header.set_text(photo.get_name());
 
-        double confidence_sum = 0.0;
-        int confidence_count = 0;
-        string? language = null;
-        StringBuilder paragraph = new StringBuilder();
-        int current_block = int.MIN;
-        int current_paragraph = int.MIN;
+        Analysis.OcrExtractedText extracted = Analysis.OcrText.extract(lines);
+        paragraphs = extracted.paragraphs;
 
-        foreach (OcrLineRow line in lines) {
-            if (line.block_index != current_block
-                || line.paragraph_index != current_paragraph) {
-                add_paragraph(paragraph);
-                paragraph = new StringBuilder();
-                current_block = line.block_index;
-                current_paragraph = line.paragraph_index;
-            }
+        foreach (string text in paragraphs)
+            add_paragraph_row(text);
 
-            if (is_string_empty(line.text))
-                continue;
-
-            if (paragraph.len > 0)
-                paragraph.append_c('\n');
-            paragraph.append(line.text);
-
-            confidence_sum += line.confidence;
-            confidence_count++;
-            if (language == null && line.language != null && line.language != "")
-                language = line.language;
-        }
-        add_paragraph(paragraph);
-
-        double confidence = (confidence_count > 0)
-            ? confidence_sum / (double) confidence_count : 0.0;
         photo_meta.set_text(
             _("%d paragraph(s), %d%% confidence, language %s").printf(
-            paragraphs.size, (int) Math.round(confidence * 100.0),
-            (language != null) ? language : _("unknown")));
+            paragraphs.size, (int) Math.round(extracted.confidence * 100.0),
+            (extracted.language != null) ? extracted.language : _("unknown")));
 
         copy_all_button.set_sensitive(paragraphs.size > 0);
         open_button.set_sensitive(true);
     }
 
-    private void add_paragraph(StringBuilder paragraph) {
-        if (paragraph.len == 0)
-            return;
-
-        string text = paragraph.str.strip();
-        if (text == "")
-            return;
-
-        paragraphs.add(text);
-
+    private void add_paragraph_row(string text) {
         Gtk.HBox row = new Gtk.HBox(false, 4);
         Gtk.Label label = new Gtk.Label(text);
         label.set_selectable(true);
@@ -401,30 +366,14 @@ public class OcrTextPage : Page {
     }
 
     private void on_copy_all() {
-        StringBuilder text = new StringBuilder();
-        foreach (string paragraph in paragraphs) {
-            if (text.len > 0)
-                text.append_c('\n');
-            if (text.len > 0)
-                text.append_c('\n');
-            text.append(paragraph);
-        }
-
-        copy_text_to_clipboard(text.str);
+        copy_text_to_clipboard(Analysis.OcrText.format_paragraphs(paragraphs));
     }
     
     private void on_export_all() {
         if (paragraphs.size == 0)
             return;
         
-        StringBuilder builder = new StringBuilder();
-        foreach (string paragraph in paragraphs) {
-            if (builder.len > 0)
-                builder.append_c('\n');
-            if (builder.len > 0)
-                builder.append_c('\n');
-            builder.append(paragraph);
-        }
+        string builder = Analysis.OcrText.format_paragraphs(paragraphs);
         
         string filename = "recognized-text.txt";
         if (selected_photo_id >= 0) {
@@ -442,7 +391,7 @@ public class OcrTextPage : Page {
         
         if (chooser.run() == Gtk.ResponseType.ACCEPT) {
             try {
-                FileUtils.set_contents_full(chooser.get_filename(), builder.str, -1,
+                FileUtils.set_contents_full(chooser.get_filename(), builder, -1,
                     FileSetContentsFlags.CONSISTENT, 0644);
                 status_label.set_text(_("Recognized text exported."));
             } catch (Error err) {

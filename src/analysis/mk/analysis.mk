@@ -15,7 +15,8 @@ UNIT_FILES := \
 	FaceClusterer.vala \
 	LabelIndexer.vala \
 	OcrNaming.vala \
-	OcrIndexer.vala
+	OcrIndexer.vala \
+	OcrText.vala
 
 # Any unit this unit relies upon (and should be initialized before it's initialized) should
 # be listed here using its Vala namespace.
