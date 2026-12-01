@@ -1216,6 +1216,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private SearchFilterActions actions;
     private SearchBox search_box;
     private Gtk.SizeGroup search_height_group;
+    private Gee.ArrayList<Gtk.ToolItem> extra_items = new Gee.ArrayList<Gtk.ToolItem>();
+    private Gtk.SeparatorToolItem? extra_separator = null;
     private SearchViewFilter? search_filter = null;
     private LabelToolItem label_rating;
     private ToggleActionToolButton toolbtn_photos;
@@ -1483,6 +1485,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
                 bg[ACTIVE] = shade(0.85, @search_background)
                 
                 fg[NORMAL] = "#ccc"
+                text[NORMAL] = "#ccc"
             }
 
             widget_class "*<SearchFilterToolbar>*" style "search-filter-toolbar-style"
@@ -2160,6 +2163,34 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         
         update();
         update_content_status();
+    }
+    
+    /**
+     * Appends page-specific controls to the right of the text box.  People uses
+     * this for its name filter, sort and scan actions; other pages pass null.
+     */
+    public void set_extra_items(Gee.Collection<Gtk.ToolItem>? items) {
+        foreach (Gtk.ToolItem item in extra_items)
+            remove(item);
+        extra_items.clear();
+        
+        if (extra_separator != null) {
+            remove(extra_separator);
+            extra_separator = null;
+        }
+        
+        if (items == null || items.size == 0)
+            return;
+        
+        extra_separator = new Gtk.SeparatorToolItem();
+        insert(extra_separator, 1);
+        extra_separator.show();
+        
+        int position = 2;
+        foreach (Gtk.ToolItem item in items) {
+            insert(item, position++);
+            extra_items.add(item);
+        }
     }
     
     public void unset_view_filter() {

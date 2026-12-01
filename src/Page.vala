@@ -233,6 +233,14 @@ public abstract class Page : Gtk.ScrolledWindow {
         return null;
     }
     
+    /**
+     * Optional People-style controls the shared search toolbar should append for
+     * this page.  The toolbar owns insertion and removal as pages switch.
+     */
+    public virtual Gee.Collection<Gtk.ToolItem>? get_search_bar_items() {
+        return null;
+    }
+    
     public virtual Gtk.Menu? get_page_context_menu() {
         return null;
     }
