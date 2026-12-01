@@ -233,9 +233,8 @@ similarity.  Right-click a photo and choose **This Isn't a Match for ...** to
 exclude it; undo restores it.
 
 **Photos > Find Similar Photos** opens a temporary page of visually similar
-photos.  The optional **Categories** sidebar section groups common subjects
-such as animals, food, nature and objects into rounded tiles; double-click a
-tile to see its photos, and use the tile context menu to hide a category.
+photos.  The Categories view is archived for now; its source is kept in
+`src/contentsearch/old/categories/`.
 
 Content search is useful for common objects and scenes, but it is not a
 caption reader or a guarantee.  It is weakest for rare concepts, fine-grained

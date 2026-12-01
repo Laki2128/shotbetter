@@ -556,17 +556,18 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   batch, filters already-scanned photos when dequeuing, and waits while an
   unpaused face scan is active.  All SQLite writes happen in its GTK-loop
   completion callback.
-- Category vocabulary strings are shipped English source strings and passed
-  through `GLib.dgettext()` for display only.  Prompts, model queries and
-  rejection keys use the stable English identifiers; search text typed by the
-  user is never translated.
+- The Categories view is archived in `src/contentsearch/old/categories/` and
+  is not built.  Its vocabulary, `CategoryLabelTable` cache, config keys and
+  `ContentSearch.category_vocabulary_hash()` remain so it can be restored; the
+  archive README lists the wiring that must be added back.
+- Category vocabulary strings, when restored, are shipped English source
+  strings passed through `GLib.dgettext()` for display only.  Prompts, model
+  queries and rejection keys use the stable English identifiers; search text
+  typed by the user is never translated.
 - `CategoryLabelTable` caches normalized label vectors keyed by `(model_id,
   vocabulary_hash, label_id)`.  The vocabulary hash covers the ordered label
   ids, so changing the shipped vocabulary misses the cache instead of mixing
-  vectors.  Only missing prompts are embedded, and new vectors are written from
-  the GTK-loop completion callback.  `CategoryStore` exposes an explicit
-  IDLE/LOADING_INDEX/EMBEDDING_LABELS/ERROR/READY state so a cancelled job
-  cannot leave the Categories page on "Preparing categories...".
+  vectors.
 
 - **Photos → Analyze Photos** forces content-search embeddings for the current
   selection. It is hidden unless an enabled `OBJECT_LABELS`/`SCENE_LABELS`
@@ -625,11 +626,9 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   analysis progress, and the View → Sort Photos menu gains **Best Match** only
   while relevance scores exist.
 - **Photos → Find Similar Photos** opens a transient **Similar to <title>**
-  CollectionPage.  The **Categories** sidebar entry (shown only while a label
-  provider is enabled) loads `data/labels/vocabulary.json`, computes label
-  vectors/matches per model and shows rounded category tiles grouped by
-  vocabulary group.  Category and similar pages live in `src/contentsearch/`
-  because plugins cannot import host UI namespaces.
+  CollectionPage.  The Categories sidebar view is archived and does not
+  currently appear.  Similar pages live in `src/contentsearch/` because
+  plugins cannot import host UI namespaces.
 
 ## Commit policy
 

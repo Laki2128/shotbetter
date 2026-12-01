@@ -49,7 +49,6 @@ public class LibraryWindow : AppWindow {
         EVENTS,
         PEOPLE,
         ALBUMS,
-        CATEGORIES,
         OCR_TEXT,
         TAGS,
         TRASH,
@@ -145,8 +144,6 @@ public class LibraryWindow : AppWindow {
     private Gee.HashMap<int64?, People.PersonPage> person_pages =
         new Gee.HashMap<int64?, People.PersonPage>();
     private Albums.Branch albums_branch = new Albums.Branch();
-    private ContentSearch.CategoriesBranch categories_branch =
-        new ContentSearch.CategoriesBranch();
     private Library.OcrTextBranch ocr_text_branch = new Library.OcrTextBranch();
     private Library.OfflineBranch offline_branch = new Library.OfflineBranch();
     private Library.FavoritesBranch favorites_branch = new Library.FavoritesBranch();
@@ -227,7 +224,6 @@ public class LibraryWindow : AppWindow {
         Plugins.Notifier.get_instance().pluggable_activation.connect(on_pluggable_activation);
         update_plugin_views();
         update_people_branch();
-        update_categories_branch();
         update_ocr_text_branch();
         apply_sidebar_order();
         log_startup_stage("LibraryWindow: sidebar branches");
@@ -319,7 +315,6 @@ public class LibraryWindow : AppWindow {
     private void on_pluggable_activation(Spit.Pluggable pluggable, bool enabled) {
         update_plugin_views();
         update_people_branch();
-        update_categories_branch();
         update_ocr_text_branch();
     }
     
@@ -334,36 +329,6 @@ public class LibraryWindow : AppWindow {
         register_sidebar_branch(key, branch);
         if (!hidden_sidebar_keys.contains(key))
             sidebar_tree.graft(branch, position);
-    }
-    
-    private void update_categories_branch() {
-        bool enabled = (Analysis.get_capabilities()
-            & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
-            | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0;
-        
-        if (!enabled) {
-            if (sidebar_tree.has_branch(categories_branch)) {
-                if (get_current_page() is ContentSearch.CategoriesPage)
-                    switch_to_page(library_branch.get_main_page());
-                
-                sidebar_tree.prune(categories_branch);
-            }
-            
-            if (sidebar_branch_keys.has_key(categories_branch)) {
-                sidebar_branches.unset("categories");
-                sidebar_branch_keys.unset(categories_branch);
-            }
-            
-            return;
-        }
-        
-        register_sidebar_branch("categories", categories_branch);
-        
-        if (!hidden_sidebar_keys.contains("categories")
-            && !sidebar_tree.has_branch(categories_branch)) {
-            sidebar_tree.graft(categories_branch, SidebarRootPosition.CATEGORIES);
-            apply_sidebar_order();
-        }
     }
     
     private void update_people_branch() {

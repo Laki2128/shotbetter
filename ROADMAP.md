@@ -109,9 +109,11 @@ move extended info to a sidebar
 Local-first intelligence, opt-in and private by default.
 
 **Content search status:** local CLIP-style embeddings, the `shotbetter-labeld`
-helper, the opt-in Label Analysis plugin, content search, Find Similar and the
-Categories view are implemented.  Remaining work is model tiers, auto-tagging
-into user tags, smart albums driven by content, and multilingual model packs.
+helper, the opt-in Label Analysis plugin, content search and Find Similar are
+implemented.  The Categories view is archived for now in
+`src/contentsearch/old/categories/`.  Remaining work is model tiers,
+auto-tagging into user tags, smart albums driven by content, and multilingual
+model packs.
 
 - [ ] **Face detection and People view** *(L)* — local YuNet/SFace face
       detection and embeddings through the `shotbetter-faced` helper, clustered
@@ -121,10 +123,9 @@ into user tags, smart albums driven by content, and multilingual model packs.
       faces.
 - [ ] **Object and scene labels** *(L)* — local CLIP-style image/text
       embeddings through `shotbetter-labeld` and the opt-in **Label Analysis**
-      plugin.  The **Categories** sidebar groups common subjects into tiles,
-      and the normal search box unions content matches with keyword matches.
-      *Remaining: auto-tagging into the tag tree, content-based smart albums,
-      and multilingual models.*
+      plugin.  The normal search box unions content matches with keyword
+      matches.  *Remaining: restoring the archived Categories view, auto-tagging
+      into the tag tree, content-based smart albums, and multilingual models.*
 - [ ] **OCR text search** *(M)* — two opt-in engines, **OCR (Tesseract)** and
       **OCR (ONNX)** through the optional `shotbetter-ocrd` helper, recognize
       text on import and through **Photos → Recognize Text**.  Only one engine

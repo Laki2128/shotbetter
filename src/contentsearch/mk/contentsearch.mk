@@ -16,12 +16,7 @@ UNIT_FILES := \
 	SearchService.vala \
 	SearchCommands.vala \
 	SearchDebug.vala \
-	Categories.vala \
 	CoverArt.vala \
-	CategoryTile.vala \
-	CategoriesPage.vala \
-	CategoriesBranch.vala \
-	CategoryPage.vala \
 	SimilarPage.vala
 
 # Any unit this unit relies upon (and should be initialized before it's initialized) should
