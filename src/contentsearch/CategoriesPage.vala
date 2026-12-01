@@ -27,6 +27,7 @@ public class CategoriesPage : Page {
     private Gtk.ProgressBar progress_bar;
     private Gtk.Button pause_button;
     private uint progress_poll_id = 0;
+    private bool rebuild_scheduled = false;
     
     public CategoriesPage() {
         base (NAME);
@@ -168,20 +169,38 @@ public class CategoriesPage : Page {
     }
     
     private void on_store_changed() {
-        rebuild();
+        schedule_rebuild();
     }
     
     private void on_store_loading_changed() {
         // Rebuild, not just the status label: the empty state also depends on
         // whether a load is in flight.
         update_progress_poll();
-        rebuild();
+        schedule_rebuild();
     }
     
     private void on_plugin_activation(Spit.Pluggable pluggable, bool enabled) {
         store.ensure_loaded();
         update_progress_poll();
-        rebuild();
+        schedule_rebuild();
+    }
+    
+    /**
+     * Rebuilding destroys every tile, including the one whose menu or click
+     * handler may still be on the stack.  Defer it to an idle callback and
+     * coalesce multiple requests into one.
+     */
+    private void schedule_rebuild() {
+        if (rebuild_scheduled)
+            return;
+        
+        rebuild_scheduled = true;
+        Idle.add(() => {
+            rebuild_scheduled = false;
+            rebuild();
+            
+            return false;
+        });
     }
     
     private void on_scan_library() {
@@ -311,7 +330,9 @@ public class CategoriesPage : Page {
                 groups_box.pack_start(heading, false, false, 0);
                 
                 int rows = (group_matches.size + TILE_COLUMNS - 1) / TILE_COLUMNS;
-                Gtk.Table table = new Gtk.Table(rows, TILE_COLUMNS, true);
+                // Non-homogeneous columns keep each tile at its natural width;
+                // expanding them made the square covers stretch across the row.
+                Gtk.Table table = new Gtk.Table(rows, TILE_COLUMNS, false);
                 table.set_row_spacings(12);
                 table.set_col_spacings(12);
                 for (int ctr = 0; ctr < group_matches.size; ctr++) {
@@ -322,10 +343,11 @@ public class CategoriesPage : Page {
                     tile.hide_requested.connect(on_tile_hide_requested);
                     table.attach(tile, ctr % TILE_COLUMNS, (ctr % TILE_COLUMNS) + 1,
                         ctr / TILE_COLUMNS, (ctr / TILE_COLUMNS) + 1,
-                        Gtk.AttachOptions.FILL | Gtk.AttachOptions.EXPAND,
-                        Gtk.AttachOptions.FILL, 0, 0);
+                        Gtk.AttachOptions.FILL, Gtk.AttachOptions.FILL, 0, 0);
                 }
-                groups_box.pack_start(table, false, false, 0);
+                Gtk.Alignment table_alignment = new Gtk.Alignment(0.0f, 0.0f, 0.0f, 0.0f);
+                table_alignment.add(table);
+                groups_box.pack_start(table_alignment, false, false, 0);
                 table.show_all();
             }
         }

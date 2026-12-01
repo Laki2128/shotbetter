@@ -68,21 +68,33 @@ public class RoundedCover : Gtk.DrawingArea {
             return false;
         
         Cairo.Context ctx = Gdk.cairo_create(window);
-        ctx.set_source_rgba(0.0, 0.0, 0.0, 0.0);
-        ctx.set_operator(Cairo.Operator.SOURCE);
+        
+        Gdk.Rectangle allocation;
+        get_allocation(out allocation);
+        
+        // Keep the cover square even if the containing tile is allocated wider
+        // than requested, so the rounded corners always match the image.
+        int side = int.min(allocation.width, allocation.height);
+        if (side > cover_size)
+            side = cover_size;
+        if (side <= 0)
+            return false;
+        
+        Gdk.Point origin = Gdk.Point();
+        origin.x = (allocation.width - side) / 2;
+        origin.y = (allocation.height - side) / 2;
+        
+        // Paint the widget background first.  The DrawingArea is
+        // app-paintable, so an unpainted area shows as black.
+        Gdk.cairo_set_source_color(ctx, get_style().bg[Gtk.StateType.NORMAL]);
         ctx.paint();
-        ctx.set_operator(Cairo.Operator.OVER);
         
         if (pixbuf == null)
             return false;
         
-        Gdk.Rectangle allocation;
-        get_allocation(out allocation);
-        Dimensions dimensions = Dimensions(allocation.width, allocation.height);
-        Gdk.Point origin = Gdk.Point();
+        Dimensions dimensions = Dimensions(side, side);
         context_rounded_corners(ctx, dimensions, origin, radius);
-        ctx.clip();
-        Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0);
+        Gdk.cairo_set_source_pixbuf(ctx, pixbuf, origin.x, origin.y);
         ctx.paint();
         
         return false;

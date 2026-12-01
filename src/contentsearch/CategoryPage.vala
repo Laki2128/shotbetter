@@ -29,10 +29,13 @@ public class CategoryPage : CollectionPage {
     private Gee.HashSet<int64?> all_ids = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
     private Gee.HashSet<int64?> visible_ids = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
     private Gtk.HBox header;
+    private Gtk.Label title_label;
     private Gtk.Label count_label;
     private RoundedCover header_cover;
     private string query_key;
     private SearchService service;
+    private bool signals_connected = false;
+    private bool page_destroyed = false;
     
     private CategoryPage(CategoryMatch match) {
         base (match.label.display_name());
@@ -40,23 +43,21 @@ public class CategoryPage : CollectionPage {
         this.match = match;
         this.query_key = normalize_query(match.label.name) ?? match.label.name.down();
         this.service = SearchService.get_instance();
-        foreach (SearchResult result in match.results)
-            all_ids.add(result.photo_id);
         
         build_header();
-        reload_ids();
-        service.rejections_changed.connect(on_rejections_changed);
-    }
-    
-    ~CategoryPage() {
-        service.rejections_changed.disconnect(on_rejections_changed);
-        get_view().halt_all_monitoring();
+        connect_service();
+        apply_match();
     }
     
     public static void show_for_match(CategoryMatch match) {
-        if (current_page != null) {
-            LibraryWindow.get_app().close_transient_page(current_page);
-            current_page = null;
+        // Reuse the live page instead of closing and recreating it.  Creating a
+        // second page while the first was still finalising its view and signal
+        // connections was what made repeated category opens crash.
+        if (current_page != null && !current_page.page_destroyed) {
+            current_page.switch_to_match(match);
+            LibraryWindow.get_app().switch_to_page(current_page);
+            
+            return;
         }
         
         current_page = new CategoryPage(match);
@@ -71,19 +72,33 @@ public class CategoryPage : CollectionPage {
         return query_key;
     }
     
+    private void connect_service() {
+        if (signals_connected)
+            return;
+        
+        service.rejections_changed.connect(on_rejections_changed);
+        signals_connected = true;
+    }
+    
+    private void disconnect_service() {
+        if (!signals_connected)
+            return;
+        
+        service.rejections_changed.disconnect(on_rejections_changed);
+        signals_connected = false;
+    }
+    
     private void build_header() {
         header = new Gtk.HBox(false, 12);
         header.set_border_width(12);
         
         header_cover = new RoundedCover(52);
-        header_cover.set_photo(match.cover_photo_id);
         header.pack_start(header_cover, false, false, 0);
         
         Gtk.VBox text = new Gtk.VBox(false, 2);
-        Gtk.Label title = new Gtk.Label(null);
-        title.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(match.label.display_name())));
-        title.set_alignment(0, 0.5f);
-        text.pack_start(title, false, false, 0);
+        title_label = new Gtk.Label(null);
+        title_label.set_alignment(0, 0.5f);
+        text.pack_start(title_label, false, false, 0);
         
         count_label = new Gtk.Label("");
         count_label.set_alignment(0, 0.5f);
@@ -92,10 +107,43 @@ public class CategoryPage : CollectionPage {
         
         Gtk.Button close = new Gtk.Button.with_mnemonic(_("_Close"));
         close.clicked.connect(() => {
+            // Removing the page from the notebook does not destroy it, so
+            // clear the static first and then destroy it once the current
+            // callback has unwound.
+            if (current_page == this)
+                current_page = null;
             LibraryWindow.get_app().close_transient_page(this);
+            Idle.add(() => {
+                destroy();
+                
+                return false;
+            });
         });
         header.pack_end(close, false, false, 0);
         header.show_all();
+    }
+    
+    private void apply_match() {
+        query_key = normalize_query(match.label.name) ?? match.label.name.down();
+        
+        string title = match.label.display_name();
+        set_page_name(title);
+        title_label.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(title)));
+        header_cover.set_photo(match.cover_photo_id);
+        
+        all_ids.clear();
+        foreach (SearchResult result in match.results)
+            all_ids.add(result.photo_id);
+        
+        reload_ids();
+    }
+    
+    private void switch_to_match(CategoryMatch new_match) {
+        if (page_destroyed)
+            return;
+        
+        match = new_match;
+        apply_match();
     }
     
     private void on_rejections_changed(string changed_key) {
@@ -130,6 +178,9 @@ public class CategoryPage : CollectionPage {
     }
     
     public override void destroy() {
+        page_destroyed = true;
+        disconnect_service();
+        
         if (current_page == this)
             current_page = null;
         

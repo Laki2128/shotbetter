@@ -29,7 +29,12 @@ public class CategoryTile : Gtk.EventBox {
         Gtk.VBox box = new Gtk.VBox(false, 4);
         cover = new RoundedCover(132, 6.0);
         cover.set_photo(match.cover_photo_id);
-        box.pack_start(cover, false, false, 0);
+        cover.add_events(Gdk.EventMask.BUTTON_PRESS_MASK);
+        cover.button_press_event.connect(on_button_press);
+        // Keep the cover square instead of stretching it across the tile cell.
+        Gtk.Alignment cover_alignment = new Gtk.Alignment(0.5f, 0.5f, 0.0f, 0.0f);
+        cover_alignment.add(cover);
+        box.pack_start(cover_alignment, false, false, 0);
         
         name_label = new Gtk.Label(null);
         name_label.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(
