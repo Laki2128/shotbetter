@@ -1899,6 +1899,7 @@ public class PreferencesDialog {
         setup_content_search_section();
         setup_ocr_section();
         setup_miscellaneous_section();
+        configure_notebook_tabs();
         populate_preference_options();
 
         photo_editor_combo.changed.connect(on_photo_editor_changed);
@@ -2564,6 +2565,36 @@ public class PreferencesDialog {
         scrolled.show_all();
         
         refresh_sidebar_order();
+    }
+    
+    private void configure_notebook_tabs() {
+        notebook.set_tab_pos(Gtk.PositionType.LEFT);
+        
+        notebook.set_tab_label(notebook.get_nth_page(0),
+            build_tab_label("folder", Gtk.Stock.DIRECTORY, _("Library")));
+        notebook.set_tab_label(notebook.get_nth_page(1),
+            build_tab_label("application-x-addon", Gtk.Stock.EXECUTE, _("Plugins")));
+        notebook.set_tab_label(notebook.get_nth_page(2),
+            build_tab_label("preferences-system", Gtk.Stock.PREFERENCES,
+            _("Miscellaneous")));
+    }
+    
+    private Gtk.Widget build_tab_label(string icon_name, string fallback_stock, string text) {
+        Gtk.HBox box = new Gtk.HBox(false, 6);
+        
+        Gtk.Image image;
+        if (Gtk.IconTheme.get_default().has_icon(icon_name))
+            image = new Gtk.Image.from_icon_name(icon_name, Gtk.IconSize.MENU);
+        else
+            image = new Gtk.Image.from_stock(fallback_stock, Gtk.IconSize.MENU);
+        
+        box.pack_start(image, false, false, 0);
+        
+        Gtk.Label label = new Gtk.Label(text);
+        box.pack_start(label, false, false, 0);
+        
+        box.show_all();
+        return box;
     }
     
     private Gtk.Widget build_external_editors_section() {
