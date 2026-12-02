@@ -175,6 +175,7 @@ ICON_FILES = \
 	one-star-filter-plus.svg \
 	one-star.svg \
 	one-tag.png \
+	people-hidden.svg \
 	pin-toolbar.svg \
 	redeye.png \
 	rejected.svg \

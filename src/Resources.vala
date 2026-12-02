@@ -69,6 +69,7 @@ along with Shotbetter; if not, write to the Free Software Foundation, Inc.,
     public const string MERGE = "shotbetter-merge-events";
     public const string SEARCHBOX_FIND = "shotbetter-searchbox-find";
     public const string SEARCHBOX_CLEAR = "shotbetter-searchbox-clear";
+    public const string PEOPLE_HIDDEN = "shotbetter-people-hidden";
 
     public const string ICON_APP = "shotbetter.svg";
     public const string ICON_APP16 = "shotbetter-16.svg";
@@ -751,6 +752,7 @@ along with Shotbetter; if not, write to the Free Software Foundation, Inc.,
         add_stock_icon(icons_dir.get_child("merge.svg"), MERGE);
         add_stock_icon(icons_dir.get_child("searchbox-find.svg"), SEARCHBOX_FIND);
         add_stock_icon(icons_dir.get_child("searchbox-clear.svg"), SEARCHBOX_CLEAR);
+        add_stock_icon(icons_dir.get_child("people-hidden.svg"), PEOPLE_HIDDEN);
         add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_FAVORITE), ICON_FAVORITE);
         add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_VIDEOS_PAGE), ICON_VIDEOS_PAGE);
         add_stock_icon_from_themed_icon(new GLib.ThemedIcon(ICON_SINGLE_PHOTO), ICON_SINGLE_PHOTO);

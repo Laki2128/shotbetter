@@ -47,6 +47,8 @@ public class DirectoryPage : CheckerboardPage {
     private Gtk.ComboBox name_filter_combo;
     private Gtk.ComboBox sort_combo;
     private Gtk.ToggleToolButton hidden_tool_button;
+    private Gtk.ToggleAction? show_hidden_action = null;
+    private bool syncing_hidden_toggle = false;
     private Gtk.ToolButton show_all_tool_button;
     private Gtk.ToolButton review_tool_button;
     private Gtk.ToolButton scan_tool_button;
@@ -108,6 +110,8 @@ public class DirectoryPage : CheckerboardPage {
     }
     
     ~DirectoryPage() {
+        if (show_hidden_action != null)
+            show_hidden_action.toggled.disconnect(on_show_hidden_action_toggled);
         disconnect_signals();
     }
     
@@ -267,14 +271,21 @@ public class DirectoryPage : CheckerboardPage {
         name_filter_combo.set_tooltip_text(
             _("Show all people, only named people, or only unnamed people"));
         name_filter_combo.changed.connect(on_name_filter_changed);
-        search_bar_items.add(make_labeled_tool_item(_("Filter:"), name_filter_combo));
+        search_bar_items.add(make_labeled_tool_item(Gtk.Stock.FIND,
+            _("Filter:"), name_filter_combo));
         
         hidden_tool_button = new Gtk.ToggleToolButton();
-        Gtk.Action? show_hidden = ui.get_action("/MenuBar/ViewMenu/ShowHiddenPeople");
-        if (show_hidden != null)
-            hidden_tool_button.set_related_action(show_hidden);
+        hidden_tool_button.set_stock_id(Resources.PEOPLE_HIDDEN);
         hidden_tool_button.set_label(_("Hidden"));
         hidden_tool_button.set_tooltip_text(_("Show hidden people"));
+        hidden_tool_button.set_active(Config.get_instance().get_people_show_hidden());
+        hidden_tool_button.toggled.connect(on_hidden_tool_toggled);
+        show_hidden_action = ui.get_action("/MenuBar/ViewMenu/ShowHiddenPeople")
+            as Gtk.ToggleAction;
+        if (show_hidden_action != null) {
+            hidden_tool_button.set_active(show_hidden_action.active);
+            show_hidden_action.toggled.connect(on_show_hidden_action_toggled);
+        }
         hidden_tool_button.show_all();
         search_bar_items.add(hidden_tool_button);
         
@@ -284,9 +295,12 @@ public class DirectoryPage : CheckerboardPage {
         sort_combo.set_active(1);
         sort_combo.set_tooltip_text(_("Sort people by name or by number of photos"));
         sort_combo.changed.connect(on_sort_changed);
-        search_bar_items.add(make_labeled_tool_item(_("Sort:"), sort_combo));
+        search_bar_items.add(make_labeled_tool_item(Gtk.Stock.SORT_ASCENDING,
+            _("Sort:"), sort_combo));
         
         show_all_tool_button = new Gtk.ToolButton(null, _("Show All"));
+        show_all_tool_button.set_stock_id(Gtk.Stock.GO_DOWN);
+        show_all_tool_button.set_label(_("Show All"));
         show_all_tool_button.set_tooltip_text(
             _("Show unnamed people with fewer photos"));
         show_all_tool_button.clicked.connect(on_show_all_unnamed);
@@ -295,6 +309,8 @@ public class DirectoryPage : CheckerboardPage {
         search_bar_items.add(show_all_tool_button);
         
         review_tool_button = new Gtk.ToolButton(null, _("Review"));
+        review_tool_button.set_icon_widget(new Gtk.Image.from_stock(
+            Gtk.Stock.DIALOG_QUESTION, Gtk.IconSize.SMALL_TOOLBAR));
         review_tool_button.set_tooltip_text(_("Review suggested people"));
         review_tool_button.clicked.connect(on_review_suggestions);
         review_tool_button.show_all();
@@ -302,17 +318,21 @@ public class DirectoryPage : CheckerboardPage {
         search_bar_items.add(review_tool_button);
         
         scan_tool_button = new Gtk.ToolButton(null, _("Scan"));
+        scan_tool_button.set_stock_id(Gtk.Stock.REFRESH);
+        scan_tool_button.set_label(_("Scan"));
         scan_tool_button.set_tooltip_text(_("Scan the library for faces and group them into people"));
         scan_tool_button.clicked.connect(on_scan_tool_clicked);
         scan_tool_button.show_all();
         search_bar_items.add(scan_tool_button);
     }
     
-    private static Gtk.ToolItem make_labeled_tool_item(string label_text,
-        Gtk.ComboBox combo) {
+    private static Gtk.ToolItem make_labeled_tool_item(string stock_id,
+        string label_text, Gtk.ComboBox combo) {
         Gtk.HBox box = new Gtk.HBox(false, 4);
+        Gtk.Image image = new Gtk.Image.from_stock(stock_id, Gtk.IconSize.SMALL_TOOLBAR);
         Gtk.Label label = new Gtk.Label(label_text);
         label.set_alignment(0, 0.5f);
+        box.pack_start(image, false, false, 0);
         box.pack_start(label, false, false, 0);
         box.pack_start(combo, false, false, 0);
         
@@ -364,6 +384,25 @@ public class DirectoryPage : CheckerboardPage {
             indexer.pause();
         
         update_scan_ui();
+    }
+    
+    private void on_hidden_tool_toggled() {
+        if (syncing_hidden_toggle)
+            return;
+        
+        if (show_hidden_action != null) {
+            // The action owns the preference update and the reload.
+            show_hidden_action.set_active(hidden_tool_button.active);
+        } else {
+            Config.get_instance().set_people_show_hidden(hidden_tool_button.active);
+            reload("show hidden");
+        }
+    }
+    
+    private void on_show_hidden_action_toggled(Gtk.Action action) {
+        syncing_hidden_toggle = true;
+        hidden_tool_button.set_active(((Gtk.ToggleAction) action).active);
+        syncing_hidden_toggle = false;
     }
     
     protected override void init_collect_ui_filenames(Gee.List<string> ui_filenames) {
@@ -653,6 +692,8 @@ public class DirectoryPage : CheckerboardPage {
         bool show_all_available = (show_all && unnamed_seen > 0) || small_unnamed > 0;
         if (show_all_tool_button != null) {
             if (show_all_available) {
+                show_all_tool_button.set_stock_id((show_all && unnamed_seen > 0)
+                    ? Gtk.Stock.GO_UP : Gtk.Stock.GO_DOWN);
                 show_all_tool_button.set_label((show_all && unnamed_seen > 0)
                     ? _("Show Fewer") : _("Show All"));
                 show_all_tool_button.show();
@@ -891,10 +932,13 @@ public class DirectoryPage : CheckerboardPage {
         if (scan_tool_button != null) {
             scan_tool_button.set_sensitive(can_scan);
             if (active) {
+                scan_tool_button.set_stock_id(paused
+                    ? Gtk.Stock.MEDIA_PLAY : Gtk.Stock.MEDIA_PAUSE);
                 scan_tool_button.set_label(paused ? _("Resume") : _("Pause"));
                 scan_tool_button.set_tooltip_text(_("Analysing photos: %d of %d").printf(
                     completed, total));
             } else {
+                scan_tool_button.set_stock_id(Gtk.Stock.REFRESH);
                 scan_tool_button.set_label(_("Scan"));
                 scan_tool_button.set_tooltip_text(
                     _("Scan the library for faces and group them into people"));
