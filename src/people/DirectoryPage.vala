@@ -27,23 +27,14 @@ public class DirectoryPage : CheckerboardPage {
     private Gee.HashMap<int64?, PersonItem> item_map =
         new Gee.HashMap<int64?, PersonItem>(Int64Keys.hash, Int64Keys.equal);
     private Gtk.Box header_box;
-    private Gtk.Label summary_label;
-    private Gtk.Box progress_row;
-    private Gtk.ProgressBar progress_bar;
-    private Gtk.Label progress_label;
-    private Gtk.Button pause_button;
     private Gtk.Box empty_box;
     private Gtk.Label empty_label;
     private Gtk.Label empty_hint;
     private Gtk.Button scan_button;
-    private Gtk.Box suggestion_box;
-    private Gtk.Label suggestion_label;
-    private Gtk.Button review_button;
-    private Gtk.Box filter_row;
-    private Gtk.Label filter_label;
-    private Gtk.Button show_all_button;
     private Gee.ArrayList<Gtk.ToolItem> search_bar_items =
         new Gee.ArrayList<Gtk.ToolItem>();
+    private Gtk.ToolItem search_status_item;
+    private Gtk.Label search_status_label;
     private Gtk.ComboBox name_filter_combo;
     private Gtk.ComboBox sort_combo;
     private Gtk.ToggleToolButton hidden_tool_button;
@@ -58,6 +49,8 @@ public class DirectoryPage : CheckerboardPage {
     private bool reload_scheduled = false;
     private bool show_all_unnamed = false;
     private int? cached_face_count = null;
+    private int last_held_back = 0;
+    private int last_min_unnamed_photos = FALLBACK_MIN_UNNAMED_PHOTOS;
     private int64 drag_person_id = -1;
 
     // One filter instance shared by the toolbar and the view, so typed text
@@ -83,10 +76,12 @@ public class DirectoryPage : CheckerboardPage {
         
         setup_chrome();
         setup_search_bar_items();
+        setup_search_status();
         setup_drag_merge();
         reload("initial");
         
         People.Notifier.get_instance().changed.connect(on_people_changed);
+        get_view().items_visibility_changed.connect(on_view_visibility_changed);
         Analysis.FaceIndexer.get_instance().started.connect(on_scan_started);
         Analysis.FaceIndexer.get_instance().progress.connect(on_scan_progress);
         Analysis.FaceIndexer.get_instance().finished.connect(on_scan_finished);
@@ -104,6 +99,10 @@ public class DirectoryPage : CheckerboardPage {
         return search_bar_items;
     }
     
+    public override Gtk.ToolItem? get_search_bar_status() {
+        return search_status_item;
+    }
+
     public override void switched_to() {
         base.switched_to();
         update_scan_ui();
@@ -126,6 +125,7 @@ public class DirectoryPage : CheckerboardPage {
             return;
         
         People.Notifier.get_instance().changed.disconnect(on_people_changed);
+        get_view().items_visibility_changed.disconnect(on_view_visibility_changed);
         Analysis.FaceIndexer.get_instance().started.disconnect(on_scan_started);
         Analysis.FaceIndexer.get_instance().progress.disconnect(on_scan_progress);
         Analysis.FaceIndexer.get_instance().finished.disconnect(on_scan_finished);
@@ -197,57 +197,16 @@ public class DirectoryPage : CheckerboardPage {
     }
     
     private void setup_chrome() {
-        header_box = new Gtk.VBox(false, 4);
-        header_box.set_border_width(8);
-        
-        summary_label = new Gtk.Label("");
-        summary_label.set_alignment(0, 0.5f);
-        summary_label.set_line_wrap(true);
-        header_box.pack_start(summary_label, false, false, 0);
-        
-        suggestion_box = new Gtk.HBox(false, 6);
-        suggestion_box.set_border_width(6);
-        suggestion_box.set_no_show_all(true);
-        suggestion_label = new Gtk.Label("");
-        suggestion_label.set_alignment(0, 0.5f);
-        review_button = new Gtk.Button.with_mnemonic(_("_Review"));
-        review_button.clicked.connect(on_review_suggestions);
-        suggestion_box.pack_start(suggestion_label, true, true, 0);
-        suggestion_box.pack_start(review_button, false, false, 0);
-        header_box.pack_start(suggestion_box, false, false, 0);
-        
-        filter_row = new Gtk.HBox(false, 6);
-        filter_row.set_no_show_all(true);
-        filter_label = new Gtk.Label("");
-        filter_label.set_alignment(0, 0.5f);
-        show_all_button = new Gtk.Button.with_mnemonic(_("Show _All"));
-        show_all_button.clicked.connect(on_show_all_unnamed);
-        filter_row.pack_start(filter_label, true, true, 0);
-        filter_row.pack_start(show_all_button, false, false, 0);
-        header_box.pack_start(filter_row, false, false, 0);
-        
-        progress_row = new Gtk.HBox(false, 6);
-        progress_row.set_no_show_all(true);
-        progress_label = new Gtk.Label("");
-        progress_label.set_alignment(0, 0.5f);
-        progress_bar = new Gtk.ProgressBar();
-        progress_bar.set_fraction(0.0);
-        pause_button = new Gtk.Button.with_mnemonic(_("_Pause"));
-        pause_button.clicked.connect(on_pause_clicked);
-        progress_row.pack_start(progress_label, true, true, 0);
-        progress_row.pack_start(progress_bar, true, true, 0);
-        progress_row.pack_start(pause_button, false, false, 0);
-        header_box.pack_start(progress_row, false, false, 0);
+        header_box = new Gtk.VBox(false, 0);
         
         empty_box = new Gtk.VBox(false, 6);
         empty_box.set_border_width(18);
-        empty_label = new Gtk.Label(_("People will appear here after photos are scanned."));
+        empty_label = new Gtk.Label("");
         empty_label.set_alignment(0.5f, 0.5f);
         empty_label.set_line_wrap(true);
         empty_box.pack_start(empty_label, false, false, 0);
         
-        empty_hint = new Gtk.Label(
-            _("Face analysis runs locally on this computer.  Scan your library to get started."));
+        empty_hint = new Gtk.Label("");
         empty_hint.set_alignment(0.5f, 0.5f);
         empty_hint.set_line_wrap(true);
         empty_box.pack_start(empty_hint, false, false, 0);
@@ -257,11 +216,32 @@ public class DirectoryPage : CheckerboardPage {
         Gtk.Alignment scan_align = new Gtk.Alignment(0.5f, 0.5f, 0, 0);
         scan_align.add(scan_button);
         empty_box.pack_start(scan_align, false, false, 6);
-        header_box.pack_start(empty_box, false, false, 0);
         
+        header_box.pack_start(empty_box, false, false, 0);
         header_box.show_all();
     }
     
+    private void set_empty_message(string title, string hint) {
+        empty_label.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(title)));
+        empty_hint.set_text(hint);
+    }
+
+    private void setup_search_status() {
+        search_status_label = new Gtk.Label("");
+        search_status_label.set_alignment(1.0f, 0.5f);
+        search_status_label.set_ellipsize(Pango.EllipsizeMode.END);
+        search_status_label.set_max_width_chars(32);
+
+        Gtk.Alignment alignment = new Gtk.Alignment(1.0f, 0.5f, 0, 0);
+        alignment.set_padding(0, 0, 8, 8);
+        alignment.add(search_status_label);
+
+        search_status_item = new Gtk.ToolItem();
+        search_status_item.add(alignment);
+        search_status_item.show_all();
+        search_status_item.hide();
+    }
+
     private void setup_search_bar_items() {
         name_filter_combo = new Gtk.ComboBox.text();
         name_filter_combo.append_text(_("All"));
@@ -505,6 +485,10 @@ public class DirectoryPage : CheckerboardPage {
         return "";
     }
     
+    protected override string get_filter_no_match_message() {
+        return _("No people found");
+    }
+
     public override SearchViewFilter get_search_view_filter() {
         return search_filter;
     }
@@ -605,8 +589,6 @@ public class DirectoryPage : CheckerboardPage {
             new Gee.HashMap<int64?, PersonRow>(Int64Keys.hash, Int64Keys.equal);
         int small_unnamed = 0;
         int unnamed_seen = 0;
-        int named_shown = 0;
-        int unnamed_shown = 0;
         foreach (PersonRow person in people) {
             if (person.photo_count == 0)
                 continue;
@@ -621,10 +603,6 @@ public class DirectoryPage : CheckerboardPage {
             }
             
             desired.set(person.id, person);
-            if (named)
-                named_shown++;
-            else
-                unnamed_shown++;
         }
         
         // Remove tiles that disappeared without clearing the whole view.
@@ -666,10 +644,11 @@ public class DirectoryPage : CheckerboardPage {
         
         update_filter_row(show_all_unnamed, small_unnamed, unnamed_seen,
             min_unnamed_photos);
-        update_summary(named_shown, unnamed_shown, show_all_unnamed,
-            min_unnamed_photos);
+        last_held_back = show_all_unnamed ? 0 : small_unnamed;
+        last_min_unnamed_photos = min_unnamed_photos;
         update_scan_ui();
         update_suggestions();
+        update_status();
         
         log_reload(reason, started, item_map.size, small_unnamed);
     }
@@ -689,66 +668,69 @@ public class DirectoryPage : CheckerboardPage {
     
     private void update_filter_row(bool show_all, int small_unnamed, int unnamed_seen,
         int min_unnamed_photos) {
+        if (show_all_tool_button == null)
+            return;
+        
         bool show_all_available = (show_all && unnamed_seen > 0) || small_unnamed > 0;
-        if (show_all_tool_button != null) {
-            if (show_all_available) {
-                show_all_tool_button.set_stock_id((show_all && unnamed_seen > 0)
-                    ? Gtk.Stock.GO_UP : Gtk.Stock.GO_DOWN);
-                show_all_tool_button.set_label((show_all && unnamed_seen > 0)
-                    ? _("Show Fewer") : _("Show All"));
-                show_all_tool_button.show();
-            } else {
-                show_all_tool_button.hide();
-            }
-        }
-        
-        if (show_all && unnamed_seen > 0) {
-            filter_label.set_text(_("Showing every unnamed person."));
-            show_all_button.set_label(_("Show Fewer"));
-            filter_label.show();
-            show_all_button.show();
-            filter_row.show();
-            header_box.show();
-            header_box.queue_resize();
+        if (!show_all_available) {
+            show_all_tool_button.hide();
             
             return;
         }
         
-        if (small_unnamed <= 0) {
-            filter_row.hide();
-            
-            return;
+        bool showing_fewer = show_all && unnamed_seen > 0;
+        show_all_tool_button.set_stock_id(showing_fewer
+            ? Gtk.Stock.GO_UP : Gtk.Stock.GO_DOWN);
+        if (showing_fewer) {
+            show_all_tool_button.set_label(_("Show Fewer"));
+            show_all_tool_button.set_tooltip_text(
+                _("Hide unnamed people with fewer than %d photos").printf(
+                min_unnamed_photos));
+        } else {
+            show_all_tool_button.set_label(_("Show All (%d)").printf(small_unnamed));
+            show_all_tool_button.set_tooltip_text(ngettext(
+                "%d unnamed person has fewer than %d photos and is hidden.  Click to show them.",
+                "%d unnamed people have fewer than %d photos and are hidden.  Click to show them.",
+                small_unnamed).printf(small_unnamed, min_unnamed_photos));
         }
-        
-        filter_label.set_text(ngettext(
-            "%d unnamed person has fewer than %d photos and is hidden.",
-            "%d unnamed people have fewer than %d photos and are hidden.",
-            small_unnamed).printf(small_unnamed, min_unnamed_photos));
-        show_all_button.set_label(_("Show All"));
-        filter_label.show();
-        show_all_button.show();
-        filter_row.show();
-        header_box.show();
-        header_box.queue_resize();
+        show_all_tool_button.show();
     }
     
-    private void update_summary(int named, int unnamed, bool show_all,
-        int min_unnamed_photos) {
-        int total = named + unnamed;
-        if (total == 0) {
-            summary_label.hide();
+    private void update_status() {
+        if (search_status_item == null || search_status_label == null)
+            return;
+
+        int total = item_map.size + last_held_back;
+        if (total <= 0) {
+            search_status_label.set_text("");
+            search_status_item.hide();
             
             return;
         }
         
-        string text = ngettext("%d person", "%d people", total).printf(total);
-        text += " · " + _("%d named").printf(named);
-        text += " · " + _("%d unnamed").printf(unnamed);
-        if (!show_all)
-            text += " · " + _("unnamed with %d+ photos").printf(min_unnamed_photos);
+        int visible = get_view().get_count();
+        if (visible >= total) {
+            search_status_label.set_text(ngettext("%d person", "%d people",
+                total).printf(total));
+            search_status_label.set_tooltip_text(_("People in your library"));
+        } else {
+            search_status_label.set_text(_("%d of %d people").printf(visible, total));
+            string tooltip = _("Showing %d of %d people after filtering").printf(visible,
+                total);
+            if (last_held_back > 0) {
+                tooltip += "\n" + ngettext(
+                    "%d unnamed person with fewer than %d photos is hidden.",
+                    "%d unnamed people with fewer than %d photos are hidden.",
+                    last_held_back).printf(last_held_back, last_min_unnamed_photos);
+            }
+            search_status_label.set_tooltip_text(tooltip);
+        }
         
-        summary_label.set_text(text);
-        summary_label.show();
+        search_status_item.show_all();
+    }
+
+    private void on_view_visibility_changed(Gee.Collection<DataView> changed) {
+        update_status();
     }
     
     private void log_reload(string reason, int64 started, int items, int small_unnamed) {
@@ -796,7 +778,6 @@ public class DirectoryPage : CheckerboardPage {
         if (suggestion_person_id < 0) {
             if (review_tool_button != null)
                 review_tool_button.hide();
-            suggestion_box.hide();
             
             return;
         }
@@ -804,13 +785,12 @@ public class DirectoryPage : CheckerboardPage {
         PersonRow? person = PersonTable.get_instance().get_person(suggestion_person_id);
         string name = (person != null && !is_string_empty(person.name))
             ? person.name : _("this person");
-        suggestion_label.set_text(ngettext("%d photo might be %s",
-            "%d photos might be %s", best_count).printf(best_count, name));
-        suggestion_label.show();
-        review_button.show();
-        suggestion_box.show();
         if (review_tool_button != null) {
             review_tool_button.set_label(_("Review (%d)").printf(best_count));
+            review_tool_button.set_tooltip_text(ngettext(
+                "%d photo might be %s.  Click to review it.",
+                "%d photos might be %s.  Click to review them.",
+                best_count).printf(best_count, name));
             review_tool_button.show();
         }
     }
@@ -860,16 +840,6 @@ public class DirectoryPage : CheckerboardPage {
         on_scan_action(null);
     }
     
-    private void on_pause_clicked() {
-        Analysis.FaceIndexer indexer = Analysis.FaceIndexer.get_instance();
-        if (indexer.is_paused())
-            indexer.resume();
-        else
-            indexer.pause();
-        
-        update_scan_ui();
-    }
-    
     private void on_scan_started(int total) {
         update_scan_ui();
     }
@@ -895,37 +865,35 @@ public class DirectoryPage : CheckerboardPage {
         bool can_scan = (Analysis.get_capabilities()
             & Spit.MediaAnalysis.Capabilities.FACES) != 0;
         
-        if (active) {
-            progress_label.set_text(_("Analysing photos: %d of %d").printf(completed, total));
-            progress_bar.set_fraction(total > 0 ? (double) completed / (double) total : 0.0);
-            pause_button.set_label(paused ? _("_Resume") : _("_Pause"));
-            progress_label.show();
-            progress_bar.show();
-            pause_button.show();
-            progress_row.show();
-            header_box.show();
-            header_box.queue_resize();
-        } else {
-            progress_row.hide();
-        }
-        
         bool empty = item_map.size == 0 && !active;
         if (empty) {
-            if (cached_face_count == null)
-                cached_face_count = FaceDetectionTable.get_instance().count();
-            int face_count = (cached_face_count != null) ? cached_face_count : 0;
-            bool has_faces = face_count > 0;
-            empty_label.set_text(has_faces
-                ? _("Faces are detected. People will appear once they are grouped.")
-                : _("People will appear here after photos are scanned."));
+            if (last_held_back > 0) {
+                set_empty_message(_("People are hidden"),
+                    ngettext("%d unnamed person has fewer than %d photos.  Use Show All in the search bar to include them.",
+                        "%d unnamed people have fewer than %d photos.  Use Show All in the search bar to include them.",
+                        last_held_back).printf(last_held_back,
+                        last_min_unnamed_photos));
+            } else {
+                if (cached_face_count == null)
+                    cached_face_count = FaceDetectionTable.get_instance().count();
+                int face_count = (cached_face_count != null) ? cached_face_count : 0;
+                if (face_count > 0) {
+                    set_empty_message(_("Faces detected"),
+                        _("People will appear once detected faces are grouped."));
+                } else {
+                    set_empty_message(_("No people yet"),
+                        _("Face analysis runs locally on this computer.  Scan your library to get started."));
+                }
+            }
             empty_label.show();
             empty_hint.show();
             scan_button.show();
             empty_box.show();
-            header_box.show();
+            header_box.show_all();
             header_box.queue_resize();
         } else {
             empty_box.hide();
+            header_box.hide();
         }
         scan_button.set_sensitive(can_scan);
         

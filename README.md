@@ -158,9 +158,10 @@ detected faces into people; open a person to see their photos, rename them,
 merge two people, hide someone, or mark a photo as not being that person. The
 People search bar can filter named and unnamed people, show hidden people,
 switch between name and photo-count sorting, reveal small unnamed groups,
-review suggestions, and start or pause a face scan. All recognition runs
-locally, and the Faces section of Preferences can scan the library or delete
-all face data.
+review suggestions, and start or pause a face scan. A status line at the right
+of the search bar shows how many people are visible after filtering. All
+recognition runs locally, and the Faces section of Preferences can scan the
+library or delete all face data.
 
 **Albums** are manual collections, separate from events and tags. Click
 **Albums** in the sidebar to see all albums as tiles. Each tile shows a single

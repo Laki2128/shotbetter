@@ -1218,6 +1218,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private Gtk.SizeGroup search_height_group;
     private Gee.ArrayList<Gtk.ToolItem> extra_items = new Gee.ArrayList<Gtk.ToolItem>();
     private Gtk.SeparatorToolItem? extra_separator = null;
+    private Gtk.ToolItem? page_status_item = null;
     private SearchViewFilter? search_filter = null;
     private LabelToolItem label_rating;
     private ToggleActionToolButton toolbtn_photos;
@@ -2193,6 +2194,25 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         }
     }
     
+    /**
+     * Inserts the page's optional status item after the trailing spacer so it
+     * sits at the right edge of the toolbar.  Passing null removes it.  The
+     * page keeps ownership of the item, so switching pages can re-add the same
+     * widget without destroying it.
+     */
+    public void set_page_status(Gtk.ToolItem? item) {
+        if (page_status_item != null)
+            remove(page_status_item);
+
+        page_status_item = item;
+
+        if (page_status_item == null)
+            return;
+
+        insert(page_status_item, -1);
+        page_status_item.show_all();
+    }
+
     public void unset_view_filter() {
         set_view_filter(new DisabledViewFilter());
     }

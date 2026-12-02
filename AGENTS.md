@@ -418,22 +418,27 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   grafts it only while an enabled analyzer supplies `FACES`, and prunes it when
   the provider is disabled. The root entry opens `DirectoryPage`.
 - `DirectoryPage` mirrors the Albums overview with circular face-crop tiles,
-  hidden dimming, an empty-state Scan Library button and an in-page scan
-  progress row with Pause/Resume. The overview uses the existing
-  `ThumbnailCache` through `PersonSource`, keyed by person/face ID.
+  hidden dimming, and an empty-state Scan Library button.  It has no persistent
+  page header: the header is the empty state only and is hidden once tiles
+  exist.  Scan progress is reported by the shared sidebar progress bar and the
+  Scan/Pause toolbar button, not by an in-page progress row.  The overview uses
+  the existing `ThumbnailCache` through `PersonSource`, keyed by person/face ID.
   Right-click actions are Name, Merge, Hide/Unhide, Set Key Photo and Delete;
   drag one tile onto another to merge.  Opening the overview runs one people
   query plus one batched cover query through `FaceDetectionTable.get_cover_faces()`;
   subsequent notifier updates replace only changed tiles.  Unnamed clusters
   below the configured `min_new_person_photos` threshold are held back with a
-  count and Show All control rather than silently disappearing.  The People
-  search bar is name-only: it hides content scope, sensitivity, media, flag
-  and rating controls while the text box searches person names.  Banks of
-  People-specific controls are supplied through `Page.get_search_bar_items()`
-  and appended to the shared toolbar: All/Named/Unnamed filtering, Show Hidden,
-  Name/Photo count sorting, Show All/Fewer, Review with a suggestion count, and
-  Scan/Pause/Resume.  The toolbar inserts and removes these items as pages
-  switch, so other pages never see them.
+  count in the toolbar's **Show All (N)** button rather than silently
+  disappearing.  The People search bar is name-only: it hides content scope,
+  sensitivity, media, flag and rating controls while the text box searches
+  person names.  Banks of People-specific controls are supplied through
+  `Page.get_search_bar_items()` and appended to the shared toolbar:
+  All/Named/Unnamed filtering, Show Hidden, Name/Photo count sorting,
+  Show All/Fewer, Review with a suggestion count, and Scan/Pause/Resume.  A
+  right-aligned status item from `Page.get_search_bar_status()` shows "N people"
+  or "V of N people" as search, filtering and held-back clusters change the
+  visible set.  The toolbar inserts and removes these items as pages switch, so
+  other pages never see them.
 - `PersonPage` is a `CollectionPage` of the person's photos with a circular key
   face and editable name header. Its photo context menu includes **This Is Not
   <name>** and **Set Key Photo**. All person actions go through the commands in

@@ -1847,9 +1847,11 @@ public class LibraryWindow : AppWindow {
             
             search_toolbar.set_view_filter(searchable.get_search_view_filter());
             search_toolbar.set_extra_items(page.get_search_bar_items());
+            search_toolbar.set_page_status(page.get_search_bar_status());
             page.get_view().install_view_filter(searchable.get_search_view_filter());
         } else {
             search_toolbar.set_extra_items(null);
+            search_toolbar.set_page_status(null);
         }
     }
     

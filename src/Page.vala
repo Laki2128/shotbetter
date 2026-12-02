@@ -241,6 +241,15 @@ public abstract class Page : Gtk.ScrolledWindow {
         return null;
     }
     
+    /**
+     * Optional status item shown at the right end of the search toolbar, after
+     * the expanding spacer.  The page keeps ownership and updates the widget;
+     * the toolbar only inserts and removes it.
+     */
+    public virtual Gtk.ToolItem? get_search_bar_status() {
+        return null;
+    }
+
     public virtual Gtk.Menu? get_page_context_menu() {
         return null;
     }
