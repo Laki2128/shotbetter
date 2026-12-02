@@ -1869,17 +1869,35 @@ public class LibraryWindow : AppWindow {
     }
     
     private void apply_sidebar_menu_visibility(Page page) {
-        Gtk.Action? events_menu = page.ui.get_action("/MenuBar/EventsMenu");
+        bool show_events = !hidden_sidebar_keys.contains("events");
+        bool show_tags = !hidden_sidebar_keys.contains("tags");
+        bool show_albums = !hidden_sidebar_keys.contains("albums");
+
+        Gtk.Action? events_menu = page.get_action("EventsMenu");
         if (events_menu != null)
-            events_menu.visible = !hidden_sidebar_keys.contains("events");
+            events_menu.visible = show_events;
         
-        Gtk.Action? tags_menu = page.ui.get_action("/MenuBar/TagsMenu");
+        Gtk.Action? tags_menu = page.get_action("TagsMenu");
         if (tags_menu != null)
-            tags_menu.visible = !hidden_sidebar_keys.contains("tags");
+            tags_menu.visible = show_tags;
         
-        Gtk.Action? albums_menu = page.ui.get_action("/MenuBar/AlbumsMenu");
+        Gtk.Action? albums_menu = page.get_action("AlbumsMenu");
         if (albums_menu != null)
-            albums_menu.visible = !hidden_sidebar_keys.contains("albums");
+            albums_menu.visible = show_albums;
+
+        // Setting only GtkAction.visible left the already-built menubar proxy
+        // visible, so hide the menubar item itself as well.
+        Gtk.Widget? events_item = page.ui.get_widget("/MenuBar/EventsMenu");
+        if (events_item != null)
+            events_item.visible = show_events;
+
+        Gtk.Widget? tags_item = page.ui.get_widget("/MenuBar/TagsMenu");
+        if (tags_item != null)
+            tags_item.visible = show_tags;
+
+        Gtk.Widget? albums_item = page.ui.get_widget("/MenuBar/AlbumsMenu");
+        if (albums_item != null)
+            albums_item.visible = show_albums;
         
         // The shared action is hidden before the first page builds its menu, so
         // GTK can still show a proxy created later.  Apply the current state to

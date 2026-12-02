@@ -203,7 +203,7 @@ public class Album : ThumbnailSource {
             global.add_loaded(new Album(row, source_ids));
 
             if (monitor != null)
-                monitor(ctr, count);
+                monitor(ctr + 1, count);
         }
     }
 

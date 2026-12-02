@@ -275,7 +275,7 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
         for (int ctr = 0; ctr < count; ctr++) {
             Event event = new Event(event_rows[ctr]);
             if (monitor != null)
-                monitor(ctr, count);
+                monitor(ctr + 1, count);
             
             if (event.get_media_count() != 0) {
                 events.add(event);

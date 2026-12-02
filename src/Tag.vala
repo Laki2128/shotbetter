@@ -403,7 +403,7 @@ public class Tag : DataSource, ContainerSource, Proxyable, Indexable {
             
             Tag tag = new Tag(row);
             if (monitor != null)
-                monitor(ctr, count);
+                monitor(ctr + 1, count);
             
             if (tag.get_sources_count() != 0) {
                 tags.add(tag);

@@ -192,12 +192,14 @@ void library_exec(string[] mounts) {
     ProgressMonitor monitor = null;
     
     if (!CommandlineOptions.no_startup_progress) {
-        // only throw up a startup progress dialog if over a reasonable amount of objects ... multiplying
-        // photos by three because there are two heavy-duty operations on them and a much
-        // smaller event/tag/album/video population.  A single photo count is enough to
-        // decide whether the dialog is warranted; the aggregate monitor clamps if the
-        // estimate is low.
-        uint64 grand_total = PhotoTable.get_instance().get_row_count() * 3;
+        // The aggregate total must match what the init steps actually report.
+        // An item count per table is exact; the old photo_count * 3 guess made
+        // the dialog close around 40% instead of 100%.
+        uint64 grand_total = (uint64) PhotoTable.get_instance().get_row_count()
+            + (uint64) VideoTable.get_instance().get_row_count()
+            + (uint64) EventTable.get_instance().get_row_count()
+            + (uint64) TagTable.get_instance().get_row_count()
+            + (uint64) AlbumTable.get_instance().get_row_count();
         if (grand_total > 5000) {
             progress_dialog = new ProgressDialog(null, _("Loading Shotbetter"));
             progress_dialog.update_display_every(100);

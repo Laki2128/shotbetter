@@ -351,7 +351,7 @@ public class Video : VideoSource, Flaggable, Monitorable, Dateable {
                 all_videos.add(video);
             
             if (monitor != null)
-                monitor(ctr, count);
+                monitor(ctr + 1, count);
         }
 
         global.add_many_to_trash(trashed_videos);

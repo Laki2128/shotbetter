@@ -3818,7 +3818,7 @@ public class LibraryPhoto : Photo, Flaggable, Monitorable {
             // disabled in this fork.
             if (row.master.file_format == PhotoFileFormat.RAW) {
                 if (monitor != null)
-                    monitor(ctr, count);
+                    monitor(ctr + 1, count);
                 continue;
             }
 
@@ -3833,7 +3833,7 @@ public class LibraryPhoto : Photo, Flaggable, Monitorable {
                 all_photos.add(photo);
             
             if (monitor != null)
-                monitor(ctr, count);
+                monitor(ctr + 1, count);
         }
         
         global.add_many(all_photos);
