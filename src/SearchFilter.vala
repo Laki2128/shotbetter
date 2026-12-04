@@ -1313,6 +1313,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         insert(content_status, -1);
         
         sepr_search_content = new Gtk.SeparatorToolItem();
+        sepr_search_content.set_no_show_all(true);
         insert(sepr_search_content, -1);
         setup_content_sensitivity_control();
         insert(content_sensitivity_item, -1);
@@ -1701,7 +1702,25 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         
         search_scope_item = new Gtk.ToolItem();
         search_scope_item.add(box);
-        search_scope_item.visible = false;
+        set_search_scope_visible(false);
+    }
+    
+    // Dynamic toolbar items must opt out of show_all while hidden, otherwise
+    // the window's initial show_all() makes them visible again.
+    private void set_search_scope_visible(bool visible) {
+        if (search_scope_item == null)
+            return;
+        
+        search_scope_item.set_no_show_all(!visible);
+        search_scope_item.visible = visible;
+    }
+    
+    private void set_search_content_separator_visible(bool visible) {
+        if (sepr_search_content == null)
+            return;
+        
+        sepr_search_content.set_no_show_all(!visible);
+        sepr_search_content.visible = visible;
     }
     
     private void rebuild_search_scope_control() {
@@ -1713,8 +1732,11 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         scope_built = true;
         scope_had_ocr = ocr;
         scope_had_labels = labels;
-        search_scope_item.visible = (ocr || labels)
-            && (actions.get_criteria() & SearchFilterCriteria.NAME) == 0;
+        // The scope selector is tied to OCR; visual-label search still works
+        // through the default Everything scope when no OCR provider is active.
+        set_search_scope_visible(ocr
+            && (actions.get_criteria() & SearchFilterCriteria.NAME) == 0);
+        set_search_content_separator_visible(search_scope_item.visible);
         if (!search_scope_item.visible) {
             rebuilding_search_scope = true;
             search_scope_store.clear();
@@ -1976,10 +1998,11 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         // Name-only directory pages (People, Albums, Events) never start a
         // content query, so none of the content controls may appear there.
         if ((actions.get_criteria() & SearchFilterCriteria.NAME) != 0) {
-            search_scope_item.visible = false;
+            set_search_scope_visible(false);
             content_sensitivity_item.visible = false;
             content_status.visible = false;
             toolbtn_ocr_text.visible = false;
+            set_search_content_separator_visible(false);
             
             return;
         }
@@ -2252,14 +2275,23 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         // the entry but hide every content-search and media control, including
         // the separators that would otherwise trail after it.
         if (name_only) {
-            search_scope_item.visible = false;
+            set_search_scope_visible(false);
             content_sensitivity_item.visible = false;
             content_status.visible = false;
             toolbtn_ocr_text.visible = false;
-            sepr_search_content.visible = false;
+            set_search_content_separator_visible(false);
             sepr_content_media.visible = false;
         } else {
-            sepr_search_content.visible = true;
+            // The content-scope selector and its separator only appear while
+            // an OCR provider is enabled, even if visual labels are available.
+            bool scope_visible = ocr_search_available();
+            if (scope_visible && (!search_scope_item.visible
+                || search_scope_options.size == 0)) {
+                rebuild_search_scope_control();
+            } else {
+                set_search_scope_visible(scope_visible);
+                set_search_content_separator_visible(scope_visible);
+            }
             sepr_content_media.visible = true;
         }
         search_box.set_search_tooltip(name_only

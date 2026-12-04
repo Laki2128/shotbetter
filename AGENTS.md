@@ -508,7 +508,10 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   mixing rows.  `tools/install-ocr-models.sh` downloads and SHA-256-verifies
   the packs; it is a manual tool, not part of the application build.
 - The search scope selector supports Everything, Text in photos, Visual labels
-  and Text + labels.  Preserve the existing content-search pending behaviour:
+  and Text + labels.  It is only shown while an OCR provider is enabled (and
+  its separator follows it); a labels-only setup still searches labels through
+  the default Everything scope.  Preserve the existing content-search pending
+  behaviour:
   keep the previous result set while a label query is pending and apply one
   OCR/label union refresh; `SearchViewFilter.is_search_pending()` is the source
   of truth.  Text in photos must not start a label query.
