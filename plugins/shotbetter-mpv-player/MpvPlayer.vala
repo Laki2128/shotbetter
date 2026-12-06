@@ -130,7 +130,12 @@ private class MpvPlayer : Object, Spit.VideoPlayback.Player {
         if (!initialized)
             return;
 
-        backend.command("stop");
+        backend.command("seek %f absolute+exact".printf(0.0));
+        backend.set_flag("pause", 1);
+        seeking = false;
+        updating_seek = true;
+        seek_scale.set_value(0.0);
+        updating_seek = false;
         update_time_display(0.0, duration);
     }
 
@@ -220,6 +225,8 @@ private class MpvPlayer : Object, Spit.VideoPlayback.Player {
         volume_item.add(volume_scale);
         toolbar.insert(volume_item, -1);
 
+        toolbar.insert(new Gtk.SeparatorToolItem(), -1);
+
         speed_combo = new Gtk.ComboBoxText();
         for (int i = 0; i < SPEED_LABELS.length; i++)
             speed_combo.append_text(SPEED_LABELS[i]);
@@ -230,6 +237,26 @@ private class MpvPlayer : Object, Spit.VideoPlayback.Player {
         Gtk.ToolItem speed_item = new Gtk.ToolItem();
         speed_item.add(speed_combo);
         toolbar.insert(speed_item, -1);
+
+        toolbar.realize.connect(on_toolbar_realize);
+    }
+
+    private void on_toolbar_realize(Gtk.Widget widget) {
+        lock_play_button_width();
+    }
+
+    private void lock_play_button_width() {
+        Gtk.Requisition play_req;
+        Gtk.Requisition pause_req;
+
+        play_button.set_label(_("Play"));
+        play_button.size_request(out play_req);
+        play_button.set_label(_("Pause"));
+        play_button.size_request(out pause_req);
+
+        play_button.set_size_request(
+            play_req.width > pause_req.width ? play_req.width : pause_req.width, -1);
+        update_play_button();
     }
 
     private static Gtk.Widget volume_icon(bool muted) {
