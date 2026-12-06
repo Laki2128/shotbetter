@@ -318,6 +318,19 @@ the pixels; use **File > Export** if you need a file with the edits applied.
 To rotate or enhance several photos at once, select them in the thumbnail view
 and use the toolbar.
 
+## Playing videos
+
+Double-click a video, press Enter on it, or use **Photos > Play Video**
+(`Ctrl+Y`) to play it inside the Shotbetter window. The player page has a
+control bar for play/pause, stop, seeking, volume, mute and playback speed, and
+the **Video** menu mirrors those actions. Switching away from the page pauses
+playback; **Close** stops it and returns to the library.
+
+The bundled **MPV Video Player** plugin uses the system `libmpv` library and is
+enabled by default. If libmpv is not installed, or the plugin is disabled under
+**Edit > Preferences > Plugins**, Shotbetter falls back to your desktop's
+default video player.
+
 ## Exporting, printing and sharing
 
 **File > Export** (or `Ctrl+Shift+E`) writes copies of the selected photos to a
@@ -375,9 +388,11 @@ If no GTK2 theme is configured, it falls back to a plain default theme.
 **A camera does not appear.** Make sure gPhoto2 can see it. You can test from a
 terminal with `gphoto2 --auto-detect`. Shotbetter uses the same library.
 
-**Videos do not play or thumbnails are missing.** Install the GStreamer 1.0
-good, base and libav plugin packages for your distribution. Video support is
-basic and not as well tested as still-image support.
+**Videos do not play or thumbnails are missing.** Video thumbnails need the
+GStreamer 1.0 good, base and libav plugin packages. In-window playback needs
+the system `libmpv` library (`libmpv2` on Debian) and the **MPV Video Player**
+plugin; otherwise Shotbetter falls back to the default desktop player. Video
+support is basic and not as well tested as still-image support.
 
 **Something crashed.** Shotbetter writes a log to
 `~/.cache/shotbetter/shotbetter.log`. Fatal assertions and crash backtraces

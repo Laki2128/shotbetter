@@ -699,12 +699,7 @@ public abstract class MediaPage : CheckerboardPage {
         if (video == null)
             return;
         
-        try {
-            AppInfo.launch_default_for_uri(video.get_file().get_uri(), null);
-        } catch (Error e) {
-            AppWindow.error_message(_("Shotbetter was unable to play the selected video:\n%s").printf(
-                e.message));
-        }
+        LibraryWindow.get_app().play_video(video);
     }
 
     protected override bool on_app_key_pressed(Gdk.EventKey event) {

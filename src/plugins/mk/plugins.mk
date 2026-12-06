@@ -15,6 +15,7 @@ UNIT_FILES := \
 	AnalysisInterfaces.vala \
 	ViewInterfaces.vala \
 	TransitionsInterfaces.vala \
+	VideoInterfaces.vala \
 	StandardHostInterface.vala \
 	ManifestWidget.vala
 

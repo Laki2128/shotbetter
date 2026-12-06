@@ -166,6 +166,7 @@ public class LibraryWindow : AppWindow {
     // Dynamically added/removed pages
     private Gee.HashMap<Page, PageLayout> page_layouts = new Gee.HashMap<Page, PageLayout>();
     private LibraryPhotoPage photo_page = null;
+    private Library.VideoPlayerPage? video_page = null;
     
     // this is to keep track of cameras which initiate the app
     private static Gee.HashSet<string> initial_camera_uris = new Gee.HashSet<string>();
@@ -1372,6 +1373,63 @@ public class LibraryWindow : AppWindow {
         remove_from_notebook(page);
     }
     
+    /**
+     * Plays a video inside the main window when a video-playback plugin is
+     * available, and falls back to the system default player otherwise.
+     */
+    public void play_video(Video video) {
+        if (video_page != null) {
+            switch_to_page(video_page);
+            video_page.open_video(video);
+
+            return;
+        }
+
+        Spit.VideoPlayback.Descriptor? descriptor = find_video_playback_descriptor();
+        if (descriptor != null) {
+            Spit.VideoPlayback.Player? player = descriptor.create_player(
+                new Plugins.StandardHostInterface(descriptor, "video"));
+            if (player != null) {
+                video_page = new Library.VideoPlayerPage(player);
+                show_transient_page(video_page);
+                video_page.open_video(video);
+
+                return;
+            }
+        }
+
+        play_video_externally(video);
+    }
+
+    public void close_video_page(Library.VideoPlayerPage page) {
+        if (video_page == page)
+            video_page = null;
+
+        close_transient_page(page);
+    }
+
+    private static Spit.VideoPlayback.Descriptor? find_video_playback_descriptor() {
+        Gee.Collection<Spit.Pluggable> pluggables = Plugins.get_pluggables_for_type(
+            typeof(Spit.VideoPlayback.Descriptor), Plugins.compare_pluggable_names);
+        foreach (Spit.Pluggable pluggable in pluggables) {
+            Spit.VideoPlayback.Descriptor? descriptor =
+                pluggable as Spit.VideoPlayback.Descriptor;
+            if (descriptor != null && descriptor.is_available())
+                return descriptor;
+        }
+
+        return null;
+    }
+
+    private static void play_video_externally(Video video) {
+        try {
+            AppInfo.launch_default_for_uri(video.get_file().get_uri(), null);
+        } catch (Error e) {
+            AppWindow.error_message(_("Shotbetter was unable to play the selected video:\n%s").printf(
+                e.message));
+        }
+    }
+
     public void open_photo_by_id(int64 photo_id, bool show_text = false) {
         LibraryPhoto photo = LibraryPhoto.global.fetch(PhotoID(photo_id));
         if (photo == null)

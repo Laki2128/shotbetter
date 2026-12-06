@@ -1,0 +1,34 @@
+<ui>
+
+    <menubar name="MenuBar">
+        <menu name="FileMenu" action="FileMenu">
+            <menuitem name="CloseVideoPlayer" action="CloseVideoPlayer" />
+            <separator />
+            <menuitem name="Quit" action="CommonQuit" />
+        </menu>
+
+        <menu name="VideoMenu" action="VideoMenu">
+            <menuitem name="VideoPlayPause" action="VideoPlayPause" />
+            <menuitem name="VideoStop" action="VideoStop" />
+            <separator />
+            <menuitem name="VideoSeekBack" action="VideoSeekBack" />
+            <menuitem name="VideoSeekForward" action="VideoSeekForward" />
+            <separator />
+            <menuitem name="VideoVolumeUp" action="VideoVolumeUp" />
+            <menuitem name="VideoVolumeDown" action="VideoVolumeDown" />
+            <menuitem name="VideoMute" action="VideoMute" />
+        </menu>
+
+        <menu name="ViewMenu" action="ViewMenu">
+            <menuitem name="Fullscreen" action="CommonFullscreen" />
+        </menu>
+
+        <menu name="HelpMenu" action="HelpMenu">
+            <menuitem name="Contents" action="CommonHelpContents" />
+            <menuitem name="Frequently Asked Questions" action="CommonHelpFAQ" />
+            <separator />
+            <menuitem name="About" action="CommonAbout" />
+        </menu>
+    </menubar>
+
+</ui>

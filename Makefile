@@ -133,7 +133,8 @@ RESOURCE_FILES = \
 	shotbetter.xml \
 	sidebar_default.ui \
 	tags.ui \
-	trash.ui
+	trash.ui \
+	video_player.ui
 
 SYS_INTEGRATION_FILES = \
 	shotbetter.desktop.head \

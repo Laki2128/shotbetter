@@ -350,6 +350,7 @@ private class MyAnalyzer : Object, Spit.Pluggable,
 | `Spit.Transitions.Descriptor` | Slideshow unit | slideshow transition effects |
 | `Spit.MediaAnalysis.Descriptor` | Analysis unit | OCR, labels, faces, embeddings, captions, quality |
 | `Spit.Views.Descriptor` | Library unit | optional sidebar views such as People |
+| `Spit.VideoPlayback.Descriptor` | Library unit | in-window video players |
 
 Core IDs in `Plugins.register_extension_point()` mark bundled plugins as
 enabled by default. The example plugin has no core ID, so it starts disabled.
@@ -604,6 +605,36 @@ per idle callback, so large libraries open without decoding every photo.
 `plugins/shotbetter-transitions/` for three complete implementations. Effects
 must not block and should tolerate skipped/out-of-order frames. The host calls
 `paint()` on the GTK thread.
+
+### 7.4 Video playback
+
+`Spit.VideoPlayback.Descriptor` (in `src/plugins/VideoInterfaces.vala`) lets a
+plugin play videos inside the main window. The host asks enabled providers for
+a `Player`, embeds its widget in a transient page, and forwards the page menu
+commands to it. Providers that cannot start (missing engine, unsupported
+display) return false from `is_available()`; the host then falls back to the
+system video player.
+
+```vala
+public interface Player : Object {
+    public abstract Gtk.Widget get_widget();
+    public abstract void open(string path, string? title);
+    public abstract void close();
+    public abstract void play();
+    public abstract void pause();
+    public abstract void toggle_pause();
+    public abstract void stop();
+    public abstract void seek_relative(double seconds);
+    public abstract void adjust_volume(double delta);
+    public abstract void toggle_mute();
+}
+```
+
+The bundled `plugins/shotbetter-mpv-player/` is the reference implementation.
+It loads the system `libmpv` at runtime with `GModule`, renders into the X11
+window of a `GtkDrawingArea` through mpv's `wid` option, and keeps a GTK control
+bar. Player methods run on the GTK main thread; `close()` must release the
+engine and must be safe to call more than once.
 
 ---
 
