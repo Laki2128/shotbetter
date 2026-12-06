@@ -45,10 +45,17 @@ public class VideoPlayerPage : Page {
         title_label.set_alignment(0, 0.5f);
         header.pack_start(title_label, true, true, 0);
 
-        Gtk.Button close = new Gtk.Button.with_mnemonic(_("_Close"));
+        Gtk.Button close = new Gtk.Button();
+        close.set_image(new Gtk.Image.from_stock(Gtk.Stock.CLOSE, Gtk.IconSize.BUTTON));
+        close.set_relief(Gtk.ReliefStyle.NONE);
+        close.set_tooltip_text(_("Close"));
         close.clicked.connect(on_close_clicked);
         header.pack_end(close, false, false, 0);
         header.show_all();
+    }
+
+    public override Gtk.Toolbar get_toolbar() {
+        return player.get_toolbar();
     }
 
     public override Gtk.Widget? get_page_header() {

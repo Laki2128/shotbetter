@@ -475,8 +475,11 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   comes from the `Spit.VideoPlayback` extension point.
 - `src/plugins/VideoInterfaces.vala` defines the extension point.  A
   `Spit.VideoPlayback.Descriptor` reports `is_available()`, creates a `Player`,
-  and the player owns its control widget.  `Library.init()` registers the
-  extension point with `org.laki.shotbetter.video.mpv` as a core ID.
+  and the player owns its video widget and bottom `Gtk.Toolbar`.  The host
+  overrides `VideoPlayerPage.get_toolbar()` so the player uses the same toolbar
+  slot, size and theme style as the regular library pages.  `Library.init()`
+  registers the extension point with `org.laki.shotbetter.video.mpv` as a core
+  ID.
 - The bundled `plugins/shotbetter-mpv-player/` implements the provider.  It
   loads the system libmpv at runtime with `GModule` (no mpv build dependency or
   headers), sets `wid` to the X11 id of a `GtkDrawingArea`, and uses `vo=x11` so

@@ -30,6 +30,13 @@ public interface Player : Object {
     public abstract Gtk.Widget get_widget();
 
     /**
+     * Returns the control toolbar the host should use as the page's bottom
+     * toolbar.  Keeping the controls in the normal page toolbar gives the
+     * player the same size and theme style as the other library pages.
+     */
+    public abstract Gtk.Toolbar get_toolbar();
+
+    /**
      * Starts playing a local file.  Any previous media is replaced.  The title
      * is for display only and may be null.
      */

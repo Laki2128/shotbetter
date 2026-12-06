@@ -3,8 +3,8 @@
  * The libmpv-backed player widget used by the Shotbetter video player plugin.
  *
  * mpv renders into the X11 window of a GtkDrawingArea (the same technique used
- * by Kino).  The control bar, seek range and property polling stay on the GTK
- * main loop; no mpv event structs cross the Vala boundary.
+ * by Kino).  The control toolbar, seek range and property polling stay on the
+ * GTK main loop; no mpv event structs cross the Vala boundary.
  *
  * This software is licensed under the GNU Lesser General Public License
  * (version 2.1 or later).  See the COPYING file in this distribution.
@@ -12,21 +12,21 @@
 
 private class MpvPlayer : Object, Spit.VideoPlayback.Player {
     private const uint TICK_INTERVAL_MS = 250;
-    private const double SEEK_STEP = 10.0;
-    private const double VOLUME_STEP = 5.0;
     private const double MAX_VOLUME = 100.0;
+    private const int DEFAULT_SPEED_INDEX = 2;
 
     private static double[] SPEED_VALUES = { 0.5, 0.75, 1.0, 1.25, 1.5, 2.0 };
     private static string[] SPEED_LABELS = { "0.5×", "0.75×", "1×", "1.25×", "1.5×", "2×" };
 
     private MpvBackend backend = new MpvBackend();
 
-    private Gtk.VBox root;
+    private Gtk.VBox video_stack;
     private Gtk.EventBox video_box;
     private Gtk.DrawingArea video_area;
     private Gtk.Label status_label;
-    private Gtk.Button play_button;
-    private Gtk.Button mute_button;
+    private Gtk.Toolbar toolbar;
+    private Gtk.ToolButton play_button;
+    private Gtk.ToolButton mute_button;
     private Gtk.HScale seek_scale;
     private Gtk.HScale volume_scale;
     private Gtk.Label time_label;
@@ -45,7 +45,7 @@ private class MpvPlayer : Object, Spit.VideoPlayback.Player {
     private string? pending_path = null;
 
     public MpvPlayer() {
-        root = new Gtk.VBox(false, 0);
+        video_stack = new Gtk.VBox(false, 0);
 
         video_box = new Gtk.EventBox();
         Gdk.Color black = { 0, 0, 0 };
@@ -62,63 +62,13 @@ private class MpvPlayer : Object, Spit.VideoPlayback.Player {
         status_label = new Gtk.Label(_("Video playback is unavailable."));
         status_label.set_no_show_all(true);
 
-        Gtk.VBox video_stack = new Gtk.VBox(false, 0);
         video_stack.pack_start(video_box, true, true, 0);
         video_stack.pack_start(status_label, false, false, 12);
-        root.pack_start(video_stack, true, true, 0);
 
-        Gtk.HBox controls = new Gtk.HBox(false, 6);
-        controls.set_border_width(6);
+        build_toolbar();
 
-        play_button = new Gtk.Button();
-        play_button.set_image(new Gtk.Image.from_stock(Gtk.Stock.MEDIA_PLAY,
-            Gtk.IconSize.BUTTON));
-        play_button.set_tooltip_text(_("Play/Pause"));
-        play_button.clicked.connect(on_play_clicked);
-        controls.pack_start(play_button, false, false, 0);
-
-        Gtk.Button stop_button = new Gtk.Button();
-        stop_button.set_image(new Gtk.Image.from_stock(Gtk.Stock.MEDIA_STOP,
-            Gtk.IconSize.BUTTON));
-        stop_button.set_tooltip_text(_("Stop"));
-        stop_button.clicked.connect(on_stop_clicked);
-        controls.pack_start(stop_button, false, false, 0);
-
-        seek_scale = new Gtk.HScale.with_range(0.0, 1.0, 1.0);
-        seek_scale.set_draw_value(false);
-        seek_scale.set_can_focus(false);
-        seek_scale.value_changed.connect(on_seek_changed);
-        seek_scale.button_press_event.connect(on_seek_pressed);
-        seek_scale.button_release_event.connect(on_seek_released);
-        controls.pack_start(seek_scale, true, true, 0);
-
-        time_label = new Gtk.Label("0:00 / 0:00");
-        time_label.set_size_request(110, -1);
-        controls.pack_start(time_label, false, false, 0);
-
-        mute_button = new Gtk.Button.with_mnemonic(_("_Mute"));
-        mute_button.set_tooltip_text(_("Mute"));
-        mute_button.clicked.connect(on_mute_clicked);
-        controls.pack_start(mute_button, false, false, 0);
-
-        volume_scale = new Gtk.HScale.with_range(0.0, MAX_VOLUME, 1.0);
-        volume_scale.set_draw_value(false);
-        volume_scale.set_can_focus(false);
-        volume_scale.set_size_request(90, -1);
-        volume_scale.set_value(last_volume);
-        volume_scale.value_changed.connect(on_volume_changed);
-        controls.pack_start(volume_scale, false, false, 0);
-
-        speed_combo = new Gtk.ComboBoxText();
-        for (int i = 0; i < SPEED_LABELS.length; i++)
-            speed_combo.append_text(SPEED_LABELS[i]);
-        speed_combo.set_active((int) (SPEED_VALUES.length / 2));
-        speed_combo.set_tooltip_text(_("Playback speed"));
-        speed_combo.changed.connect(on_speed_changed);
-        controls.pack_start(speed_combo, false, false, 0);
-
-        root.pack_start(controls, false, false, 0);
-        root.show_all();
+        video_stack.show_all();
+        toolbar.show_all();
         status_label.hide();
     }
 
@@ -127,7 +77,11 @@ private class MpvPlayer : Object, Spit.VideoPlayback.Player {
     }
 
     public Gtk.Widget get_widget() {
-        return root;
+        return video_stack;
+    }
+
+    public Gtk.Toolbar get_toolbar() {
+        return toolbar;
     }
 
     public void open(string path, string? title) {
@@ -211,6 +165,92 @@ private class MpvPlayer : Object, Spit.VideoPlayback.Player {
         backend.set_flag("mute", muted);
     }
 
+    private void build_toolbar() {
+        toolbar = new Gtk.Toolbar();
+
+        play_button = new Gtk.ToolButton.from_stock(Gtk.Stock.MEDIA_PLAY);
+        play_button.set_label(_("Play"));
+        play_button.set_tooltip_text(_("Play/Pause"));
+        play_button.clicked.connect(on_play_clicked);
+        toolbar.insert(play_button, -1);
+
+        Gtk.ToolButton stop_button = new Gtk.ToolButton.from_stock(Gtk.Stock.MEDIA_STOP);
+        stop_button.set_label(_("Stop"));
+        stop_button.set_tooltip_text(_("Stop"));
+        stop_button.clicked.connect(on_stop_clicked);
+        toolbar.insert(stop_button, -1);
+
+        toolbar.insert(new Gtk.SeparatorToolItem(), -1);
+
+        seek_scale = new Gtk.HScale.with_range(0.0, 1.0, 1.0);
+        seek_scale.set_draw_value(false);
+        seek_scale.set_can_focus(false);
+        seek_scale.value_changed.connect(on_seek_changed);
+        seek_scale.button_press_event.connect(on_seek_pressed);
+        seek_scale.button_release_event.connect(on_seek_released);
+
+        Gtk.ToolItem seek_item = new Gtk.ToolItem();
+        seek_item.set_expand(true);
+        seek_item.add(seek_scale);
+        toolbar.insert(seek_item, -1);
+
+        time_label = new Gtk.Label("0:00 / 0:00");
+        time_label.set_size_request(110, -1);
+
+        Gtk.ToolItem time_item = new Gtk.ToolItem();
+        time_item.add(time_label);
+        toolbar.insert(time_item, -1);
+
+        toolbar.insert(new Gtk.SeparatorToolItem(), -1);
+
+        mute_button = new Gtk.ToolButton(null, _("Mute"));
+        mute_button.set_icon_widget(volume_icon(false));
+        mute_button.set_tooltip_text(_("Mute"));
+        mute_button.clicked.connect(on_mute_clicked);
+        toolbar.insert(mute_button, -1);
+
+        volume_scale = new Gtk.HScale.with_range(0.0, MAX_VOLUME, 1.0);
+        volume_scale.set_draw_value(false);
+        volume_scale.set_can_focus(false);
+        volume_scale.set_size_request(90, -1);
+        volume_scale.set_value(last_volume);
+        volume_scale.value_changed.connect(on_volume_changed);
+
+        Gtk.ToolItem volume_item = new Gtk.ToolItem();
+        volume_item.add(volume_scale);
+        toolbar.insert(volume_item, -1);
+
+        speed_combo = new Gtk.ComboBoxText();
+        for (int i = 0; i < SPEED_LABELS.length; i++)
+            speed_combo.append_text(SPEED_LABELS[i]);
+        speed_combo.set_active(DEFAULT_SPEED_INDEX);
+        speed_combo.set_tooltip_text(_("Playback speed"));
+        speed_combo.changed.connect(on_speed_changed);
+
+        Gtk.ToolItem speed_item = new Gtk.ToolItem();
+        speed_item.add(speed_combo);
+        toolbar.insert(speed_item, -1);
+    }
+
+    private static Gtk.Widget volume_icon(bool muted) {
+        return new Gtk.Image.from_icon_name(
+            muted ? "audio-volume-muted" : "audio-volume-high",
+            Gtk.IconSize.LARGE_TOOLBAR);
+    }
+
+    private void update_play_button() {
+        play_button.set_stock_id(last_paused ? Gtk.Stock.MEDIA_PLAY : Gtk.Stock.MEDIA_PAUSE);
+        play_button.set_label(last_paused ? _("Play") : _("Pause"));
+    }
+
+    private void update_mute_button() {
+        Gtk.Widget icon = volume_icon(last_muted);
+        mute_button.set_icon_widget(icon);
+        icon.show();
+        mute_button.set_label(last_muted ? _("Unmute") : _("Mute"));
+        mute_button.set_tooltip_text(last_muted ? _("Unmute") : _("Mute"));
+    }
+
     private void on_video_realized(Gtk.Widget widget) {
         if (initialized || closed)
             return;
@@ -272,9 +312,7 @@ private class MpvPlayer : Object, Spit.VideoPlayback.Player {
         backend.get_flag("pause", out paused);
         if ((paused != 0) != last_paused) {
             last_paused = (paused != 0);
-            play_button.set_image(new Gtk.Image.from_stock(
-                last_paused ? Gtk.Stock.MEDIA_PLAY : Gtk.Stock.MEDIA_PAUSE,
-                Gtk.IconSize.BUTTON));
+            update_play_button();
         }
 
         int muted = 0;
@@ -282,8 +320,7 @@ private class MpvPlayer : Object, Spit.VideoPlayback.Player {
         bool is_muted = (muted != 0);
         if (is_muted != last_muted) {
             last_muted = is_muted;
-            mute_button.set_label(is_muted ? _("Unmute") : _("Mute"));
-            mute_button.set_tooltip_text(is_muted ? _("Unmute") : _("Mute"));
+            update_mute_button();
         }
 
         double volume = 0.0;

@@ -618,6 +618,7 @@ system video player.
 ```vala
 public interface Player : Object {
     public abstract Gtk.Widget get_widget();
+    public abstract Gtk.Toolbar get_toolbar();
     public abstract void open(string path, string? title);
     public abstract void close();
     public abstract void play();
