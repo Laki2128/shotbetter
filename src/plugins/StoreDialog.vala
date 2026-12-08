@@ -40,6 +40,7 @@ public class StoreDialog : Gtk.Dialog {
     private Gtk.HBox variant_box = new Gtk.HBox(false, 6);
     private Gtk.Label status_label = new Gtk.Label("");
     private Gtk.ProgressBar progress_bar = new Gtk.ProgressBar();
+    private uint progress_pulse_id = 0;
     private Gtk.Button install_button = new Gtk.Button.with_mnemonic(_("_Install"));
     private Gtk.Button remove_button = new Gtk.Button.with_mnemonic(_("_Remove"));
     private Gtk.Button refresh_button = new Gtk.Button.with_mnemonic(_("_Check for Updates"));
@@ -206,6 +207,8 @@ public class StoreDialog : Gtk.Dialog {
 
         set_busy(true);
         status_label.set_text(_("Contacting the plugin store..."));
+        progress_bar.set_text(_("Contacting the plugin store..."));
+        start_progress_pulse();
         model.clear();
         plugins_by_id.clear();
         index = null;
@@ -579,6 +582,7 @@ public class StoreDialog : Gtk.Dialog {
 
     private void set_busy(bool value) {
         busy = value;
+        stop_progress_pulse();
         if (close_button != null)
             close_button.set_sensitive(!value);
         refresh_button.set_sensitive(!value);
@@ -674,9 +678,34 @@ public class StoreDialog : Gtk.Dialog {
     }
 
     private void on_progress(double fraction, string message) {
-        progress_bar.set_fraction(fraction);
-        progress_bar.set_text(message);
         status_label.set_text(message);
+        progress_bar.set_text(message);
+        if (fraction < 0.0) {
+            start_progress_pulse();
+            return;
+        }
+
+        stop_progress_pulse();
+        progress_bar.set_fraction(fraction);
+    }
+
+    private void start_progress_pulse() {
+        if (progress_pulse_id != 0)
+            return;
+
+        progress_bar.pulse();
+        progress_pulse_id = Timeout.add(150, () => {
+            progress_bar.pulse();
+            return true;
+        });
+    }
+
+    private void stop_progress_pulse() {
+        if (progress_pulse_id == 0)
+            return;
+
+        Source.remove(progress_pulse_id);
+        progress_pulse_id = 0;
     }
 
     private void on_install_finished(StorePlugin plugin, bool success, string message) {
