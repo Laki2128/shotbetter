@@ -265,7 +265,7 @@ public class StoreClient : Object {
             ensure_runtime(runtime, store_dir, 0.0, runtime_span);
 
         File downloaded = download_asset(variant.asset, variant.sha256, variant.size,
-            plugin_base, plugin_span, _("Downloading %s").printf(plugin.name));
+            plugin_base, plugin_span, plugin.name);
         report_progress(-1.0, _("Installing %s...").printf(plugin.name));
         File staging = store_dir.get_child(".staging-" + plugin.module_id + "-" +
             get_monotonic_time().to_string());
@@ -330,8 +330,7 @@ public class StoreClient : Object {
         File marker = runtime_marker(runtime, store_dir);
 
         File downloaded = download_asset(runtime.asset, runtime.sha256, runtime.size,
-            progress_base, progress_span,
-            _("Downloading runtime %s").printf(runtime.id));
+            progress_base, progress_span, _("runtime %s").printf(runtime.id));
         report_progress(-1.0, _("Installing runtime %s...").printf(runtime.id));
         File staging = store_dir.get_child(".runtime-staging-" + runtime.id);
         remove_tree(staging);
@@ -357,8 +356,16 @@ public class StoreClient : Object {
         }
     }
 
+    private static string download_message(string label, int64 done, int64 total) {
+        if (total <= 0)
+            return _("Downloading %s: %s").printf(label, GLib.format_size((uint64) done));
+
+        return _("Downloading %s: %s / %s").printf(label,
+            GLib.format_size((uint64) done), GLib.format_size((uint64) total));
+    }
+
     private File download_asset(string name, string sha256, int64 expected_size,
-        double progress_base, double progress_span, string progress_message) throws Error {
+        double progress_base, double progress_span, string progress_label) throws Error {
         if (!is_safe_component(name))
             throw new IOError.FAILED("invalid asset name in the store");
 
@@ -397,7 +404,7 @@ public class StoreClient : Object {
                 if (total > 0) {
                     double fraction = progress_base + progress_span
                         * ((double) done / (double) total);
-                    report_progress(fraction, progress_message);
+                    report_progress(fraction, download_message(progress_label, done, total));
                 }
             }
         } finally {
@@ -409,7 +416,8 @@ public class StoreClient : Object {
         }
 
         if (total > 0)
-            report_progress(progress_base + progress_span, progress_message);
+            report_progress(progress_base + progress_span,
+                download_message(progress_label, done, total));
         if (done > STORE_MAX_ASSET_BYTES)
             throw new IOError.FAILED("download is too large");
 
