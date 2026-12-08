@@ -7,31 +7,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENVDIR="${SHOTBETTER_BUILDENV:-$ROOT/../shotbetter-buildenv}"
-SYSROOT="$ENVDIR/sysroot"
 PREFIX="${PREFIX:-/usr/local}"
 
-if [ ! -x "$ENVDIR/valac" ] || [ ! -d "$SYSROOT" ]; then
-    echo "error: build environment not found at $ENVDIR" >&2
-    echo "Set SHOTBETTER_BUILDENV to the directory containing 'valac' and 'sysroot'." >&2
-    exit 1
-fi
-
-# The bundled pkg-config wrapper uses the system database first and falls
-# back to the old headers/libs in the build environment when needed.
-export PATH="$ENVDIR:$PATH"
-export PKG_CONFIG_PATH="$SYSROOT/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-
-LEGACY_CFLAGS=""
-LEGACY_LDFLAGS=""
-if ! PKG_CONFIG_PATH="$SYSROOT/lib/pkgconfig" /usr/bin/pkg-config --exists libgphoto2 \
-        || ! PKG_CONFIG_PATH="$SYSROOT/lib/pkgconfig" /usr/bin/pkg-config --exists libraw; then
-    LEGACY_CFLAGS="-I$SYSROOT/usr/include"
-    LEGACY_LDFLAGS="-L$SYSROOT/usr/lib/x86_64-linux-gnu"
-fi
-
-CFLAGS="-O2 -g -pipe -Isrc $LEGACY_CFLAGS -I$SYSROOT/include"
-LDFLAGS="-L$SYSROOT/lib $LEGACY_LDFLAGS -lcairo-gobject -Wl,-rpath,'\$\$ORIGIN/lib/shotbetter' -Wl,-rpath,'\$\$ORIGIN/../lib/shotbetter'"
+. "$ROOT/buildenv.sh"
+shotbetter_setup_buildenv "$ROOT" || exit 1
+SYSROOT="$SHOTBETTER_SYSROOT"
 
 # Build the application and its bundled plugins by default.  Pass an explicit
 # make target (for example "clean" or "shotbetter") when only that is wanted.
@@ -44,7 +24,7 @@ if [ "$target" = "test" ]; then
 fi
 
 make -C "$ROOT" "$target" -j"$(nproc)" \
-    VALAC="$ENVDIR/valac" \
+    VALAC="$VALAC" \
     CFLAGS="$CFLAGS" \
     LDFLAGS="$LDFLAGS" \
     PREFIX="$PREFIX" \

@@ -28,4 +28,7 @@ $(PLUGIN_VAPI): $(PLUGIN_INTERFACES) src/plugins/mk/interfaces.mk
 	@mkdir -p $(dir $@)
 	$(VALAC) -c $(VALAFLAGS) -X -DGETTEXT_PACKAGE='"shotbetter"' -X -I. $(foreach pkg,$(PLUGIN_PKG_REQS),--pkg=$(pkg)) --includedir=sdk --vapi=$@ --header=$(basename $@).h $(PLUGIN_INTERFACES)
 	$(foreach src,$(PLUGIN_INTERFACES),`rm $(notdir $(src)).o`)
+	@# valac leaves an unchanged .vapi untouched, which would keep it older
+	@# than its prerequisites and force a rebuild on every later make run.
+	@touch $@
 

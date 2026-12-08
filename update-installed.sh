@@ -58,12 +58,25 @@ if [ -n "$OTHER_INSTANCES" ]; then
 fi
 
 needs_build() {
+    local vapi="$ROOT/sdk/shotbetter-plugin-dev-1.0.vapi"
+
     [ ! -x "$ROOT/shotbetter" ] && return 0
 
     [ -n "$(find "$ROOT/src" "$ROOT/ui" -type f \
         \( -name '*.vala' -o -name '*.ui' -o -name '*.glade' -o -name '*.mk' \) \
         -newer "$ROOT/shotbetter" -print -quit 2>/dev/null)" ] \
-        || [ "$ROOT/Makefile" -nt "$ROOT/shotbetter" ]
+        || [ "$ROOT/Makefile" -nt "$ROOT/shotbetter" ] && return 0
+
+    # The plugin SDK is built by `make all` and is a prerequisite of
+    # `make install`, so a stale SDK would be rebuilt during the root install
+    # step.  Treat it as part of the build when checking freshness.
+    [ ! -f "$vapi" ] && return 0
+    [ -n "$(find "$ROOT/src/plugins" -type f \
+        \( -name '*.vala' -o -name '*.mk' \) -newer "$vapi" -print -quit 2>/dev/null)" ] \
+        && return 0
+    [ "$ROOT/Makefile" -nt "$vapi" ] && return 0
+
+    return 1
 }
 
 if [ "$FORCE_BUILD" -eq 1 ] || needs_build; then
@@ -81,8 +94,16 @@ if [ "$(id -u)" -ne 0 ]; then
     SUDO="sudo"
 fi
 
+# `make install` can still rebuild the plugin SDK when a generated file is
+# older than its sources.  Give it the same legacy toolchain environment as
+# build.sh so the rebuild finds valac instead of a system compiler.
+. "$ROOT/buildenv.sh"
+shotbetter_setup_buildenv "$ROOT" || exit 1
+
 echo "Installing to /usr..."
-$SUDO make -C "$ROOT" install PREFIX=/usr
+$SUDO env PATH="$PATH" PKG_CONFIG_PATH="${PKG_CONFIG_PATH:-}" \
+    CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS" \
+    make -C "$ROOT" install PREFIX=/usr VALAC="$VALAC"
 
 # The old libgee ABI is shipped privately next to the binary.
 if [ -f "$ROOT/lib/shotbetter/libgee.so.2" ]; then
