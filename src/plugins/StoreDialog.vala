@@ -119,7 +119,7 @@ public class StoreDialog : Gtk.Dialog {
         name_column.pack_start(name_renderer, true);
         name_column.add_attribute(name_renderer, "markup", COLUMN_MARKUP);
         name_column.set_expand(true);
-        name_column.set_min_width(250);
+        name_column.set_min_width(220);
         name_column.set_resizable(true);
         view.append_column(name_column);
 
@@ -140,17 +140,19 @@ public class StoreDialog : Gtk.Dialog {
         status_column.pack_start(status_renderer, true);
         status_column.add_attribute(status_renderer, "text", COLUMN_STATUS);
         status_column.set_sizing(Gtk.TreeViewColumnSizing.FIXED);
-        status_column.set_fixed_width(160);
+        status_column.set_fixed_width(150);
         view.append_column(status_column);
 
         Gtk.CellRendererText size_renderer = new Gtk.CellRendererText();
         size_renderer.set_property("xalign", 1.0f);
+        // Keep the right-aligned text clear of the vertical scrollbar.
+        size_renderer.set_property("xpad", 12);
         Gtk.TreeViewColumn size_column = new Gtk.TreeViewColumn();
         size_column.set_title(_("Size"));
         size_column.pack_start(size_renderer, true);
         size_column.add_attribute(size_renderer, "text", COLUMN_SIZE);
         size_column.set_sizing(Gtk.TreeViewColumnSizing.FIXED);
-        size_column.set_fixed_width(90);
+        size_column.set_fixed_width(100);
         size_column.set_alignment(1.0f);
         view.append_column(size_column);
 
