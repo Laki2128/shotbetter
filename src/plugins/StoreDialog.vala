@@ -46,7 +46,7 @@ public class StoreDialog : Gtk.Dialog {
         set_title(_("Plugin Store"));
         set_transient_for(parent);
         set_modal(true);
-        set_default_size(780, 540);
+        set_default_size(980, 600);
         set_border_width(0);
         add_button(Gtk.Stock.CLOSE, Gtk.ResponseType.CLOSE);
         close_button = (Gtk.Button) get_widget_for_response(Gtk.ResponseType.CLOSE);
@@ -62,6 +62,7 @@ public class StoreDialog : Gtk.Dialog {
         box.pack_start(toolbar, false, false, 0);
 
         Gtk.HPaned paned = new Gtk.HPaned();
+        paned.set_position(600);
         box.pack_start(paned, true, true, 0);
 
         Gtk.ScrolledWindow list_window = new Gtk.ScrolledWindow(null, null);
@@ -115,6 +116,8 @@ public class StoreDialog : Gtk.Dialog {
         name_column.pack_start(name_renderer, true);
         name_column.add_attribute(name_renderer, "text", COLUMN_NAME);
         name_column.set_expand(true);
+        name_column.set_min_width(230);
+        name_column.set_resizable(true);
         view.append_column(name_column);
 
         Gtk.CellRendererText version_renderer = new Gtk.CellRendererText();
@@ -122,20 +125,29 @@ public class StoreDialog : Gtk.Dialog {
         version_column.set_title(_("Version"));
         version_column.pack_start(version_renderer, false);
         version_column.add_attribute(version_renderer, "text", COLUMN_VERSION);
+        version_column.set_min_width(90);
+        version_column.set_resizable(true);
         view.append_column(version_column);
 
         Gtk.CellRendererText status_renderer = new Gtk.CellRendererText();
+        status_renderer.set_property("ellipsize", Pango.EllipsizeMode.END);
         Gtk.TreeViewColumn status_column = new Gtk.TreeViewColumn();
         status_column.set_title(_("Status"));
         status_column.pack_start(status_renderer, false);
         status_column.add_attribute(status_renderer, "text", COLUMN_STATUS);
+        status_column.set_min_width(160);
+        status_column.set_resizable(true);
         view.append_column(status_column);
 
         Gtk.CellRendererText size_renderer = new Gtk.CellRendererText();
+        size_renderer.set_property("xalign", 1.0f);
         Gtk.TreeViewColumn size_column = new Gtk.TreeViewColumn();
         size_column.set_title(_("Size"));
         size_column.pack_start(size_renderer, false);
         size_column.add_attribute(size_renderer, "text", COLUMN_SIZE);
+        size_column.set_min_width(80);
+        size_column.set_resizable(true);
+        size_column.set_alignment(1.0f);
         view.append_column(size_column);
 
         filter = new Gtk.TreeModelFilter(model, null);
@@ -465,6 +477,16 @@ public class StoreDialog : Gtk.Dialog {
         variant_combo.set_active(recommended_index);
         updating_variants = false;
 
+        update_variant_detail();
+    }
+
+    private void update_variant_detail() {
+        StorePlugin? plugin = selected_plugin();
+        if (plugin == null) {
+            detail_label.set_text("");
+            return;
+        }
+
         StringBuilder detail = new StringBuilder();
         if (!is_string_empty(plugin.extension_point))
             detail.append(_("Category: %s\n").printf(plugin.extension_point));
@@ -483,7 +505,11 @@ public class StoreDialog : Gtk.Dialog {
     }
 
     private void clear_variants() {
-        while (variant_combo.get_active() >= 0)
+        // Remove by row count, not by the active index: removing the active
+        // row can reset the index to -1 while other rows are still present,
+        // which used to leave stale entries behind on every selection.
+        Gtk.TreeModel? combo_model = variant_combo.get_model();
+        while (combo_model != null && combo_model.iter_n_children(null) > 0)
             variant_combo.remove(0);
     }
 
@@ -491,7 +517,8 @@ public class StoreDialog : Gtk.Dialog {
         if (updating_variants)
             return;
 
-        update_detail();
+        update_variant_detail();
+        update_buttons();
     }
 
     private StoreVariant? active_variant(StorePlugin plugin) {

@@ -229,16 +229,39 @@ public class StoreClient : Object {
         if (!store_dir.query_exists(null))
             store_dir.make_directory_with_parents(null);
 
+        StoreRuntime? runtime = null;
+        bool needs_runtime = false;
         if (variant.runtime != null) {
-            StoreRuntime? runtime = current_index().get_runtime(variant.runtime);
+            runtime = current_index().get_runtime(variant.runtime);
             if (runtime == null)
                 throw new IOError.NOT_FOUND("runtime %s is not listed in the store".printf(
                     variant.runtime));
 
-            ensure_runtime(runtime, store_dir);
+            needs_runtime = !runtime_installed(runtime, store_dir);
         }
 
-        File downloaded = download_asset(variant.asset, variant.sha256, variant.size);
+        // Spread the progress over everything that will be downloaded so the
+        // bar does not restart from zero when the runtime asset finishes.
+        double runtime_span = 0.0;
+        double plugin_base = 0.0;
+        double plugin_span = 1.0;
+        if (needs_runtime && runtime != null) {
+            int64 runtime_size = (runtime.size > 0) ? runtime.size : 0;
+            int64 plugin_size = (variant.size > 0) ? variant.size : 0;
+            if (runtime_size > 0 && plugin_size > 0) {
+                runtime_span = (double) runtime_size / (double) (runtime_size + plugin_size);
+            } else {
+                runtime_span = 0.5;
+            }
+            plugin_base = runtime_span;
+            plugin_span = 1.0 - runtime_span;
+        }
+
+        if (needs_runtime && runtime != null)
+            ensure_runtime(runtime, store_dir, 0.0, runtime_span);
+
+        File downloaded = download_asset(variant.asset, variant.sha256, variant.size,
+            plugin_base, plugin_span);
         File staging = store_dir.get_child(".staging-" + plugin.module_id + "-" +
             get_monotonic_time().to_string());
         remove_tree(staging);
@@ -273,23 +296,40 @@ public class StoreClient : Object {
     }
 
     private void report_progress(double fraction, string message) {
+        double value = fraction;
+        if (value < 0.0)
+            value = 0.0;
+        else if (value > 1.0)
+            value = 1.0;
+
         Idle.add(() => {
-            progress(fraction, message);
+            progress(value, message);
             return false;
         });
     }
 
-    private void ensure_runtime(StoreRuntime runtime, File store_dir) throws Error {
+    private static File runtime_marker(StoreRuntime runtime, File store_dir) {
+        return store_dir.get_child(".runtime").get_child(runtime.id).get_child(".installed");
+    }
+
+    private static bool runtime_installed(StoreRuntime runtime, File store_dir) {
+        return runtime_marker(runtime, store_dir).query_exists(null);
+    }
+
+    private void ensure_runtime(StoreRuntime runtime, File store_dir,
+        double progress_base, double progress_span) throws Error {
         if (!is_safe_component(runtime.id))
             throw new IOError.FAILED("invalid runtime id in the store");
 
-        File runtime_dir = store_dir.get_child(".runtime").get_child(runtime.id);
-        File marker = runtime_dir.get_child(".installed");
-        if (marker.query_exists(null))
+        if (runtime_installed(runtime, store_dir))
             return;
 
-        report_progress(0.0, _("Downloading runtime %s").printf(runtime.id));
-        File downloaded = download_asset(runtime.asset, runtime.sha256, runtime.size);
+        File runtime_dir = store_dir.get_child(".runtime").get_child(runtime.id);
+        File marker = runtime_marker(runtime, store_dir);
+
+        report_progress(progress_base, _("Downloading runtime %s").printf(runtime.id));
+        File downloaded = download_asset(runtime.asset, runtime.sha256, runtime.size,
+            progress_base, progress_span);
         File staging = store_dir.get_child(".runtime-staging-" + runtime.id);
         remove_tree(staging);
         staging.make_directory_with_parents(null);
@@ -314,7 +354,8 @@ public class StoreClient : Object {
         }
     }
 
-    private File download_asset(string name, string sha256, int64 expected_size) throws Error {
+    private File download_asset(string name, string sha256, int64 expected_size,
+        double progress_base, double progress_span) throws Error {
         if (!is_safe_component(name))
             throw new IOError.FAILED("invalid asset name in the store");
 
@@ -350,8 +391,11 @@ public class StoreClient : Object {
             while ((count = input.read(buffer, null)) > 0) {
                 output.write(buffer[0:(size_t) count], null);
                 done += count;
-                if (total > 0)
-                    report_progress((double) done / (double) total, _("Downloading %s").printf(name));
+                if (total > 0) {
+                    double fraction = progress_base + progress_span
+                        * ((double) done / (double) total);
+                    report_progress(fraction, _("Downloading %s").printf(name));
+                }
             }
         } finally {
             try {
