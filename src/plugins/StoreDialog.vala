@@ -18,6 +18,7 @@ public class StoreDialog : Gtk.Dialog {
     private const int COLUMN_VERSION = 2;
     private const int COLUMN_STATUS = 3;
     private const int COLUMN_SIZE = 4;
+    private const int COLUMN_MARKUP = 5;
 
     private StoreClient client = new StoreClient();
     private StoreIndex? index = null;
@@ -27,14 +28,16 @@ public class StoreDialog : Gtk.Dialog {
     private bool busy = false;
     private bool updating_variants = false;
 
-    private Gtk.ListStore model = new Gtk.ListStore(5,
-        typeof(string), typeof(string), typeof(string), typeof(string), typeof(string));
+    private Gtk.ListStore model = new Gtk.ListStore(6,
+        typeof(string), typeof(string), typeof(string), typeof(string), typeof(string),
+        typeof(string));
     private Gtk.TreeView view = new Gtk.TreeView();
     private Gtk.TreeModelFilter? filter = null;
     private Gtk.Entry search_entry = new Gtk.Entry();
     private Gtk.Label description_label = new Gtk.Label("");
     private Gtk.Label detail_label = new Gtk.Label("");
     private Gtk.ComboBoxText variant_combo = new Gtk.ComboBoxText();
+    private Gtk.HBox variant_box = new Gtk.HBox(false, 6);
     private Gtk.Label status_label = new Gtk.Label("");
     private Gtk.ProgressBar progress_bar = new Gtk.ProgressBar();
     private Gtk.Button install_button = new Gtk.Button.with_mnemonic(_("_Install"));
@@ -90,14 +93,13 @@ public class StoreDialog : Gtk.Dialog {
         details_window.add_with_viewport(detail_box);
         details.pack_start(details_window, true, true, 0);
 
-        Gtk.HBox variant_box = new Gtk.HBox(false, 6);
         variant_box.pack_start(new Gtk.Label(_("Download:")), false, false, 0);
         variant_box.pack_start(variant_combo, true, true, 0);
         details.pack_start(variant_box, false, false, 0);
 
         Gtk.HBox buttons = new Gtk.HBox(false, 6);
-        buttons.pack_start(install_button, false, false, 0);
-        buttons.pack_start(remove_button, false, false, 0);
+        buttons.pack_end(remove_button, false, false, 0);
+        buttons.pack_end(install_button, false, false, 0);
         details.pack_start(buttons, false, false, 0);
 
         paned.pack2(details, true, false);
@@ -111,42 +113,44 @@ public class StoreDialog : Gtk.Dialog {
         // Columns
         Gtk.CellRendererText name_renderer = new Gtk.CellRendererText();
         name_renderer.set_property("ellipsize", Pango.EllipsizeMode.END);
+        name_renderer.set_property("ypad", 5);
         Gtk.TreeViewColumn name_column = new Gtk.TreeViewColumn();
         name_column.set_title(_("Plugin"));
         name_column.pack_start(name_renderer, true);
-        name_column.add_attribute(name_renderer, "text", COLUMN_NAME);
+        name_column.add_attribute(name_renderer, "markup", COLUMN_MARKUP);
         name_column.set_expand(true);
-        name_column.set_min_width(230);
+        name_column.set_min_width(250);
         name_column.set_resizable(true);
         view.append_column(name_column);
 
         Gtk.CellRendererText version_renderer = new Gtk.CellRendererText();
+        version_renderer.set_property("xalign", 0.5f);
         Gtk.TreeViewColumn version_column = new Gtk.TreeViewColumn();
         version_column.set_title(_("Version"));
-        version_column.pack_start(version_renderer, false);
+        version_column.pack_start(version_renderer, true);
         version_column.add_attribute(version_renderer, "text", COLUMN_VERSION);
-        version_column.set_min_width(90);
-        version_column.set_resizable(true);
+        version_column.set_sizing(Gtk.TreeViewColumnSizing.FIXED);
+        version_column.set_fixed_width(80);
         view.append_column(version_column);
 
         Gtk.CellRendererText status_renderer = new Gtk.CellRendererText();
         status_renderer.set_property("ellipsize", Pango.EllipsizeMode.END);
         Gtk.TreeViewColumn status_column = new Gtk.TreeViewColumn();
         status_column.set_title(_("Status"));
-        status_column.pack_start(status_renderer, false);
+        status_column.pack_start(status_renderer, true);
         status_column.add_attribute(status_renderer, "text", COLUMN_STATUS);
-        status_column.set_min_width(160);
-        status_column.set_resizable(true);
+        status_column.set_sizing(Gtk.TreeViewColumnSizing.FIXED);
+        status_column.set_fixed_width(160);
         view.append_column(status_column);
 
         Gtk.CellRendererText size_renderer = new Gtk.CellRendererText();
         size_renderer.set_property("xalign", 1.0f);
         Gtk.TreeViewColumn size_column = new Gtk.TreeViewColumn();
         size_column.set_title(_("Size"));
-        size_column.pack_start(size_renderer, false);
+        size_column.pack_start(size_renderer, true);
         size_column.add_attribute(size_renderer, "text", COLUMN_SIZE);
-        size_column.set_min_width(80);
-        size_column.set_resizable(true);
+        size_column.set_sizing(Gtk.TreeViewColumnSizing.FIXED);
+        size_column.set_fixed_width(90);
         size_column.set_alignment(1.0f);
         view.append_column(size_column);
 
@@ -174,6 +178,7 @@ public class StoreDialog : Gtk.Dialog {
         client.remove_finished.connect(on_remove_finished);
 
         show_all();
+        variant_box.set_visible(false);
         set_busy(false);
         refresh();
     }
@@ -241,6 +246,11 @@ public class StoreDialog : Gtk.Dialog {
 
         foreach (StorePlugin plugin in sorted) {
             plugins_by_id.set(plugin.id, plugin);
+
+            string markup = "<b>%s</b>".printf(Markup.escape_text(plugin.name));
+            if (!is_string_empty(plugin.summary))
+                markup += "\n" + Markup.escape_text(plugin.summary);
+
             Gtk.TreeIter iter;
             model.append(out iter);
             model.set(iter,
@@ -248,12 +258,16 @@ public class StoreDialog : Gtk.Dialog {
                 COLUMN_NAME, plugin.name,
                 COLUMN_VERSION, plugin.version,
                 COLUMN_STATUS, status_for(plugin),
-                COLUMN_SIZE, size_for(plugin));
+                COLUMN_SIZE, size_for(plugin),
+                COLUMN_MARKUP, markup);
         }
 
         set_busy(false);
         status_label.set_text(ngettext("%d plugin available", "%d plugins available",
             (ulong) sorted.length).printf(sorted.length));
+
+        if (sorted.length > 0)
+            view.get_selection().select_path(new Gtk.TreePath.from_string("0"));
         update_buttons();
     }
 
@@ -432,9 +446,11 @@ public class StoreDialog : Gtk.Dialog {
         Gtk.TreeIter iter;
         if (!selection.get_selected(out selected_model, out iter)) {
             selected_id = null;
-            description_label.set_text("");
+            description_label.set_markup("<i>%s</i>".printf(
+                Markup.escape_text(_("Select a plugin to see its details."))));
             detail_label.set_text("");
             clear_variants();
+            variant_box.set_visible(false);
             update_buttons();
             return;
         }
@@ -449,13 +465,15 @@ public class StoreDialog : Gtk.Dialog {
     private void update_detail() {
         StorePlugin? plugin = selected_plugin();
         if (plugin == null) {
-            description_label.set_text("");
+            description_label.set_markup("<i>%s</i>".printf(
+                Markup.escape_text(_("Select a plugin to see its details."))));
             detail_label.set_text("");
             clear_variants();
+            variant_box.set_visible(false);
             return;
         }
 
-        string text = "<b>%s</b>  <small>%s</small>\n\n%s".printf(
+        string text = "<span size=\"large\"><b>%s</b></span>  <small>%s</small>\n\n%s".printf(
             Markup.escape_text(plugin.name),
             Markup.escape_text(plugin.version),
             Markup.escape_text(plugin.description));
@@ -463,13 +481,15 @@ public class StoreDialog : Gtk.Dialog {
 
         updating_variants = true;
         clear_variants();
+        variant_box.set_visible(plugin.variants.length > 1);
         StoreVariant? recommended = recommended_variant(plugin);
         int recommended_index = 0;
         for (int i = 0; i < plugin.variants.length; i++) {
             StoreVariant variant = plugin.variants[i];
             string label = variant.label;
             if (variant == recommended) {
-                label += _(" (recommended)");
+                if (plugin.variants.length > 1)
+                    label += _(" (recommended)");
                 recommended_index = i;
             }
             variant_combo.append_text(label);
@@ -488,20 +508,28 @@ public class StoreDialog : Gtk.Dialog {
         }
 
         StringBuilder detail = new StringBuilder();
-        if (!is_string_empty(plugin.extension_point))
-            detail.append(_("Category: %s\n").printf(plugin.extension_point));
-        if (!is_string_empty(plugin.license))
-            detail.append(_("License: %s\n").printf(plugin.license));
+        if (!is_string_empty(plugin.extension_point)) {
+            detail.append("<b>%s</b> %s\n".printf(_("Category:"),
+                Markup.escape_text(plugin.extension_point)));
+        }
+        if (!is_string_empty(plugin.license)) {
+            detail.append("<b>%s</b> %s\n".printf(_("License:"),
+                Markup.escape_text(plugin.license)));
+        }
 
         StoreVariant? active = active_variant(plugin);
-        if (active != null && active.system_requires.length > 0)
-            detail.append(_("Needs: %s\n").printf(requirement_description(active)));
+        if (active != null && active.system_requires.length > 0) {
+            detail.append("<b>%s</b> %s\n".printf(_("Needs:"),
+                Markup.escape_text(requirement_description(active))));
+        }
 
         string? installed = StoreClient.installed_version(plugin.module_id);
-        if (installed != null)
-            detail.append(_("Installed version: %s\n").printf(installed));
+        if (installed != null) {
+            detail.append("<b>%s</b> %s\n".printf(_("Installed version:"),
+                Markup.escape_text(installed)));
+        }
 
-        detail_label.set_text(detail.str);
+        detail_label.set_markup(detail.str);
     }
 
     private void clear_variants() {
