@@ -18,21 +18,10 @@
 *.log
 /dist/
 /lib/
-# Plugin build products
-/plugins/*/*.c
-/plugins/*/*.o
-/plugins/*/*.so
-/plugins/*/.stamp
-/faced/shotbetter-faced
-/faced/models/
-/labeld/shotbetter-labeld
-/labeld/*.o
-/ocrd/shotbetter-ocrd
-/ocrd/*.o
-/ocrd/models/
+# Plugin SDK build products
+/sdk/
 /tools/__pycache__/
 /tests/fixtures/__pycache__/
-/plugins/shotbetter-plugin-dev-1.0.*
 /tests/build/
 /.runner
 .opencode/agents/ocr-runner.md

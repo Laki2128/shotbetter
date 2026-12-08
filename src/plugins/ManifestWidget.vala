@@ -33,6 +33,12 @@ public class ManifestWidgetMediator {
         }
     }
 
+    private Gtk.Button browse_button {
+        get {
+            return builder.get_object("browse-plugins-button") as Gtk.Button;
+        }
+    }
+
     private Gtk.ScrolledWindow list_bin {
         get {
             return builder.get_object("plugin-list-scrolled-window") as Gtk.ScrolledWindow;
@@ -54,6 +60,7 @@ public class ManifestWidgetMediator {
 
         about_button.clicked.connect(on_about);
         settings_button.clicked.connect(on_settings);
+        browse_button.clicked.connect(on_browse);
         list.get_selection().changed.connect(on_selection_changed);
 
         add_exclusivity_note();
@@ -93,7 +100,18 @@ public class ManifestWidgetMediator {
     ~ManifestWidgetMediator() {
         about_button.clicked.disconnect(on_about);
         settings_button.clicked.disconnect(on_settings);
+        browse_button.clicked.disconnect(on_browse);
         list.get_selection().changed.disconnect(on_selection_changed);
+    }
+
+    private void on_browse() {
+        StoreDialog dialog = new StoreDialog(browse_button.get_toplevel() as Gtk.Window);
+        dialog.changed.connect(() => {
+            list.reload();
+            update_button_sensitivity();
+        });
+        dialog.run();
+        dialog.destroy();
     }
 
     private void on_about() {
@@ -267,6 +285,11 @@ private class ManifestListView : Gtk.TreeView {
 
         row_activated.connect(on_row_activated);
 
+        reload();
+    }
+
+    public void reload() {
+        store.clear();
         Gtk.IconTheme icon_theme = Resources.get_icon_theme_engine();
 
         // create a list of plugins (sorted by name) that are separated by extension points (sorted

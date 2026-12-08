@@ -38,7 +38,6 @@ DEFINES := _PREFIX='"$(PREFIX)"' _VERSION='"$(VERSION)"' GETTEXT_PACKAGE='"$(GET
 EXPORT_FLAGS = -export-dynamic
 
 include units.mk
-include plugins/plugins.mk
 
 UNUNITIZED_SRC_FILES = \
 	main.vala \
@@ -275,6 +274,7 @@ EXT_PKGS = \
 	json-glib-1.0 \
 	libexif \
 	libgphoto2 \
+	libsoup-3.0 \
 	libxml-2.0 \
 	sqlite3
 
@@ -306,6 +306,7 @@ EXT_PKG_VERSIONS = \
 	json-glib-1.0 >= 1.0 \
 	libexif >= 0.6.16 \
 	libgphoto2 >= 2.4.2 \
+	libsoup-3.0 >= 3.0 \
 	libxml-2.0 >= 2.6.32 \
 	sqlite3 >= 3.5.9
 
@@ -342,18 +343,31 @@ UNITIZE_ENTRIES := $(foreach unit,$(APP_UNITS),$(UNITIZE_DIR)/_$(unit)_unitize_e
 UNITIZE_INITS := $(foreach nm,$(UNIT_NAMESPACES),$(UNITIZE_DIR)/_$(nm)Internals.vala)
 UNITIZE_STAMP := $(UNITIZE_DIR)/.unitized
 
-PLUGINS_DIR := plugins
-PLUGINS_SO := $(foreach plugin,$(PLUGINS),$(PLUGINS_DIR)/$(plugin)/$(plugin).so)
-EXTRA_PLUGINS_SO := $(foreach plugin,$(EXTRA_PLUGINS),$(PLUGINS_DIR)/$(plugin)/$(plugin).so)
-FACED_BIN := faced/shotbetter-faced
-FACED_MODEL_DIR := faced/models
-FACED_FILES := faced/Makefile faced/README.md faced/shotbetter-faced.cpp
-LABELD_BIN := labeld/shotbetter-labeld
-LABELD_FILES := labeld/Makefile labeld/README.md labeld/shotbetter-labeld.cpp \
-	labeld/clip_tokenizer.cpp labeld/clip_tokenizer.h labeld/json_lite.h \
-	labeld/tests/run-tokenizer-test.sh labeld/tests/tokenizer_reference.json
-OCRD_BIN := ocrd/shotbetter-ocrd
-OCRD_FILES := ocrd/Makefile ocrd/README.md ocrd/shotbetter-ocrd.cpp ocrd/json_lite.h
+# Plugins are no longer built or installed by this repository.  They live in
+# the separate shotbetter-plugins repository and are installed by the
+# in-application plugin store under the user plugin directory.  These names
+# are removed from old system installs so an upgraded tree does not load stale
+# copies before the store has installed anything.
+REMOVED_PLUGIN_FILES := \
+	shotbetter-face-detection.so \
+	shotbetter-people.so \
+	shotbetter-face-helper \
+	shotbetter-ocr.so \
+	shotbetter-labels.so \
+	shotbetter-undated.so \
+	shotbetter-example.so \
+	shotbetter-transitions.so \
+	shotbetter-transitions.png \
+	shotbetter-find-duplicates.so \
+	shotbetter-face-analysis.so \
+	shotbetter-label-analysis.so \
+	shotbetter-mpv-player.so \
+	shotbetter-ocr-onnx.so \
+	shotbetter-ocr-tesseract.so \
+	shotbetter-faced \
+	shotbetter-labeld \
+	shotbetter-ocrd
+
 DATA_LABEL_FILES := data/labels/vocabulary.json
 
 # Bundled plugins that older installs left behind.  A package manager removes
@@ -368,7 +382,6 @@ LEGACY_PLUGIN_FILES := \
 	shotbetter-labels.so \
 	shotbetter-undated.so \
 	shotbetter-example.so
-PLUGINS_DIST_FILES := `$(MAKE) --directory=plugins --no-print-directory listfiles`
 
 THUMBNAILER_DIR := thumbnailer
 THUMBNAILER_BIN := $(THUMBNAILER_DIR)/$(PROGRAM_THUMBNAILER)
@@ -400,8 +413,7 @@ DIST_FILES = Makefile configure chkver $(EXPANDED_DIST_SRC_FILES) $(EXPANDED_VAP
 	$(EXPANDED_SYS_INTEGRATION_FILES) $(EXPANDED_CORE_PO_FILES) $(EXPANDED_EXTRAS_PO_FILES) \
 	po/shotbetter-core/shotbetter.pot po/shotbetter-extras/shotbetter-extras.pot libraw-config \
 	$(EXPANDED_HELP_FILES) $(EXPANDED_HELP_IMAGES) apport/shotbetter.py $(UNIT_RESOURCES) $(UNIT_MKS) \
-	unitize.mk units.mk $(PC_INPUT) $(PLUGINS_DIST_FILES) $(FACED_FILES) $(LABELD_FILES) $(OCRD_FILES) \
-	$(DATA_LABEL_FILES) \
+	unitize.mk units.mk $(PC_INPUT) $(DATA_LABEL_FILES) \
 	$(EXPANDED_THUMBNAILER_SRC_FILES)
 	
 
@@ -409,8 +421,6 @@ DIST_TAR = $(PROGRAM)-$(VERSION).tar
 DIST_TAR_BZ2 = $(DIST_TAR).bz2
 DIST_TAR_GZ = $(DIST_TAR).gz
 PACKAGE_ORIG_GZ = $(PROGRAM)_`parsechangelog | grep Version | sed 's/.*: //'`.orig.tar.gz
-
-VALAFLAGS := $(VALAFLAGS) --vapidir=plugins/
 
 ifdef ENABLE_TESTS
 VALAFLAGS := $(VALAFLAGS) --vapi=libshotbetter.vapi --define=ENABLE_TESTS 
@@ -461,19 +471,19 @@ endef
 all: pkgcheck
 
 ifdef ENABLE_BUILD_FOR_GLADE
-all: $(PLUGINS_DIR) lib$(PROGRAM).so $(PROGRAM) $(PC_FILE)
+all: lib$(PROGRAM).so $(PROGRAM) $(PC_FILE)
 else
 ifdef ENABLE_TESTS
-all: $(PLUGINS_DIR) $(PROGRAM) $(PC_FILE)
+all: $(PROGRAM) $(PC_FILE)
 
 valadate_check: 
 	$(call check_valadate_version)
 
-check-valadate: valadate_check $(PLUGINS_DIR) lib$(PROGRAM).so $(PROGRAM) $(PC_FILE)
+check-valadate: valadate_check $(PLUGIN_VAPI) $(PLUGIN_HEADER) $(PLUGIN_DEPS) lib$(PROGRAM).so $(PROGRAM) $(PC_FILE)
 	valadate -L shotbetter --dir=vapi --dir=. --verbose-search -f src/libshotbetter.vapi
 
 else
-all: $(PLUGINS_DIR) $(PROGRAM) $(PC_FILE)
+all: $(PROGRAM) $(PC_FILE)
 endif
 endif
 
@@ -494,6 +504,12 @@ check-all: check check-integration
 
 
 include src/plugins/mk/interfaces.mk
+
+# The plugin SDK is built with the application even though the plugin sources
+# now live in a separate repository.
+.PHONY: sdk
+sdk: $(PLUGIN_VAPI) $(PLUGIN_HEADER) $(PLUGIN_DEPS)
+all: sdk
 
 $(LANG_STAMP): $(EXPANDED_CORE_PO_FILES) $(EXPANDED_EXTRAS_PO_FILES)
 	@$(foreach po,$(CORE_SUPPORTED_LANGUAGES),`mkdir -p $(LOCAL_LANG_DIR)/$(po)/LC_MESSAGES ; \
@@ -517,12 +533,6 @@ clean:
 	rm -f $(PLUGIN_VAPI)
 	rm -f $(PLUGIN_HEADER)
 	rm -f $(PLUGIN_DEPS)
-	rm -f $(PLUGINS_SO)
-	rm -f $(EXTRA_PLUGINS_SO)
-	@$(MAKE) --directory=plugins clean
-	@$(MAKE) --directory=faced clean
-	@$(MAKE) --directory=labeld clean
-	@$(MAKE) --directory=ocrd clean
 	rm -f $(PC_FILE)
 
 cleantemps:
@@ -551,10 +561,9 @@ distclean: clean
 	rm -f configure.mk
 	rm -f $(DIST_TAR_BZ2)
 	rm -f $(DIST_TAR_GZ)
-	@$(MAKE) --directory=plugins distclean
 
 .PHONY: install
-install:
+install: $(PLUGIN_VAPI) $(PLUGIN_HEADER) $(PLUGIN_DEPS) $(PC_FILE)
 	cp misc/shotbetter.desktop.head misc/shotbetter.desktop
 	cp misc/shotbetter-viewer.desktop.head misc/shotbetter-viewer.desktop
 	$(foreach lang,$(CORE_SUPPORTED_LANGUAGES), echo X-GNOME-FullName[$(lang)]=`TEXTDOMAINDIR=locale-langpack \
@@ -611,36 +620,12 @@ endif
 		$(SYSTEM_LANG_DIR)/$(lang)/LC_MESSAGES/shotbetter-extras.mo`)
 ifndef DISABLE_PLUGINS_INSTALL
 	mkdir -p $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
-	$(foreach plugin,$(LEGACY_PLUGIN_FILES),rm -f $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin/$(plugin);)
-	$(INSTALL_PROGRAM) $(PLUGINS_SO) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
-ifneq ($(wildcard $(FACED_BIN)),)
-	$(INSTALL_PROGRAM) $(FACED_BIN) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
+	$(foreach plugin,$(REMOVED_PLUGIN_FILES),rm -f $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin/$(plugin);)
+	-rmdir $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin 2>/dev/null || true
 endif
-ifneq ($(wildcard $(LABELD_BIN)),)
-	$(INSTALL_PROGRAM) $(LABELD_BIN) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
-endif
-ifneq ($(wildcard $(OCRD_BIN)),)
-	$(INSTALL_PROGRAM) $(OCRD_BIN) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
-endif
-ifneq ($(wildcard $(FACED_MODEL_DIR)/*.onnx),)
-	mkdir -p $(DESTDIR)$(PREFIX)/share/shotbetter/models/faces
-	$(INSTALL_DATA) $(FACED_MODEL_DIR)/*.onnx $(DESTDIR)$(PREFIX)/share/shotbetter/models/faces
-endif
-ifneq ($(strip $(PLUGINS_RC)),)
-	$(INSTALL_DATA) $(PLUGINS_RC) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
-endif
-ifndef DISABLE_EXTRA_PLUGINS_INSTALL
-ifneq ($(strip $(EXTRA_PLUGINS_SO)),)
-	$(INSTALL_PROGRAM) $(EXTRA_PLUGINS_SO) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
-endif
-ifneq ($(strip $(EXTRA_PLUGINS_RC)),)
-	$(INSTALL_DATA) $(EXTRA_PLUGINS_RC) $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
-endif
-endif
-endif
-ifdef INSTALL_HEADERS
-	mkdir -p $(DESTDIR)$(PREFIX)/include/shotbetter/plugins
-	$(INSTALL_DATA) $(PLUGIN_HEADER) $(DESTDIR)$(PREFIX)/include/shotbetter/plugins
+ifndef DISABLE_SDK_INSTALL
+	mkdir -p $(DESTDIR)$(PREFIX)/include/shotbetter/sdk
+	$(INSTALL_DATA) $(PLUGIN_HEADER) $(DESTDIR)$(PREFIX)/include/shotbetter/sdk
 	mkdir -p $(DESTDIR)$(PREFIX)/share/vala/vapi
 	$(INSTALL_DATA) $(PLUGIN_VAPI) $(DESTDIR)$(PREFIX)/share/vala/vapi
 	$(INSTALL_DATA) $(PLUGIN_DEPS) $(DESTDIR)$(PREFIX)/share/vala/vapi
@@ -671,7 +656,7 @@ endif
 ifndef DISABLE_PLUGINS_INSTALL
 	rm -rf $(DESTDIR)$(PREFIX)/$(LIB)/shotbetter/plugins/builtin
 endif
-ifdef INSTALL_HEADERS
+ifndef DISABLE_SDK_INSTALL
 	rm -rf $(DESTDIR)$(PREFIX)/include/shotbetter
 	rm -f $(foreach vapi,$(PLUGIN_VAPI),$(DESTDIR)$(PREFIX)/share/vala/vapi/$(notdir $(vapi)))
 	rm -f $(foreach dep,$(PLUGIN_DEPS),$(DESTDIR)$(PREFIX)/share/vala/vapi/$(notdir $(dep)))
@@ -719,16 +704,6 @@ $(PROGRAM): $(EXPANDED_OBJ_FILES) $(RESOURCES) $(LANG_STAMP) $(THUMBNAILER_BIN)
 $(THUMBNAILER_BIN): $(EXPANDED_THUMBNAILER_SRC_FILES)
 	$(VALAC) $(EXPANDED_THUMBNAILER_SRC_FILES) $(VALAFLAGS) -o $@ $(foreach pkg,$(THUMBNAILER_PKGS),--pkg=$(pkg)) \
 		-X -Wl,-rpath,'$$ORIGIN/../lib/shotbetter' 
-
-$(PLUGINS_SO) $(EXTRA_PLUGINS_SO): $(PLUGINS_DIR)
-	@
-
-.PHONY: $(PLUGINS_DIR)
-$(PLUGINS_DIR): $(PLUGIN_VAPI) $(PLUGIN_HEADER) $(PLUGIN_DEPS)
-	$(call check_valac_version)
-	@$(MAKE) --directory=$@ VALAC="$(VALAC)" CC="$(CC)" \
-		PLUGINS_VERSION="$(VERSION)" USER_VALAFLAGS="$(USER_VALAFLAGS)" \
-		PLUGIN_CFLAGS="$(PLUGIN_CFLAGS)"
 
 .PHONY: docs
 docs:

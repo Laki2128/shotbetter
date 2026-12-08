@@ -66,16 +66,28 @@ if ! "$VALAC" \
     exit 1
 fi
 
-echo "Compiling OCR tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-OCR_COMPILE_LOG="$BUILD_DIR/ocr-compile.log"
+echo "Compiling plugin store tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+STORE_COMPILE_LOG="$BUILD_DIR/store-compile.log"
 if ! "$VALAC" \
     --pkg glib-2.0 \
-    -o "$BUILD_DIR/ocr-test" \
-    "$ROOT/tests/ocr-test.vala" \
-    "$ROOT/src/analysis/OcrNaming.vala" \
-    "$ROOT/plugins/shotbetter-ocr-tesseract/OcrTsvParser.vala" >"$OCR_COMPILE_LOG" 2>&1; then
-    cat "$OCR_COMPILE_LOG" >&2
-    echo "OCR test compilation failed." >&2
+    --pkg json-glib-1.0 \
+    -o "$BUILD_DIR/plugin-store-test" \
+    "$ROOT/tests/plugin-store-test.vala" \
+    "$ROOT/src/plugins/PluginStoreIndex.vala" >"$STORE_COMPILE_LOG" 2>&1; then
+    cat "$STORE_COMPILE_LOG" >&2
+    echo "Plugin store test compilation failed." >&2
+    exit 1
+fi
+
+echo "Compiling OCR naming tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+NAMING_COMPILE_LOG="$BUILD_DIR/ocr-naming-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    -o "$BUILD_DIR/ocr-naming-test" \
+    "$ROOT/tests/ocr-naming-test.vala" \
+    "$ROOT/src/analysis/OcrNaming.vala" >"$NAMING_COMPILE_LOG" 2>&1; then
+    cat "$NAMING_COMPILE_LOG" >&2
+    echo "OCR naming test compilation failed." >&2
     exit 1
 fi
 
@@ -89,4 +101,5 @@ run_test() {
 
 echo "Running tests ..."
 run_test "$BUILD_DIR/contentsearch-test"
-run_test "$BUILD_DIR/ocr-test"
+run_test "$BUILD_DIR/plugin-store-test"
+run_test "$BUILD_DIR/ocr-naming-test"

@@ -98,8 +98,7 @@ add_elf() {
 
 add_elf "$BUNDLE/bin/shotbetter"
 add_elf "$BUNDLE/bin/shotbetter-video-thumbnailer.real"
-for file in "$BUNDLE"/lib/shotbetter/plugins/builtin/*.so \
-            "$BUNDLE"/lib/gdk-pixbuf-2.0/2.10.0/loaders/*.so \
+for file in "$BUNDLE"/lib/gdk-pixbuf-2.0/2.10.0/loaders/*.so \
             "$BUNDLE"/lib/gtk-2.0/2.10.0/engines/*.so \
             "$BUNDLE"/lib/gstreamer-1.0/*.so \
             "$BUNDLE"/lib/libgphoto2/*/*.so \

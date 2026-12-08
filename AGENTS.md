@@ -2,7 +2,7 @@
 
 This file is the quick orientation guide for automated agents working in this
 repository. Read it before changing code, then read the closer guide for the
-area you are touching (`plugins/GUIDE.md` for plugins). Keep it current when
+area you are touching (`../shotbetter-plugins/GUIDE.md` for plugins). Keep it current when
 you change build steps, architecture, or invariants.
 
 ## What this project is
@@ -39,7 +39,7 @@ The build uses the self-contained legacy toolchain in the sibling directory
 
 ```sh
 ./build.sh              # build the application
-./build.sh all          # application, bundled plugins, and optional helper binaries
+./build.sh all          # build the application and plugin SDK
 ./build.sh test         # pure-logic unit tests (alias for `make check`)
 ./build.sh clean        # clean
 ```
@@ -51,18 +51,37 @@ signatures that differ. `.gitea/workflows/ci.yml` runs this suite plus
 repository checks on the self-hosted runner. Add a test when you add pure
 logic such as scoring, query parsing, codecs or index maintenance.
 
-`shotbetter-faced` is built from `faced/` when OpenCV 4.5.4 or newer is
-available through `pkg-config opencv4`. The Vala build does not depend on it;
-when OpenCV is missing the build prints a skip message.
+Plugins and their ML helpers are **not** part of this repository.  They live
+in the sibling `../shotbetter-plugins` repository and are installed by the
+in-application plugin store.  This build only generates the plugin SDK
+(`sdk/shotbetter-plugin-dev-1.0.{vapi,h,deps}` and the pkg-config file) and
+installs it with `make install`.
 
-`shotbetter-labeld` is built from `labeld/` when OpenCV and the ONNX Runtime
-development files are available. It is also independent of the Vala build and
-is skipped with a clear message when the dependencies are missing.
+See `../shotbetter-plugins/README.md` for plugin and helper builds.  The
+`shotbetter-faced`, `shotbetter-labeld` and `shotbetter-ocrd` helpers, the
+model packs and the ONNX Runtime/OpenCV dependencies are distributed as plugin
+store bundles.
 
-`shotbetter-ocrd` is built from `ocrd/` under the same OpenCV and ONNX Runtime
-checks. It runs a user-supplied PaddleOCR-style model pack and is likewise
-independent of the Vala build; the ONNX OCR plugin reports itself unavailable
-when the helper or pack is missing.
+## Plugin store and separated plugins
+
+- Repository: `../shotbetter-plugins` (remote
+  `git@git.lakiweb.net:laki/shotbetter-plugins.git`).
+- The app ships **no** plugin `.so` files.  `src/plugins/` keeps only the SPIT
+  interfaces, the plugin host, and the store client/UI.
+- The store fetches the latest `store.json` asset from a Gitea release of the
+  plugin repository.  Each plugin has one or more variants: a lean variant that
+  uses system OpenCV/ONNX Runtime, and/or a self-contained variant that uses a
+  shared hidden `ml-runtime-1` directory.
+- Installed plugins live in `~/.gnome2/shotbetter/plugins/<module-id>/`, with
+  the module, helper binary, `manifest.json` and `models/` beside each other.
+  The hidden `.runtime/` directory holds shared native libraries.
+- Downloads are HTTPS-only, SHA-256 verified, archive paths are validated, and
+  installs go through a staging directory.  There is no signing layer; the
+  release is trusted through TLS plus the per-file hash in `store.json`.
+- Installing or removing enables/disables the pluggable IDs and asks the user
+  to restart.  Loaded GModules are never replaced in place.
+- Do not bundle model weights, helper binaries or plugins into this repository
+  or its release package.
 
 To run a development build without touching a real library:
 
@@ -173,15 +192,14 @@ src/                      Valve/Vala sources, one directory per unit
   analysis/               host side of the media-analysis extension point
   contentsearch/          embedding index, query scoring, search UI, categories
   people/                 people clustering and undoable person commands
-  plugins/                SPIT interfaces and plugin host
+  plugins/                SPIT interfaces, plugin host, store client and UI
   library/                main window and library pages
   events/ tags/ albums/   sidebar branches and pages
   searches/               saved-search and search filter UI
   edit/ (PhotoPage etc.)  non-destructive editing pipeline
-plugins/                  bundled SPIT plugins (labels, faces, OCR, views, transitions)
-labeld/                   out-of-process CLIP-style embedding helper
-ocrd/                     out-of-process ONNX OCR helper
-tools/                    development-only helpers (menu checker, perf, Xephyr drive, model tools)
+sdk/                      generated plugin development API (ignored build product)
+../shotbetter-plugins/    separate repository: plugins, helpers and models
+tools/                    development-only helpers (menu checker, perf, Xephyr drive)
 data/labels/              stable category vocabulary
 ui/                       GTK UI definitions
 thumbnailer/              video thumbnailer
@@ -274,17 +292,21 @@ refresh the cache and emit an `indexable:keywords` alteration.
 
 ## Plugin rules
 
-Read `plugins/GUIDE.md` before touching plugins. In short:
+Read `../shotbetter-plugins/GUIDE.md` before touching plugin code.  This
+repository only contains the host side and the SDK.  In short:
 
 - Every module exports exactly one `spit_entry_point`.
 - Plugin code may use only `Spit` interfaces plus GLib/GIO/GDK/GTK packages
   listed in the plugin `Makefile` `PKGS`.
 - Never import application-only namespaces (`Plugins`, `Analysis`, `Photo`,
   `Library`) from plugin source.
-- Add bundled plugins to `plugins/plugins.mk`. Plugin build products are
-  generated and ignored.
+- Add bundled plugins to `../shotbetter-plugins/plugins/plugins.mk`.  Plugin
+  build products are generated and ignored.
 - Core pluggables are enabled by default by registering their IDs as the
-  extension point's `core_ids`. Third-party plugins start disabled.
+  extension point's `core_ids`.  Store-installed third-party plugins start
+  disabled until the store enables them, or unless their ID is a core ID.
+- Changing `src/plugins/*Interfaces.vala` changes the SDK.  Update
+  `../shotbetter-plugins` and the `GUIDE.md` in the same release.
 - `Spit.MediaAnalysis.analyze()` runs on a worker thread and must respect
   cancellation. Persistence belongs to the host.
 - A pluggable can optionally implement `Spit.Configurable` to provide a
@@ -326,36 +348,40 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 
 ## Current feature templates
 
-- `plugins/shotbetter-face-analysis/` is the bundled FACES provider. It is
-  disabled by default so face analysis stays opt-in. It runs the
-  `faced/shotbetter-faced` helper out of process; see the face recognition
-  section below.
-- `plugins/shotbetter-label-analysis/` is the optional CLIP-style embedding
-  provider. It is bundled but disabled by default and runs the local
-  `shotbetter-labeld` helper out of process.
+- `shotbetter-plugins/plugins/shotbetter-face-analysis/` is the FACES
+  provider.  It is distributed through the store and disabled until installed
+  and enabled.  It runs the `shotbetter-faced` helper out of process; see the
+  face recognition section below.
+- `shotbetter-plugins/plugins/shotbetter-label-analysis/` is the optional
+  CLIP-style embedding provider.  It is distributed through the store and runs
+  the local `shotbetter-labeld` helper out of process.
 - The old `shotbetter-face-detection` and `shotbetter-people` template plugins
   have been removed. The People view is being rebuilt in core in later stages.
-- `plugins/shotbetter-find-duplicates/` is an optional sidebar view. The host
+- `shotbetter-plugins/plugins/shotbetter-find-duplicates/` is an optional
+  sidebar view. The host
   groups photos by embedded-preview hash first, then by full-file MD5 for
   photos without previews, through `Spit.Views.HostInterface`. The plugin only
   presents groups, lets the user mark one copy to keep, and calls the host's
   trash command for the rest. Never do direct database deletion from the
   plugin.
 - The **Undated Photos** view plugin is archived in
-  `plugins/old/shotbetter-undated/` and is no longer built or enabled. The host
+  `shotbetter-plugins/plugins/old/shotbetter-undated/` and is no longer built or
+  enabled. The host
   still provides `Spit.Views.HostInterface.get_undated_photos()` /
   `set_photo_dates()` and `PhotoTable.get_undated()`; `SetPhotoDatesCommand` is
   undoable and attaches photos that had no event to the matching event day.
-  Date changes are stored in the catalogue only. Restore the directory to
-  `plugins/shotbetter-undated/`, add it to `plugins/plugins.mk`, and register
-  its ID as a core view ID in `src/library/Library.vala` to bring it back.
+  Date changes are stored in the catalogue only.  Restore the directory under
+  `shotbetter-plugins/plugins/shotbetter-undated/`, add it to
+  `shotbetter-plugins/plugins/plugins.mk`, and register its ID as a core view
+  ID in `src/library/Library.vala` to bring it back.
 
 ## Current face recognition integration
 
-- `plugins/shotbetter-face-analysis/` is disabled by default. It requires the
-  `shotbetter-faced` helper, which is built when OpenCV 4.5.4 development files
-  are available. If the helper or models are absent, face analysis reports
-  itself unavailable and the rest of the application works normally.
+- `shotbetter-plugins/plugins/shotbetter-face-analysis/` is distributed
+  through the store and disabled until installed and enabled.  It requires the
+  `shotbetter-faced` helper bundled with the plugin.  If the helper or models
+  are absent, face analysis reports itself unavailable and the rest of the
+  application works normally.
 - The helper is deliberately out of process. It applies EXIF orientation,
   downscales large images to a 1280 px long edge, filters faces below 0.7
   confidence or 40 px on the original, aligns each face, extracts an
@@ -480,7 +506,7 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
   slot, size and theme style as the regular library pages.  `Library.init()`
   registers the extension point with `org.laki.shotbetter.video.mpv` as a core
   ID.
-- The bundled `plugins/shotbetter-mpv-player/` implements the provider.  It
+- `shotbetter-plugins/plugins/shotbetter-mpv-player/` implements the provider.  It
   loads the system libmpv at runtime with `GModule` (no mpv build dependency or
   headers), sets `wid` to the X11 id of a `GtkDrawingArea`, and uses `vo=x11` so
   embedded output scales reliably under Xephyr and XWayland.  It polls mpv
@@ -499,9 +525,10 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 
 ## Current OCR integration
 
-- Two bundled plugins implement the OCR descriptor:
-  `plugins/shotbetter-ocr-tesseract/` (system `tesseract`) and
-  `plugins/shotbetter-ocr-onnx/` (the optional `ocrd/shotbetter-ocrd` helper).
+- Two store-distributed plugins implement the OCR descriptor:
+  `shotbetter-plugins/plugins/shotbetter-ocr-tesseract/` (system `tesseract`)
+  and `shotbetter-plugins/plugins/shotbetter-ocr-onnx/` (the optional
+  `shotbetter-ocrd` helper).
   Both implement `Spit.ExclusiveGroup` with the group `"ocr"`, and the host
   enforces that only one can be enabled at a time and at startup.  The
   Tesseract pluggable ID `org.laki.shotbetter.ocr.tesseract` is deliberately
@@ -527,7 +554,8 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 - ONNX packs are user-supplied directories (`pack.json`, `det.onnx`,
   `rec.onnx`, optional `cls.onnx`, `dict.txt` and the upstream licence).  The
   helper search order is `--models`, `$SHOTBETTER_OCR_MODELS`, the source-tree
-  `ocrd/models`, the module directory, `~/.local/share/shotbetter/models/ocr/`,
+  `<plugin>/models/ocr`, the module directory,
+  `~/.local/share/shotbetter/models/ocr/`,
   then the system share directories.  Never download models automatically.
 - The ONNX plugin selects a `low`, `medium` or `high` tier from the
   `tier` config key (default `medium`) and looks for `<base>/<tier>/pack.json`.
@@ -566,21 +594,23 @@ Read `plugins/GUIDE.md` before touching plugins. In short:
 
 ## Current label embedding integration
 
-- `labeld/shotbetter-labeld` is an optional C++17/ONNX Runtime helper built by
-  `./build.sh all` when OpenCV and the ONNX Runtime development files are
-  present.  It reads a user-supplied model pack (pack.json, image.onnx,
+- `shotbetter-labeld` is an optional C++17/ONNX Runtime helper built from
+  `shotbetter-plugins/helpers/labeld/` when OpenCV and ONNX Runtime development
+  files are present.  It reads a model pack (pack.json, image.onnx,
   text.onnx, vocab.json, merges.txt) and never downloads anything.
 - The helper reads the text encoder's integer input type from the graph, so
   both `int64` float exports and `int32` INT8-quantized exports work, and it
   masks the padded part of the context window in `attention_mask`.  Text
   prompts are prompt-ensembled over four templates and averaged.  The
   recommended small pack is the INT8 CLIP ViT-B/32 conversion from ReFra
-  (`clip-vit-b32-quant-int8`, 512-d); see `labeld/README.md`.
+  (`clip-vit-b32-quant-int8`, 512-d); see
+  `shotbetter-plugins/helpers/labeld/README.md`.
 - Content-search absolute floors in `src/contentsearch/SearchTypes.vala` are
   calibrated for INT8 CLIP score bands (`0.16..0.32`).  Do not raise
   `BALANCED_ABS_MIN` back toward float32 ViT-L values without re-measuring:
   doing so makes semantic search return nothing for the small packs.
-- `plugins/shotbetter-label-analysis/` is bundled but disabled by default.  It
+- `shotbetter-plugins/plugins/shotbetter-label-analysis/` is distributed through
+  the store and is disabled until installed and enabled.  It
   advertises `OBJECT_LABELS | SCENE_LABELS`, runs one long-lived
   `shotbetter-labeld serve` process and additionally implements the optional
   `Spit.MediaAnalysis.TextQuery` interface.  The plugin never opens the
@@ -699,9 +729,10 @@ leave finished work uncommitted.
 Before finishing a change:
 
 1. State the user-visible behaviour and the files touched.
-2. Build with `./build.sh all` (not just the app if plugins changed).
+2. Build with `./build.sh all`; plugin changes build in
+   `../shotbetter-plugins` with `./build.sh all` there.
 3. Check migrations and generated files are correct and not committed.
 4. Run the debug binary for the affected feature where practical.
-5. Update this file, `README.md`, `ROADMAP.md`, or `plugins/GUIDE.md` when
-   behaviour or architecture changes.
+5. Update this file, `README.md`, `ROADMAP.md`, or
+   `../shotbetter-plugins/GUIDE.md` when behaviour or architecture changes.
 6. Create a Git commit containing the completed work.

@@ -70,22 +70,18 @@ On Arch:
 
 ```sh
 sudo pacman -S base-devel pkgconf gtk2 glib2 gstreamer gst-plugins-base \
-    gexiv2 sqlite libexif libxml2 libgudev libgphoto2 libraw cairo json-glib
+    gexiv2 sqlite libexif libxml2 libgudev libgphoto2 libraw cairo json-glib \
+    libsoup3 glib-networking
 ```
 
-The optional face recognition helper needs OpenCV 4 development headers and
-the core, imgproc, imgcodecs, objdetect, dnn and flann modules. Install
-`libopencv-dev` on Debian/Ubuntu, `opencv-devel` on Fedora, or `opencv` on
-Arch. If OpenCV is not present, `./build.sh all` still builds the Vala plugin
-but skips the helper and face recognition reports no results at runtime.
-
-The optional `shotbetter-ocrd` ONNX OCR helper needs OpenCV (core, imgproc and
-imgcodecs) and the ONNX Runtime development files. On Debian/Ubuntu install
-`libopencv-dev` and `libonnxruntime-dev` when your distribution provides them;
-otherwise build/install ONNX Runtime yourself. Neither the Vala build nor the
-OCR plugin depends on those libraries: when they are missing the helper is
-skipped and the ONNX OCR plugin reports itself unavailable. The Tesseract OCR
-plugin only needs the system `tesseract-ocr` package and its language data.
+The application's plugin store needs `libsoup-3.0` and `glib-networking` for
+HTTPS.  Plugins and their ML helpers are built from the separate
+`shotbetter-plugins` repository, not from this checkout.  Building the optional
+face, label and ONNX OCR helpers there needs OpenCV 4 and, for the last two,
+the ONNX Runtime development files.  End users do not need these build
+dependencies: the store offers a lean download that uses the system libraries
+and a self-contained download that includes them.  The Tesseract OCR plugin
+only needs the system `tesseract-ocr` package and its language data.
 
 ## Build environment
 
@@ -186,9 +182,10 @@ operations and troubleshooting.
 
 ## Notes for future work
 
-- Plugins are built and installed with the application.  See
-  `plugins/GUIDE.md` for the complete plugin-development guide and
-  `plugins/shotbetter-label-analysis/` for a media-analysis plugin.
+- Plugins are no longer built or installed with the application.  They live in
+  the separate `shotbetter-plugins` repository and are installed by the
+  in-application plugin store.  See `../shotbetter-plugins/GUIDE.md` for the
+  plugin-development guide.
 - The original source is licensed under the LGPL 2.1 or later. Keep the
   original copyright notices in source files. Fork attribution lives in
   `NOTICE`, `AUTHORS` and `MAINTAINERS`.

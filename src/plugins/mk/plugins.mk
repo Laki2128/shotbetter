@@ -17,7 +17,10 @@ UNIT_FILES := \
 	TransitionsInterfaces.vala \
 	VideoInterfaces.vala \
 	StandardHostInterface.vala \
-	ManifestWidget.vala
+	ManifestWidget.vala \
+	PluginStoreIndex.vala \
+	PluginStore.vala \
+	StoreDialog.vala
 
 # Any unit this unit relies upon (and should be initialized before it's initialized) should
 # be listed here using its Vala namespace.

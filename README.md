@@ -181,9 +181,10 @@ you show only favorite photos, photos at a certain rating, or photos and videos
 of a particular type. Saved searches in the sidebar keep a filter around for
 later.
 
-Shotbetter can also find faces and group photos by person. Enable **Face
-Analysis** under **Edit > Preferences > Plugins**, then use **Photos > Detect
-Faces** or the **Settings** button for Face Analysis. The detector finds faces
+Shotbetter can also find faces and group photos by person.  Install **Face
+Analysis** from **Edit > Preferences > Plugins > Get More Plugins**, enable it,
+then use **Photos > Detect Faces** or the **Settings** button for Face
+Analysis. The detector finds faces
 locally with OpenCV and YuNet, and a local SFace model produces an embedding for
 each face. Similar faces are grouped into the **People** sidebar view. Open a
 person to see their photos, rename them, merge two people, hide someone, or use
@@ -196,29 +197,40 @@ Analysis plugin's Settings page can delete it without touching your photos.
 **View > Show Faces** outlines detected faces and labels known names in the
 single-photo view.
 
-Face models are not bundled. Install OpenCV Zoo's
-`face_detection_yunet_2023mar.onnx` (MIT) and
-`face_recognition_sface_2021dec.onnx` (Apache-2.0) in
-`~/.local/share/shotbetter/models/faces/` or
-`/usr/share/shotbetter/models/faces/`, or point `SHOTBETTER_FACE_MODELS` at
-their directory. The **Face Analysis** plugin must also be enabled under
-**Edit > Preferences > Plugins**.
+The face model files (OpenCV Zoo YuNet, MIT, and SFace, Apache-2.0) are bundled
+with the Face Analysis download.  The lean download uses the OpenCV libraries
+already installed on your system; the self-contained download includes the
+needed shared libraries.  `SHOTBETTER_FACE_MODELS` can still point at a custom
+model directory.
 
+
+## Plugins
+
+Optional features are distributed separately through the built-in plugin
+store. Open **Edit > Preferences > Plugins** and choose **Get More Plugins...**
+to browse, install, update or remove them. The store reads published releases
+from `git.lakiweb.net/laki/shotbetter-plugins`, verifies each download with
+SHA-256, and installs into `~/.gnome2/shotbetter/plugins/`. A restart loads a
+newly installed plugin. Use **Check for Updates** in the store when you want to
+look for newer bundles; nothing is checked in the background.
+
+Slideshow transitions, in-window video playback, Find Duplicates, Face
+Analysis, Label Analysis and both OCR engines are available there. The
+machine-learning plugins offer a small **lean** download that uses OpenCV and
+ONNX Runtime from your system, and a **self-contained** download that includes
+the needed shared libraries. Model packs are included with those downloads.
 
 ## Searching by content
 
 Shotbetter can search photos by what is in them, not only by title, filename,
 tag or event.  This is optional and runs entirely on your computer.
 
-Enable **Label Analysis** under **Edit > Preferences > Plugins**.  Install a
-CLIP-style model pack in
-`~/.local/share/shotbetter/models/labels/<name>/`,
-`/usr/local/share/shotbetter/models/labels/<name>/` or
-`/usr/share/shotbetter/models/labels/<name>/`, or point
-`SHOTBETTER_LABEL_PACK` at a pack directory.  A pack contains `pack.json`,
-`image.onnx`, `text.onnx`, `vocab.json` and `merges.txt`; model files are not
-bundled with Shotbetter.  The `labeld/README.md` file and
-`tools/make-label-pack.py` explain the format and model requirements.
+Install **Label Analysis** from **Edit > Preferences > Plugins > Get More
+Plugins** and enable it.  The download includes a local CLIP-style model pack
+(`pack.json`, `image.onnx`, `text.onnx`, `vocab.json` and `merges.txt`); the
+lean download uses system OpenCV and ONNX Runtime, and the self-contained
+download includes them.  `SHOTBETTER_LABEL_PACK` can still point at a custom
+pack.  The plugin's Settings page explains the model and its licence.
 
 The first scan can be started from **Photos > Analyze Photos** for a selection
 or from **Edit > Preferences > Plugins**, selecting **Label Analysis** and using
@@ -257,11 +269,12 @@ whiteboards, entirely on your computer.  Two OCR engines are available and
 
 - **OCR (Tesseract)** uses the system `tesseract` executable and its installed
   language data.  It is the simplest option when Tesseract is already installed.
-- **OCR (ONNX)** uses the optional `shotbetter-ocrd` helper with a user-supplied
-  PaddleOCR-style model pack.  It needs OpenCV and ONNX Runtime development
-  files to build the helper; packs are never downloaded automatically.
+- **OCR (ONNX)** uses the `shotbetter-ocrd` helper and a bundled PaddleOCR-style
+  model pack.  The store offers a lean download that uses system OpenCV and
+  ONNX Runtime, and a self-contained download that includes them.
 
-Enable one engine under **Edit > Preferences > Plugins**.  Enabling the second
+Install the engines from **Edit > Preferences > Plugins > Get More Plugins**
+and enable one.  `tesseract` must be installed for the Tesseract engine.  Enabling the second
 engine disables the first.  Automatic recognition runs for newly imported
 photos while the plugin is enabled; **Photos > Recognize Text** re-runs the
 current selection and **Photos > Show Recognized Text** (or the optional Text
@@ -270,18 +283,13 @@ can scan the existing library, pause or resume the queue, and delete all OCR
 data without touching your photos.
 
 Tesseract needs `tesseract-ocr` and the matching language pack (for example
-`tesseract-ocr-eng`).  An ONNX pack is a directory containing `pack.json`, the
-detection and recognition models, a character dictionary and the upstream
-licence.  Install packs in `~/.local/share/shotbetter/models/ocr/`,
-`/usr/local/share/shotbetter/models/ocr/` or
-`/usr/share/shotbetter/models/ocr/`, or point `SHOTBETTER_OCR_MODELS` at a
-pack.  The ONNX plugin's Settings page chooses a **Low**, **Medium** or
-**High** model tier: Low is the smallest and fastest, Medium is the recommended
-default, and High uses the much slower server models for difficult images.
-Each tier lives in its own `low/`, `medium/` or `high/` directory;
-`tools/install-ocr-models.sh` installs all three with verified downloads.  See
-`ocrd/README.md` for the pack format and `tools/ocr-benchmark.sh` for a local
-comparison of the engines and tiers.
+`tesseract-ocr-eng`).  The ONNX download bundles the Low, Medium and High
+PaddleOCR tiers.  The ONNX plugin's Settings page chooses a **Low**, **Medium**
+or **High** model tier: Low is the smallest and fastest, Medium is the
+recommended default, and High uses the much slower server models for difficult
+images.  `SHOTBETTER_OCR_MODELS` can still point at a custom pack.  See the
+`shotbetter-plugins` repository for the pack format and a local engine
+benchmark.
 
 Use the search scope selector beside the search box to search **Everything**,
 **Text in photos**, **Visual labels** or **Text + labels**.  OCR text is derived

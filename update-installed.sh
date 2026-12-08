@@ -60,14 +60,7 @@ fi
 needs_build() {
     [ ! -x "$ROOT/shotbetter" ] && return 0
 
-    # A missing bundled plugin build is as stale as an out-of-date source.
-    for plugin in "$ROOT"/plugins/*/; do
-        [ -f "$plugin/Makefile" ] || continue
-        name="$(basename "$plugin")"
-        [ -f "$plugin$name.so" ] || return 0
-    done
-
-    [ -n "$(find "$ROOT/src" "$ROOT/ui" "$ROOT/plugins" -type f \
+    [ -n "$(find "$ROOT/src" "$ROOT/ui" -type f \
         \( -name '*.vala' -o -name '*.ui' -o -name '*.glade' -o -name '*.mk' \) \
         -newer "$ROOT/shotbetter" -print -quit 2>/dev/null)" ] \
         || [ "$ROOT/Makefile" -nt "$ROOT/shotbetter" ]
@@ -113,20 +106,10 @@ if [ -x "$HOME/.local/bin/shotbetter" ]; then
     cp -a "$ROOT/ui" "$HOME/.local/share/shotbetter/ui"
     cp -a "$ROOT/icons" "$HOME/.local/share/shotbetter/icons"
 
-    mkdir -p "$HOME/.local/lib/shotbetter/plugins/builtin"
-    for legacy in shotbetter-face-detection.so shotbetter-people.so shotbetter-face-helper; do
-        rm -f "$HOME/.local/lib/shotbetter/plugins/builtin/$legacy"
-    done
-    for plugin in "$ROOT"/plugins/*/*.so; do
-        [ -e "$plugin" ] || continue
-        install -Dm755 "$plugin" \
-            "$HOME/.local/lib/shotbetter/plugins/builtin/$(basename "$plugin")"
-    done
-    for resource in "$ROOT"/plugins/*/*.png; do
-        [ -e "$resource" ] || continue
-        install -Dm644 "$resource" \
-            "$HOME/.local/lib/shotbetter/plugins/builtin/$(basename "$resource")"
-    done
+    # Plugins now come from the in-application store and live in the user
+    # plugin directory.  Remove old system-style bundled copies from a
+    # previous install so they cannot shadow store versions.
+    rm -rf "$HOME/.local/lib/shotbetter/plugins/builtin"
 
     if [ -f "$ROOT/lib/shotbetter/libgee.so.2" ]; then
         install -Dm755 "$ROOT/lib/shotbetter/libgee.so.2" \

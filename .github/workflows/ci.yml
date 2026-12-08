@@ -42,7 +42,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config valac libgee-0.8-dev libsqlite3-dev
+            build-essential pkg-config valac libgee-0.8-dev libsqlite3-dev libjson-glib-dev
 
       - name: Show toolchain
         run: |

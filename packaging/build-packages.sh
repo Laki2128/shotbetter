@@ -65,8 +65,7 @@ cp "$ROOT/README.md" "$ROOT/BUILDING.md" "$ROOT/NOTICE" "$ROOT/COPYING" \
 strip_binaries() {
     for file in "$STAGE/usr/bin/shotbetter" \
                 "$STAGE/usr/bin/shotbetter-video-thumbnailer" \
-                "$STAGE/usr/lib/shotbetter/libgee.so.2" \
-                "$STAGE"/usr/lib/shotbetter/plugins/builtin/*.so; do
+                "$STAGE/usr/lib/shotbetter/libgee.so.2"; do
         [ -e "$file" ] || continue
         strip --strip-unneeded "$file" 2>/dev/null || true
     done
@@ -83,8 +82,7 @@ compute_deb_depends() {
     local binary soname path real pkg
 
     for binary in "$STAGE/usr/bin/shotbetter" \
-                  "$STAGE/usr/bin/shotbetter-video-thumbnailer" \
-                  "$STAGE"/usr/lib/shotbetter/plugins/builtin/*.so; do
+                  "$STAGE/usr/bin/shotbetter-video-thumbnailer"; do
         [ -e "$binary" ] || continue
         # Ask dpkg about direct NEEDED libraries only; transitive packages
         # come in through their own dependencies and would bloat the list.
@@ -117,8 +115,14 @@ compute_deb_depends() {
 
 DEB_DEPENDS="$(compute_deb_depends || true)"
 if [ -z "$DEB_DEPENDS" ]; then
-    DEB_DEPENDS="libgtk2.0-0 | libgtk2.0-0t64, libglib2.0-0 | libglib2.0-0t64, libgdk-pixbuf-2.0-0, libgexiv2-2, libgphoto2-6 | libgphoto2-6t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libraw23 | libraw23t64, libsqlite3-0, libxml2, libexif12"
+    DEB_DEPENDS="libgtk2.0-0 | libgtk2.0-0t64, libglib2.0-0 | libglib2.0-0t64, libgdk-pixbuf-2.0-0, libgexiv2-2, libgphoto2-6 | libgphoto2-6t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libraw23 | libraw23t64, libsqlite3-0, libxml2, libexif12, libsoup-3.0-0"
 fi
+# The plugin store uses HTTPS through GIO; the TLS backend is a loadable
+# module, so it is not visible in the linked binary dependencies.
+case ",$DEB_DEPENDS," in
+    *,glib-networking,*) ;;
+    *) DEB_DEPENDS="$DEB_DEPENDS, glib-networking" ;;
+esac
 
 say "Building portable binary tarball"
 PORTABLE="$DIST/portable/shotbetter-$VERSION"
@@ -237,7 +241,8 @@ BuildArch:      $ARCH
 
 Requires: gtk2, glib2, gdk-pixbuf2, atk, cairo, cairo-gobject, pango, gexiv2
 Requires: libgphoto2, libgudev, gstreamer1, gstreamer1-plugins-base
-Requires: LibRaw, sqlite-libs, libxml2, libexif
+Requires: LibRaw, sqlite-libs, libxml2, libexif, libsoup3
+Requires: glib-networking
 
 %description
 Shotbetter is a photo manager for the GNOME desktop.  It can import photos
