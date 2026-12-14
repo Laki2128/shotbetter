@@ -34,10 +34,10 @@ private class PersonFetchWaiter : Object {
     public PersonThumbnailCallback callback;
     public Cancellable? cancellable;
 
-    public PersonFetchWaiter(int scale, PersonThumbnailCallback callback,
+    public PersonFetchWaiter(int scale, owned PersonThumbnailCallback callback,
         Cancellable? cancellable) {
         this.scale = scale;
-        this.callback = callback;
+        this.callback = (owned) callback;
         this.cancellable = cancellable;
     }
 }
@@ -79,7 +79,7 @@ private class PersonThumbnailService : Object {
     }
 
     public void fetch_async(PersonSource source, int scale,
-        PersonThumbnailCallback callback, Cancellable? cancellable = null) {
+        owned PersonThumbnailCallback callback, Cancellable? cancellable = null) {
         if (cancellable != null && cancellable.is_cancelled())
             return;
 
@@ -92,7 +92,8 @@ private class PersonThumbnailService : Object {
         string key = source.get_source_id();
         PersonFaceFetch? fetch = pending.get(key);
         if (fetch != null) {
-            fetch.waiters.add(new PersonFetchWaiter(scale, callback, cancellable));
+            fetch.waiters.add(new PersonFetchWaiter(scale, (owned) callback,
+                cancellable));
             return;
         }
 
@@ -103,7 +104,8 @@ private class PersonThumbnailService : Object {
         }
 
         PersonFaceFetch new_fetch = new PersonFaceFetch(request);
-        new_fetch.waiters.add(new PersonFetchWaiter(scale, callback, cancellable));
+        new_fetch.waiters.add(new PersonFetchWaiter(scale, (owned) callback,
+            cancellable));
         pending.set(key, new_fetch);
 
         PersonCropJob job = new PersonCropJob(this, request, on_job_completed);
@@ -244,10 +246,10 @@ public class PersonSource : ThumbnailSource {
         }
     }
 
-    public void fetch_async(int scale, PersonThumbnailCallback callback,
+    public void fetch_async(int scale, owned PersonThumbnailCallback callback,
         Cancellable? cancellable = null) {
-        PersonThumbnailService.get_instance().fetch_async(this, scale, callback,
-            cancellable);
+        PersonThumbnailService.get_instance().fetch_async(this, scale,
+            (owned) callback, cancellable);
     }
 
     public override Gdk.Pixbuf? get_thumbnail(int scale) throws Error {
