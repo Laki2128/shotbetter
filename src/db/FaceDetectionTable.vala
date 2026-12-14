@@ -24,6 +24,7 @@ public class FaceDetectionRow : Object {
     public double width = 0.0;
     public double height = 0.0;
     public double confidence = 0.0;
+    public double quality = 0.0;
     public double[] landmarks = new double[0];
     public double[] embedding = new double[0];
     public int64 person_id = -1;
@@ -49,10 +50,10 @@ public class FaceDetectionRow : Object {
 public class FaceDetectionTable : DatabaseTable {
     private static FaceDetectionTable? instance = null;
     private const string FACE_COLUMNS = "id, photo_id, x, y, w, h, confidence, "
-        + "landmarks, embedding, person_id, state, model_id, created_at, "
+        + "quality, landmarks, embedding, person_id, state, model_id, created_at, "
         + "suggested_person_id, suggestion_score";
     private const string FACE_COLUMNS_F = "f.id, f.photo_id, f.x, f.y, f.w, f.h, "
-        + "f.confidence, f.landmarks, f.embedding, f.person_id, f.state, "
+        + "f.confidence, f.quality, f.landmarks, f.embedding, f.person_id, f.state, "
         + "f.model_id, f.created_at, f.suggested_person_id, f.suggestion_score";
     
     private FaceDetectionTable() {
@@ -67,6 +68,7 @@ public class FaceDetectionTable : DatabaseTable {
             + "w REAL NOT NULL, "
             + "h REAL NOT NULL, "
             + "confidence REAL NOT NULL DEFAULT 0, "
+            + "quality REAL NOT NULL DEFAULT 0, "
             + "landmarks TEXT NOT NULL DEFAULT '', "
             + "embedding BLOB NOT NULL, "
             + "person_id INTEGER, "
@@ -102,6 +104,9 @@ public class FaceDetectionTable : DatabaseTable {
         if (!ensure_column("FaceDetectionTable", "suggestion_score",
             "REAL DEFAULT 0", "FaceDetectionTable migration: adding suggestion_score"))
             fatal("migrate FaceDetectionTable.suggestion_score", 0);
+        if (!ensure_column("FaceDetectionTable", "quality",
+            "REAL DEFAULT 0", "FaceDetectionTable migration: adding quality"))
+            fatal("migrate FaceDetectionTable.quality", 0);
     }
     
     public static FaceDetectionTable get_instance() {
@@ -116,7 +121,7 @@ public class FaceDetectionTable : DatabaseTable {
         
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT id, photo_id, x, y, w, h, confidence, "
-            + "landmarks, embedding, person_id, state, model_id, created_at, "
+            + "quality, landmarks, embedding, person_id, state, model_id, created_at, "
             + "suggested_person_id, suggestion_score "
             + "FROM FaceDetectionTable WHERE photo_id=? ORDER BY id", -1, out stmt);
         assert(res == Sqlite.OK);
@@ -266,7 +271,7 @@ public class FaceDetectionTable : DatabaseTable {
         string query = "SELECT %s FROM ("
             + "SELECT %s, ROW_NUMBER() OVER (PARTITION BY f.person_id "
             + "ORDER BY (CASE WHEN f.id=p.cover_face_id THEN 0 ELSE 1 END), "
-            + "f.confidence DESC, f.id) AS cover_rank "
+            + "f.quality DESC, f.confidence DESC, f.id) AS cover_rank "
             + "FROM FaceDetectionTable f "
             + "JOIN PersonTable p ON p.id=f.person_id "
             + "WHERE f.person_id IS NOT NULL) WHERE cover_rank=1";
@@ -477,9 +482,9 @@ public class FaceDetectionTable : DatabaseTable {
     private void insert(PhotoID photo_id, FaceDetectionRow row) throws DatabaseError {
         Sqlite.Statement stmt;
         int res = db.prepare_v2("INSERT INTO FaceDetectionTable "
-            + "(photo_id, x, y, w, h, confidence, landmarks, embedding, person_id, "
-            + "state, model_id, created_at) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", -1, out stmt);
+            + "(photo_id, x, y, w, h, confidence, quality, landmarks, embedding, "
+            + "person_id, state, model_id, created_at) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", -1, out stmt);
         assert(res == Sqlite.OK);
         
         res = stmt.bind_int64(1, photo_id.id);
@@ -494,24 +499,26 @@ public class FaceDetectionTable : DatabaseTable {
         assert(res == Sqlite.OK);
         res = stmt.bind_double(6, row.confidence);
         assert(res == Sqlite.OK);
-        res = stmt.bind_text(7, encode_landmarks(row.landmarks));
+        res = stmt.bind_double(7, row.quality);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(8, encode_landmarks(row.landmarks));
         assert(res == Sqlite.OK);
         
         uint8[] embedding = encode_embedding(row.embedding);
-        res = stmt.bind_blob(8, (void*) embedding, embedding.length);
+        res = stmt.bind_blob(9, (void*) embedding, embedding.length);
         assert(res == Sqlite.OK);
         
         if (row.person_id >= 0)
-            res = stmt.bind_int64(9, row.person_id);
+            res = stmt.bind_int64(10, row.person_id);
         else
-            res = stmt.bind_null(9);
+            res = stmt.bind_null(10);
         assert(res == Sqlite.OK);
         
-        res = stmt.bind_int(10, row.state);
+        res = stmt.bind_int(11, row.state);
         assert(res == Sqlite.OK);
-        res = stmt.bind_text(11, row.model_id);
+        res = stmt.bind_text(12, row.model_id);
         assert(res == Sqlite.OK);
-        res = stmt.bind_int64(12, (int64) now_sec());
+        res = stmt.bind_int64(13, (int64) now_sec());
         assert(res == Sqlite.OK);
         
         res = stmt.step();
@@ -570,14 +577,15 @@ public class FaceDetectionTable : DatabaseTable {
         row.width = stmt.column_double(4);
         row.height = stmt.column_double(5);
         row.confidence = stmt.column_double(6);
-        row.landmarks = decode_landmarks(stmt.column_text(7) ?? "");
-        row.embedding = decode_embedding(stmt, 8);
-        row.person_id = stmt.column_type(9) == Sqlite.NULL ? -1 : stmt.column_int64(9);
-        row.state = (FaceState) stmt.column_int(10);
-        row.model_id = stmt.column_text(11) ?? "";
-        row.created_at = (time_t) stmt.column_int64(12);
-        row.suggested_person_id = stmt.column_int64(13);
-        row.suggestion_score = stmt.column_double(14);
+        row.quality = stmt.column_double(7);
+        row.landmarks = decode_landmarks(stmt.column_text(8) ?? "");
+        row.embedding = decode_embedding(stmt, 9);
+        row.person_id = stmt.column_type(10) == Sqlite.NULL ? -1 : stmt.column_int64(10);
+        row.state = (FaceState) stmt.column_int(11);
+        row.model_id = stmt.column_text(12) ?? "";
+        row.created_at = (time_t) stmt.column_int64(13);
+        row.suggested_person_id = stmt.column_int64(14);
+        row.suggestion_score = stmt.column_double(15);
         
         return row;
     }

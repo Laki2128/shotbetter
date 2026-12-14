@@ -129,6 +129,8 @@ public class Result : Object {
     // Optional face landmarks as normalized x/y pairs (five points in the order
     // left eye, right eye, nose, left mouth corner, right mouth corner).
     public double[]? landmarks { get; private set; }
+    // Optional 0..1 quality score for a face detection (sharpness, size, pose).
+    public double quality_score { get; private set; }
     // The model that produced an embedding or face result.  Embeddings from
     // different models must never be compared.
     public string? model_id { get; private set; }
@@ -140,7 +142,7 @@ public class Result : Object {
         double box_x = -1.0, double box_y = -1.0, double box_width = -1.0,
         double box_height = -1.0, double[]? landmarks = null,
         string? model_id = null, int block_index = -1, int paragraph_index = -1,
-        int line_index = -1) {
+        int line_index = -1, double quality = 0.0) {
         this.kind = kind;
         this.value = value;
         this.confidence = confidence;
@@ -151,6 +153,7 @@ public class Result : Object {
         this.box_width = box_width;
         this.box_height = box_height;
         this.landmarks = landmarks;
+        this.quality_score = quality;
         this.model_id = model_id;
         this.block_index = block_index;
         this.paragraph_index = paragraph_index;
@@ -194,9 +197,10 @@ public class Result : Object {
     }
 
     public static Result face(double x, double y, double width, double height,
-        double confidence, double[]? landmarks, double[]? embedding, string? model_id) {
+        double confidence, double[]? landmarks, double[]? embedding, string? model_id,
+        double quality = 0.0) {
         return new Result(ResultKind.FACE, null, confidence, null, embedding, x, y,
-            width, height, landmarks, model_id);
+            width, height, landmarks, model_id, -1, -1, -1, quality);
     }
 }
 

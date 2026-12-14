@@ -147,6 +147,22 @@ public Spit.MediaAnalysis.TextEmbedding? embed_text(string query,
 public Gee.Collection<Spit.MediaAnalysis.Result> analyze_with(
     Spit.MediaAnalysis.Descriptor descriptor, Spit.MediaAnalysis.MediaItem item,
     Cancellable? cancellable = null) {
+    try {
+        return analyze_with_checked(descriptor, item, cancellable);
+    } catch (Error err) {
+        warning("Media analysis provider %s failed on %s: %s", descriptor.get_id(),
+            item.file.get_path(), err.message);
+        return new Gee.ArrayList<Spit.MediaAnalysis.Result>();
+    }
+}
+
+/**
+ * Same as analyze_with(), but propagates provider failures so an indexer can
+ * distinguish a failed analysis from a successful empty result.
+ */
+public Gee.Collection<Spit.MediaAnalysis.Result> analyze_with_checked(
+    Spit.MediaAnalysis.Descriptor descriptor, Spit.MediaAnalysis.MediaItem item,
+    Cancellable? cancellable = null) throws Error {
     Gee.ArrayList<Spit.MediaAnalysis.Result> results =
         new Gee.ArrayList<Spit.MediaAnalysis.Result>();
 
@@ -157,21 +173,16 @@ public Gee.Collection<Spit.MediaAnalysis.Result> analyze_with(
         return results;
 
     AnalysisHost host = new AnalysisHost(descriptor, cancellable);
-    try {
-        Spit.MediaAnalysis.Result[]? item_results = descriptor.analyze(item, host);
-        if (item_results == null)
-            return results;
+    Spit.MediaAnalysis.Result[]? item_results = descriptor.analyze(item, host);
+    if (item_results == null)
+        return results;
 
-        foreach (Spit.MediaAnalysis.Result result in item_results) {
-            if (result == null)
-                continue;
+    foreach (Spit.MediaAnalysis.Result result in item_results) {
+        if (result == null)
+            continue;
 
-            result.provider_id = descriptor.get_id();
-            results.add(result);
-        }
-    } catch (Error err) {
-        warning("Media analysis provider %s failed on %s: %s", descriptor.get_id(),
-            item.file.get_path(), err.message);
+        result.provider_id = descriptor.get_id();
+        results.add(result);
     }
 
     return results;

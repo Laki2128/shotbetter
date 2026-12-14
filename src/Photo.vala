@@ -1818,6 +1818,112 @@ public abstract class Photo : PhotoSource, Dateable {
         return get_original_dimensions();
     }
     
+    /**
+     * Maps a box in the EXIF-corrected master coordinate space (the space used
+     * for stored face detections) to the current displayed orientation and crop.
+     */
+    public bool master_to_display_box(Box master_box, out Box display_box) {
+        display_box = Box(0, 0, 0, 0);
+
+        Dimensions raw = get_raw_dimensions();
+        Dimensions master = get_master_dimensions();
+        if (raw.width <= 0 || raw.height <= 0 || master.width <= 0 || master.height <= 0)
+            return false;
+
+        Box raw_box = get_original_orientation().derotate_box(raw, master_box);
+        Box current_box = get_orientation().rotate_box(raw, raw_box);
+
+        Box crop;
+        if (get_crop(out crop)) {
+            current_box = new Box(current_box.left - crop.left,
+                current_box.top - crop.top, current_box.right - crop.left,
+                current_box.bottom - crop.top);
+        }
+
+        Dimensions displayed = get_dimensions();
+        if (displayed.width <= 0 || displayed.height <= 0)
+            return false;
+
+        display_box = new Box(current_box.left.clamp(0, displayed.width - 1),
+            current_box.top.clamp(0, displayed.height - 1),
+            current_box.right.clamp(0, displayed.width - 1),
+            current_box.bottom.clamp(0, displayed.height - 1));
+
+        return true;
+    }
+
+    /**
+     * Inverse of master_to_display_box.  Faces are always persisted in master
+     * coordinates, while providers may analyse a rendered (oriented and cropped)
+     * copy of the photo.
+     */
+    public bool display_to_master_box(Box display_box, out Box master_box) {
+        master_box = Box(0, 0, 0, 0);
+
+        Dimensions raw = get_raw_dimensions();
+        Dimensions master = get_master_dimensions();
+        Dimensions displayed = get_dimensions();
+        if (raw.width <= 0 || raw.height <= 0 || master.width <= 0 || master.height <= 0
+            || displayed.width <= 0 || displayed.height <= 0)
+            return false;
+
+        Box current_box = new Box(display_box.left.clamp(0, displayed.width - 1),
+            display_box.top.clamp(0, displayed.height - 1),
+            display_box.right.clamp(0, displayed.width - 1),
+            display_box.bottom.clamp(0, displayed.height - 1));
+
+        Box crop;
+        if (get_crop(out crop))
+            current_box = new Box(current_box.left + crop.left,
+                current_box.top + crop.top, current_box.right + crop.left,
+                current_box.bottom + crop.top);
+
+        Box raw_box = get_orientation().derotate_box(raw, current_box);
+        Box original_box = get_original_orientation().rotate_box(raw, raw_box);
+
+        master_box = new Box(original_box.left.clamp(0, master.width - 1),
+            original_box.top.clamp(0, master.height - 1),
+            original_box.right.clamp(0, master.width - 1),
+            original_box.bottom.clamp(0, master.height - 1));
+
+        return true;
+    }
+
+    /**
+     * Maps a point from displayed orientation/crop space into master space.
+     */
+    public bool display_to_master_point(Gdk.Point point, out Gdk.Point master_point) {
+        master_point = Gdk.Point();
+
+        Dimensions raw = get_raw_dimensions();
+        Dimensions master = get_master_dimensions();
+        Dimensions displayed = get_dimensions();
+        if (raw.width <= 0 || raw.height <= 0 || master.width <= 0 || master.height <= 0
+            || displayed.width <= 0 || displayed.height <= 0)
+            return false;
+
+        int x = point.x.clamp(0, displayed.width - 1);
+        int y = point.y.clamp(0, displayed.height - 1);
+        Box crop;
+        if (get_crop(out crop)) {
+            x += crop.left;
+            y += crop.top;
+        }
+
+        Gdk.Point current_point = Gdk.Point();
+        current_point.x = x;
+        current_point.y = y;
+        Gdk.Point raw_point = get_orientation().derotate_point(raw, current_point);
+        raw_point.x = raw_point.x.clamp(0, raw.width - 1);
+        raw_point.y = raw_point.y.clamp(0, raw.height - 1);
+        Gdk.Point result = get_original_orientation().rotate_point(raw, raw_point);
+        result.x = result.x.clamp(0, master.width - 1);
+        result.y = result.y.clamp(0, master.height - 1);
+        master_point = result;
+
+        return true;
+    }
+
     // This method *must* be called with row locked.
     private void locked_create_adjustments_from_data() {
         adjustments = new PixelTransformationBundle();

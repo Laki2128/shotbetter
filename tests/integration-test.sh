@@ -141,8 +141,10 @@ if ! run_shotbetter "$MIGRATION/home" "$MIGRATION/log.txt" \
 fi
 
 MIGRATED_DB="$MIGRATION/data/data/photo.db"
-[ "$(db_query "$MIGRATED_DB" "SELECT schema_version FROM VersionTable ORDER BY schema_version DESC LIMIT 1")" = "18" ] \
-    || fail "schema version was not upgraded to 18"
+[ "$(db_query "$MIGRATED_DB" "SELECT schema_version FROM VersionTable ORDER BY schema_version DESC LIMIT 1")" = "19" ] \
+    || fail "schema version was not upgraded to 19"
+[ "$(db_has_column "$MIGRATED_DB" FaceDetectionTable quality)" = "yes" ] \
+    || fail "FaceDetectionTable.quality was not added"
 [ "$(db_query "$MIGRATED_DB" "SELECT COUNT(*) FROM PhotoTable")" = "1" ] \
     || fail "the existing catalogue row did not survive the migration"
 [ "$(db_has_column "$MIGRATED_DB" PhotoTable ocr_text)" = "no" ] \

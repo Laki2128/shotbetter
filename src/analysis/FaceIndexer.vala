@@ -31,27 +31,70 @@ public class FaceIndexer : Object {
     public signal void status_changed(int64 photo_id, FaceStatus status);
     public signal void changed();
     
-    // Keep this in sync with the helper's model identifier.  The scan ledger is
-    // per model because embeddings from different models are not comparable.
+    // Fallback model identifier when a provider does not report one.  The scan
+    // ledger uses Analysis.get_scan_key(), which also covers preprocessing and
+    // provider revisions.
     public const string DEFAULT_MODEL_ID = "yunet-2023mar+sface-2021dec";
+    // Rendering a full-resolution oriented/cropped copy gives the helper real
+    // face pixels for embedding; the cap keeps very large originals bounded.
+    public const int PREPARE_MAX_EDGE = 4096;
     
     private static FaceIndexer? instance = null;
     
     private Workers workers;
     private Gee.ArrayList<FaceQueueItem> pending = new Gee.ArrayList<FaceQueueItem>();
-    private Gee.HashSet<int64?> queued = new Gee.HashSet<int64?>();
+    private Gee.HashSet<int64?> queued = new Gee.HashSet<int64?>(Int64Keys.hash,
+        Int64Keys.equal);
     private FaceJob? current_job = null;
-    private Gee.HashMap<int64?, FaceStatus> statuses = new Gee.HashMap<int64?, FaceStatus>();
+    private Gee.HashMap<int64?, FaceStatus> statuses =
+        new Gee.HashMap<int64?, FaceStatus>(Int64Keys.hash, Int64Keys.equal);
     private int batch_total = 0;
     private int batch_completed = 0;
     private bool active = false;
     private bool paused = false;
     private int generation = 0;
+    private Spit.MediaAnalysis.Descriptor? batch_descriptor = null;
+    private string? batch_engine_key = null;
     
     private FaceIndexer() {
         // Face inference runs out of process in the helper.  One worker keeps
         // photo ordering predictable and leaves CPU for the UI.
         workers = new Workers(1, false);
+
+        Plugins.Notifier.get_instance().pluggable_activation.connect(
+            on_pluggable_activation);
+    }
+
+    ~FaceIndexer() {
+        Plugins.Notifier.get_instance().pluggable_activation.disconnect(
+            on_pluggable_activation);
+    }
+
+    private Spit.MediaAnalysis.Descriptor? resolve_descriptor() {
+        Spit.MediaAnalysis.Descriptor? descriptor = null;
+        foreach (Spit.MediaAnalysis.Descriptor candidate in
+            Analysis.get_analyzers(Spit.MediaAnalysis.Capabilities.FACES)) {
+            if (descriptor == null) {
+                descriptor = candidate;
+            } else {
+                warning("Multiple FACES providers are enabled; using %s and ignoring %s",
+                    descriptor.get_id(), candidate.get_id());
+            }
+        }
+
+        return descriptor;
+    }
+
+    private bool provider_is_current() {
+        if (!active || batch_descriptor == null || batch_engine_key == null)
+            return true;
+
+        Spit.MediaAnalysis.Descriptor? descriptor = resolve_descriptor();
+        if (descriptor == null)
+            return false;
+
+        return descriptor == batch_descriptor
+            && Analysis.get_scan_key(descriptor) == batch_engine_key;
     }
     
     public static FaceIndexer get_instance() {
@@ -127,6 +170,16 @@ public class FaceIndexer : Object {
             return;
         }
         
+        Spit.MediaAnalysis.Descriptor? descriptor = resolve_descriptor();
+        if (descriptor == null)
+            return;
+
+        string engine_key = Analysis.get_scan_key(descriptor);
+        if (active && (batch_descriptor != descriptor || batch_engine_key != engine_key)) {
+            debug("Active FACES provider changed; abandoning the previous batch");
+            abort_batch(false);
+        }
+
         bool was_active = active;
         int added = 0;
         
@@ -136,7 +189,7 @@ public class FaceIndexer : Object {
                 continue;
             
             if (!force && FaceScanTable.get_instance().is_scanned(photo.get_photo_id(),
-                DEFAULT_MODEL_ID)) {
+                engine_key)) {
                 continue;
             }
             
@@ -153,6 +206,8 @@ public class FaceIndexer : Object {
             active = true;
             batch_total = 0;
             batch_completed = 0;
+            batch_descriptor = descriptor;
+            batch_engine_key = engine_key;
         }
         
         batch_total += added;
@@ -262,10 +317,46 @@ public class FaceIndexer : Object {
         finished(0);
     }
     
+    private void abort_batch(bool notify_finished) {
+        generation++;
+
+        FaceJob? job = current_job;
+        current_job = null;
+
+        foreach (FaceQueueItem item in pending) {
+            int64 id = item.photo.get_photo_id().id;
+            queued.remove(id);
+            set_status(id, FaceStatus.NONE);
+        }
+        pending.clear();
+
+        int total = batch_total;
+        active = false;
+        paused = false;
+        batch_total = 0;
+        batch_completed = 0;
+        batch_descriptor = null;
+        batch_engine_key = null;
+
+        if (job != null)
+            job.cancel();
+
+        paused_changed(false);
+        if (notify_finished)
+            finished(total);
+    }
+
     private void start_next() {
         if (!active || current_job != null)
             return;
         
+        if (!provider_is_current()) {
+            debug("Active FACES provider changed; cancelling the stale batch");
+            abort_batch(true);
+
+            return;
+        }
+
         if (pending.size == 0) {
             finish_if_idle();
             
@@ -275,9 +366,16 @@ public class FaceIndexer : Object {
         if (paused)
             return;
         
+        Spit.MediaAnalysis.Descriptor? descriptor = batch_descriptor;
+        if (descriptor == null || batch_engine_key == null) {
+            abort_batch(true);
+
+            return;
+        }
+
         FaceQueueItem item = pending.remove_at(0);
-        FaceJob job = new FaceJob(this, item.photo, item.thorough, item.automatic,
-            generation);
+        FaceJob job = new FaceJob(this, item.photo, descriptor, batch_engine_key,
+            item.thorough, item.automatic, generation);
         current_job = job;
         workers.enqueue(job);
     }
@@ -314,7 +412,7 @@ public class FaceIndexer : Object {
                 FaceDetectionTable.get_instance().replace_auto_for_photo(
                     job.photo.get_photo_id(), job.faces);
                 FaceScanTable.get_instance().mark_scanned(job.photo.get_photo_id(),
-                    job.model_id);
+                    job.engine_key);
                 
                 changed();
                 
@@ -371,6 +469,8 @@ public class FaceIndexer : Object {
         int total = batch_total;
         batch_total = 0;
         batch_completed = 0;
+        batch_descriptor = null;
+        batch_engine_key = null;
         paused_changed(false);
         finished(total);
         debug("Face analysis finished");
@@ -379,6 +479,16 @@ public class FaceIndexer : Object {
     private void set_status(int64 photo_id, FaceStatus status) {
         statuses.set(photo_id, status);
         status_changed(photo_id, status);
+    }
+
+    private void on_pluggable_activation(Spit.Pluggable pluggable, bool enabled) {
+        if (!active)
+            return;
+
+        if (!provider_is_current()) {
+            debug("FACES plugin activation changed; cancelling the stale batch");
+            abort_batch(true);
+        }
     }
 }
 
@@ -396,6 +506,8 @@ private class FaceQueueItem : Object {
 
 private class FaceJob : BackgroundJob {
     public LibraryPhoto photo;
+    public Spit.MediaAnalysis.Descriptor descriptor;
+    public string engine_key;
     public Gee.ArrayList<FaceDetectionRow> faces = new Gee.ArrayList<FaceDetectionRow>();
     public string model_id = FaceIndexer.DEFAULT_MODEL_ID;
     public bool thorough;
@@ -404,11 +516,14 @@ private class FaceJob : BackgroundJob {
     public int generation;
     private FaceIndexer indexer;
     
-    public FaceJob(FaceIndexer owner, LibraryPhoto photo, bool thorough, bool automatic,
-        int generation) {
+    public FaceJob(FaceIndexer owner, LibraryPhoto photo,
+        Spit.MediaAnalysis.Descriptor descriptor, string engine_key, bool thorough,
+        bool automatic, int generation) {
         base (owner, owner.on_job_completed, new Cancellable(), owner.on_job_cancelled);
         this.indexer = owner;
         this.photo = photo;
+        this.descriptor = descriptor;
+        this.engine_key = engine_key;
         this.thorough = thorough;
         this.automatic = automatic;
         this.generation = generation;
@@ -424,15 +539,40 @@ private class FaceJob : BackgroundJob {
         
         indexer.mark_running(photo.get_photo_id().id);
         
+        string? prepared_path = null;
         try {
+            // Render a display-oriented, cropped copy through Shotbetter's
+            // format and transformation pipeline.  The helper therefore sees
+            // GdkPixbuf-only formats and non-destructive edits, and can align
+            // embeddings from a full-resolution image instead of a 1280 px
+            // detection buffer.
+            Gdk.Pixbuf input = photo.get_pixbuf(
+                Scaling.for_best_fit(FaceIndexer.PREPARE_MAX_EDGE, false));
+            string? tmp_dir = Environment.get_variable("TMPDIR");
+            if (tmp_dir == null || tmp_dir.strip() == "")
+                tmp_dir = "/tmp";
+            prepared_path = Path.build_filename(tmp_dir,
+                "shotbetter-face-%s-%s.png".printf(photo.get_photo_id().id.to_string(),
+                get_monotonic_time().to_string()));
+            if (!input.save(prepared_path, "png"))
+                throw new IOError.FAILED("unable to write prepared face image");
+
             Dimensions dimensions = photo.get_dimensions();
+            Dimensions master = photo.get_master_dimensions();
+            if (master.width <= 0 || master.height <= 0)
+                throw new IOError.FAILED("photo has invalid dimensions");
+
+            File prepared_file = File.new_for_path(prepared_path);
             Spit.MediaAnalysis.MediaItem item = new Spit.MediaAnalysis.MediaItem(
-                photo.get_file(), photo.get_photo_id().id, false, dimensions.width,
-                dimensions.height, photo.get_title(), (int) photo.get_orientation(),
-                thorough);
+                prepared_file, photo.get_photo_id().id, false, dimensions.width,
+                dimensions.height, photo.get_title(), 1, thorough);
             
-            Gee.Collection<Spit.MediaAnalysis.Result> results = analyze(item,
-                Spit.MediaAnalysis.Capabilities.FACES, get_cancellable());
+            if (!descriptor.supports(item))
+                throw new IOError.NOT_FOUND(
+                    "FACES provider or its helper/models are unavailable");
+
+            Gee.Collection<Spit.MediaAnalysis.Result> results =
+                Analysis.analyze_with_checked(descriptor, item, get_cancellable());
             
             foreach (Spit.MediaAnalysis.Result result in results) {
                 if (result.kind != Spit.MediaAnalysis.ResultKind.FACE)
@@ -445,17 +585,48 @@ private class FaceJob : BackgroundJob {
                 if (result.model_id != null && result.model_id.strip() != "")
                     model_id = result.model_id.strip();
                 
+                Dimensions displayed = photo.get_dimensions();
+                int left = (int) Math.round(result.box_x * displayed.width);
+                int top = (int) Math.round(result.box_y * displayed.height);
+                int width = (int) Math.round(result.box_width * displayed.width);
+                int height = (int) Math.round(result.box_height * displayed.height);
+                if (width <= 0 || height <= 0)
+                    continue;
+
+                Box display_box = new Box(left, top, left + width - 1, top + height - 1);
+                Box master_box;
+                if (!photo.display_to_master_box(display_box, out master_box))
+                    continue;
+
                 FaceDetectionRow row = new FaceDetectionRow();
                 row.photo_id = photo.get_photo_id().id;
-                row.x = result.box_x;
-                row.y = result.box_y;
-                row.width = result.box_width;
-                row.height = result.box_height;
+                row.x = (double) master_box.left / master.width;
+                row.y = (double) master_box.top / master.height;
+                row.width = (double) (master_box.right - master_box.left + 1)
+                    / master.width;
+                row.height = (double) (master_box.bottom - master_box.top + 1)
+                    / master.height;
                 row.confidence = result.confidence;
-                row.landmarks = result.landmarks ?? new double[0];
                 row.embedding = result.embedding;
                 row.state = FaceState.AUTO;
                 row.model_id = model_id;
+                row.quality = result.quality_score;
+
+                double[] landmarks = result.landmarks ?? new double[0];
+                double[] mapped_landmarks = new double[landmarks.length];
+                if (landmarks.length >= 10) {
+                    for (int ctr = 0; ctr < 5; ctr++) {
+                        Gdk.Point point = Gdk.Point();
+                        point.x = (int) Math.round(landmarks[ctr * 2] * displayed.width);
+                        point.y = (int) Math.round(landmarks[ctr * 2 + 1] * displayed.height);
+                        Gdk.Point mapped;
+                        if (photo.display_to_master_point(point, out mapped)) {
+                            mapped_landmarks[ctr * 2] = (double) mapped.x / master.width;
+                            mapped_landmarks[ctr * 2 + 1] = (double) mapped.y / master.height;
+                        }
+                    }
+                }
+                row.landmarks = mapped_landmarks;
                 faces.add(row);
             }
         } catch (Error err) {
@@ -463,6 +634,9 @@ private class FaceJob : BackgroundJob {
                 photo.get_file().get_path(), err.message);
             faces.clear();
             failed = true;
+        } finally {
+            if (prepared_path != null)
+                FileUtils.unlink(prepared_path);
         }
     }
 }

@@ -331,6 +331,19 @@ private VerifyResult upgrade_database(int version) {
     // ocr_text columns from the removed built-in OCR feature stay unused.
     //
 
+    //
+    // Version 19:
+    // * Added quality to FaceDetectionTable so covers and clustering can
+    //   prefer sharp, large, frontal detections.
+    //
+
+    if (!DatabaseTable.ensure_column("FaceDetectionTable", "quality",
+        "REAL DEFAULT 0", "upgrade_database: adding quality column to FaceDetectionTable")) {
+        return VerifyResult.UPGRADE_ERROR;
+    }
+
+    version = 19;
+
     assert(version == DatabaseTable.SCHEMA_VERSION);
     VersionTable.get_instance().update_version(version, Resources.APP_VERSION);
     
