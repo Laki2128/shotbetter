@@ -183,7 +183,8 @@ public class SuggestionReviewDialog : Object {
         
         FaceDetectionRow best = faces[0];
         foreach (FaceDetectionRow face in faces) {
-            if (face.confidence > best.confidence)
+            if (face.quality > best.quality
+                || (face.quality == best.quality && face.confidence > best.confidence))
                 best = face;
         }
         
@@ -204,6 +205,146 @@ public class PersonNameDialog : TextEntryDialogMediator {
         text = text.strip();
         
         return (text != "") ? text : null;
+    }
+}
+
+public enum FaceActionKind {
+    CANCEL,
+    ASSIGN_EXISTING,
+    CREATE_NEW,
+    REMOVE_FROM_PERSON,
+    RENAME_PERSON,
+    REJECT_FACE
+}
+
+/**
+ * Actions for a clicked face overlay box.  The dialog only gathers the user's
+ * choice; PhotoPage executes the matching undoable PeopleCommand.
+ */
+public class FaceActionDialog : Object {
+    private const int RESPONSE_ASSIGN = 100;
+    private const int RESPONSE_CREATE = 101;
+    private const int RESPONSE_REMOVE = 102;
+    private const int RESPONSE_RENAME = 103;
+    private const int RESPONSE_REJECT = 104;
+
+    private FaceDetectionRow face;
+    private Gtk.Dialog dialog;
+    private Gtk.ComboBox person_combo = null;
+    private Gtk.Entry new_name_entry = null;
+    private Gee.ArrayList<PersonRow> people = new Gee.ArrayList<PersonRow>();
+
+    public FaceActionKind action = FaceActionKind.CANCEL;
+    public int64 selected_person_id = -1;
+    public string? entered_name = null;
+
+    public FaceActionDialog(FaceDetectionRow face) {
+        this.face = face;
+        dialog = new Gtk.Dialog.with_buttons(_("Face Actions"),
+            AppWindow.get_instance(), Gtk.DialogFlags.MODAL,
+            Gtk.Stock.CANCEL, Gtk.ResponseType.CANCEL, null);
+        dialog.set_default_response(Gtk.ResponseType.CANCEL);
+
+        Gtk.VBox content = dialog.get_content_area() as Gtk.VBox;
+        content.set_spacing(6);
+        content.set_border_width(12);
+
+        Gtk.Label heading = new Gtk.Label(
+            (face.person_id >= 0) ? _("Face actions") : _("Assign this face"));
+        heading.set_alignment(0, 0.5f);
+        content.pack_start(heading, false, false, 0);
+
+        if (face.person_id >= 0) {
+            PersonRow? person = PersonTable.get_instance().get_person(face.person_id);
+            string name = (person != null && !is_string_empty(person.name))
+                ? person.name : _("Unnamed person");
+            Gtk.Label current = new Gtk.Label(name);
+            current.set_alignment(0, 0.5f);
+            content.pack_start(current, false, false, 0);
+
+            Gtk.Button rename_button = new Gtk.Button.with_label(_("Rename Person..."));
+            rename_button.clicked.connect(() => {
+                dialog.response(RESPONSE_RENAME);
+            });
+            content.pack_start(rename_button, false, false, 0);
+
+            Gtk.Button remove_button = new Gtk.Button.with_label(
+                _("This Is Not This Person"));
+            remove_button.clicked.connect(() => {
+                dialog.response(RESPONSE_REMOVE);
+            });
+            content.pack_start(remove_button, false, false, 0);
+        } else {
+            Gtk.Label choose = new Gtk.Label(_("Existing person:"));
+            choose.set_alignment(0, 0.5f);
+            content.pack_start(choose, false, false, 0);
+
+            person_combo = new Gtk.ComboBox.text();
+            foreach (PersonRow person in PersonTable.get_instance().get_people(true)) {
+                string name = is_string_empty(person.name) ? _("Unnamed person")
+                    : person.name;
+                person_combo.append_text("%s (%d)".printf(name, person.photo_count));
+                people.add(person);
+            }
+            if (people.size > 0)
+                person_combo.set_active(0);
+            content.pack_start(person_combo, false, false, 0);
+
+            Gtk.HBox assign_row = new Gtk.HBox(false, 6);
+            Gtk.Button assign_button = new Gtk.Button.with_label(_("Assign"));
+            assign_button.set_sensitive(people.size > 0);
+            assign_button.clicked.connect(() => {
+                dialog.response(RESPONSE_ASSIGN);
+            });
+            assign_row.pack_start(assign_button, false, false, 0);
+
+            Gtk.Label or_label = new Gtk.Label(_("or new person:"));
+            assign_row.pack_start(or_label, false, false, 0);
+            new_name_entry = new Gtk.Entry();
+            new_name_entry.activate.connect(() => {
+                dialog.response(RESPONSE_CREATE);
+            });
+            assign_row.pack_start(new_name_entry, true, true, 0);
+            Gtk.Button create_button = new Gtk.Button.with_label(_("Create"));
+            create_button.clicked.connect(() => {
+                dialog.response(RESPONSE_CREATE);
+            });
+            assign_row.pack_start(create_button, false, false, 0);
+            content.pack_start(assign_row, false, false, 0);
+        }
+
+        Gtk.Button reject_button = new Gtk.Button.with_label(_("Not a Face"));
+        reject_button.clicked.connect(() => {
+            dialog.response(RESPONSE_REJECT);
+        });
+        content.pack_start(reject_button, false, false, 0);
+
+        content.show_all();
+    }
+
+    public void run() {
+        int response = dialog.run();
+        dialog.destroy();
+
+        if (response == RESPONSE_ASSIGN) {
+            int active = (person_combo != null) ? person_combo.get_active() : -1;
+            if (active >= 0 && active < people.size) {
+                action = FaceActionKind.ASSIGN_EXISTING;
+                selected_person_id = people[active].id;
+            }
+        } else if (response == RESPONSE_CREATE) {
+            string? name = (new_name_entry != null) ? new_name_entry.get_text().strip() : null;
+            if (!is_string_empty(name)) {
+                action = FaceActionKind.CREATE_NEW;
+                entered_name = name;
+            }
+        } else if (response == RESPONSE_REMOVE) {
+            action = FaceActionKind.REMOVE_FROM_PERSON;
+        } else if (response == RESPONSE_RENAME) {
+            action = FaceActionKind.RENAME_PERSON;
+        } else if (response == RESPONSE_REJECT) {
+            action = FaceActionKind.REJECT_FACE;
+        }
     }
 }
 

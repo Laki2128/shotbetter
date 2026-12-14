@@ -382,11 +382,18 @@ repository only contains the host side and the SDK.  In short:
   `shotbetter-faced` helper bundled with the plugin.  If the helper or models
   are absent, face analysis reports itself unavailable and the rest of the
   application works normally.
-- The helper is deliberately out of process. It applies EXIF orientation,
-  downscales large images to a 1280 px long edge, filters faces below 0.7
-  confidence or 40 px on the original, aligns each face, extracts an
-  L2-normalized 128-value SFace embedding, and prints one JSON object on stdout.
-  A crash or missing model cannot take down the GTK host.
+- The helper is deliberately out of process. `FaceIndexer` renders a
+  display-oriented, cropped copy through Shotbetter's GdkPixbuf/transformation
+  pipeline (up to 4096 px long edge), so non-OpenCV formats and non-destructive
+  rotations/crops are honoured; returned boxes and landmarks are mapped back to
+  EXIF-corrected master coordinates before storage. The helper runs a full-frame
+  pass plus overlapping tiles, optionally retries 90/180/270° rotations for
+  thorough scans, rejects implausible landmark geometry, aligns and embeds from
+  the full prepared image (not the downscaled detection buffer), filters faces
+  below 0.7 confidence or 40 px on the original, computes a 0..1 quality score,
+  extracts an L2-normalized 128-value SFace embedding, and prints one JSON
+  object on stdout. A crash, timeout or missing model is reported as an error,
+  not as an empty successful scan. A crash cannot take down the GTK host.
 - Model files are **not** committed. The helper searches `--models`,
   `$SHOTBETTER_FACE_MODELS`, `~/.local/share/shotbetter/models/faces/`, and
   `/usr/share/shotbetter/models/faces/` for YuNet (MIT) and SFace
@@ -395,12 +402,18 @@ repository only contains the host side and the SDK.  In short:
   pipeline. It runs one worker, writes results on the GTK loop, and emits
   `started`, `progress`, `finished`, `paused_changed`, `status_changed` and
   `changed`. It supports pause/resume and can scan the existing library.
-- `FaceDetectionTable` (schema version 15) stores normalized boxes, confidence,
-  five landmarks, a float32 embedding BLOB, nullable `person_id`, a `state`
-  (`AUTO`/`CONFIRMED`/`REJECTED`), the model ID and suggestion columns.
+  The scan ledger uses `Analysis.get_scan_key()` (the plugin implements
+  `ScanKey`, including the helper model/preprocessing revision), resolves one
+  FACES descriptor per batch, and never marks a failed or unavailable helper
+  run as scanned.
+- `FaceDetectionTable` (schema version 19) stores normalized boxes, confidence,
+  quality, five landmarks, a float32 embedding BLOB, nullable `person_id`, a
+  `state` (`AUTO`/`CONFIRMED`/`REJECTED`), the model ID and suggestion columns.
   `FaceScanTable` records `(photo_id, model_id, scanned_at)` so zero-face photos
   are not rescanned. Confirmed and rejected rows survive a forced rescan; only
-  auto rows are replaced.
+  auto rows are replaced. Rejected detections are hidden from the overlay and
+  excluded from clustering. Cover selection prefers the explicit key face, then
+  quality and confidence.
 - Automatic indexing runs at import whenever a `FACES` provider is enabled.
   **Photos → Detect Faces** forces the selected photos; the **Settings** page of
   the enabled Face Analysis plugin (Preferences → Plugins) can scan unscanned
@@ -411,19 +424,22 @@ repository only contains the host side and the SDK.  In short:
   `FaceScanTable` rows. The photo view's **View → Show Face Boxes** toggle draws
   stored boxes.
 - `src/people/` owns automatic grouping and user corrections. `Clustering`
-  uses only unassigned `AUTO` faces, computes person centroids from confirmed
-  faces when available, assigns above the configurable assignment threshold
+  uses only unassigned `AUTO` faces (not `REJECTED`), computes quality-weighted
+  person centroids from confirmed faces when available, assigns against an
+  immutable per-pass snapshot above the configurable assignment threshold
   (default 0.45), stores suggestions in `0.36..0.45`, and batch-clusters
-  leftovers with average-linkage only when at least three faces remain.
+  leftovers with one thresholded k-NN graph + connected-components path at every
+  size (no 96-face cliff). Same-photo distinct faces are cannot-link, and
+  not-same faces act as negative prototypes that lower future lookalike scores.
   Grouping preferences are snapshotted into `ClusteringSettings` on the GTK
   loop and passed to the worker: `/apps/shotbetter/people/min_new_person_photos`
   (default 4 distinct photos for a new automatic person),
   `.../assign_threshold` and `.../unnamed_merge_threshold` (default 0.55).
-  A post-batch consolidation pass merges unnamed people whose centroids exceed
-  the merge threshold; it never touches named people, people with confirmed
-  faces, different `model_id`s, or pairs blocked by a not-same constraint.
-  `SHOTBETTER_DEBUG_PEOPLE=1` logs people/unnamed/singleton counts and planned
-  merges.
+  Small batch clusters survive into consolidation, which merges unnamed people
+  whose centroids exceed the merge threshold; it never touches named people,
+  people with confirmed faces, different `model_id`s, same-photo conflicts or
+  pairs blocked by a not-same constraint. `SHOTBETTER_DEBUG_PEOPLE=1` logs
+  people/unnamed/singleton counts and planned merges.
 - `PersonTable` stores name, hidden, nullable cover face and creation time.
   `PersonRow.photo_count` is the number of distinct non-trashed photos and is
   what the People tiles, person header, sort order and merge dialog display;
@@ -433,8 +449,10 @@ repository only contains the host side and the SDK.  In short:
   deletion. Confirmed faces are never moved, not-same pairs are never merged,
   and clustering never deletes a person.
 - Person actions are transactional undoable commands in
-  `src/people/PeopleCommands.vala`: rename, merge, remove face, hide/unhide,
-  delete person and set cover. Each command restores the previous state on undo.
+  `src/people/PeopleCommands.vala`: rename, merge, assign face, remove face,
+  reject as not-a-face, hide/unhide, delete person and set cover. Renaming does
+  not bulk-confirm automatic faces. Each command restores the previous state on
+  undo.
 - Clustering runs as a background job after `FaceIndexer.finished` and is
   applied on the GTK loop. Set `SHOTBETTER_DEBUG_PEOPLE=1` to log people count,
   assigned/unassigned faces and the three lowest-similarity members per person.
@@ -486,9 +504,12 @@ repository only contains the host side and the SDK.  In short:
 - The photo view's **View → Show Faces** toggle is stored in
   `/apps/shotbetter/preferences/ui/show_face_boxes`. `PhotoPage` maps normalized
   boxes from the EXIF-corrected/master space through the current orientation and
-  crop, draws thin rounded boxes with known names, and opens the naming dialog
-  when an unnamed face is clicked. `FaceNamingCommand` creates the person and is
-  undoable.
+  crop (`Photo.master_to_display_box`), draws thin rounded boxes with known
+  names, and opens `FaceActionDialog` when any visible face is clicked. The
+  dialog can assign to an existing person, create/name a person, rename the
+  current person, remove the face from its person, or reject it as not a face;
+  all actions use undoable commands. `PersonSource` uses the same coordinate
+  mapping so key-face crops follow rotations and crops.
 - `sqlite` face data is biometric data: keep processing local, keep automatic
   indexing opt-in, and provide the delete-all action. Do not upload images or
   embeddings.

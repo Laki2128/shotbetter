@@ -1672,13 +1672,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
 
         if (show_face_overlay && current_tool == null && get_zoom_state().is_default()) {
             FaceDetectionRow? face = face_at_event((int) event.x, (int) event.y);
-            if (face != null && face.person_id < 0) {
-                People.PersonNameDialog dialog = new People.PersonNameDialog(null);
-                string? name = dialog.execute();
-                if (name != null) {
-                    AppWindow.get_command_manager().execute(
-                        new People.FaceNamingCommand(face.id, name));
-                }
+            if (face != null) {
+                execute_face_action(face);
                 
                 return true;
             }
@@ -2174,11 +2169,54 @@ public abstract class EditingHostPage : SinglePhotoPage {
         return null;
     }
     
+    private void execute_face_action(FaceDetectionRow face) {
+        People.FaceActionDialog dialog = new People.FaceActionDialog(face);
+        dialog.run();
+
+        switch (dialog.action) {
+            case People.FaceActionKind.ASSIGN_EXISTING:
+                AppWindow.get_command_manager().execute(
+                    new People.AssignFaceToPersonCommand(face.id,
+                        dialog.selected_person_id));
+            break;
+
+            case People.FaceActionKind.CREATE_NEW:
+                AppWindow.get_command_manager().execute(
+                    new People.FaceNamingCommand(face.id, dialog.entered_name));
+            break;
+
+            case People.FaceActionKind.REMOVE_FROM_PERSON:
+                AppWindow.get_command_manager().execute(
+                    new People.RemoveFaceFromPersonCommand(face.id,
+                        face.person_id));
+            break;
+
+            case People.FaceActionKind.RENAME_PERSON:
+                PersonRow? person = PersonTable.get_instance().get_person(
+                    face.person_id);
+                People.PersonNameDialog rename_dialog =
+                    new People.PersonNameDialog((person != null) ? person.name : null);
+                string? name = rename_dialog.execute();
+                if (name != null) {
+                    AppWindow.get_command_manager().execute(
+                        new People.RenamePersonCommand(face.person_id, name));
+                }
+            break;
+
+            case People.FaceActionKind.REJECT_FACE:
+                AppWindow.get_command_manager().execute(
+                    new People.RejectFaceCommand(face.id));
+            break;
+
+            default:
+            break;
+        }
+    }
+
     private bool get_face_display_box(Photo photo, FaceDetectionRow face,
         out double x, out double y, out double width, out double height) {
         x = y = width = height = 0.0;
         
-        Dimensions raw = photo.get_raw_dimensions();
         Dimensions master = photo.get_master_dimensions();
         if (master.width <= 0 || master.height <= 0)
             return false;
@@ -2188,29 +2226,18 @@ public abstract class EditingHostPage : SinglePhotoPage {
         int right = left + (int) Math.round(face.width * master.width) - 1;
         int bottom = top + (int) Math.round(face.height * master.height) - 1;
         Box master_box = new Box(left, top, right, bottom);
-        Box raw_box = photo.get_original_orientation().derotate_box(raw, master_box);
-        Box current_box = photo.get_orientation().rotate_box(raw, raw_box);
-        
-        Box crop;
-        if (photo.get_crop(out crop)) {
-            current_box = new Box(current_box.left - crop.left,
-                current_box.top - crop.top, current_box.right - crop.left,
-                current_box.bottom - crop.top);
-        }
+        Box display_box;
+        if (!photo.master_to_display_box(master_box, out display_box))
+            return false;
         
         Dimensions displayed = photo.get_dimensions();
         if (displayed.width <= 0 || displayed.height <= 0)
             return false;
         
-        double box_left = current_box.left.clamp(0, displayed.width - 1);
-        double box_top = current_box.top.clamp(0, displayed.height - 1);
-        double box_right = current_box.right.clamp(0, displayed.width - 1);
-        double box_bottom = current_box.bottom.clamp(0, displayed.height - 1);
-        
-        x = box_left / displayed.width;
-        y = box_top / displayed.height;
-        width = (box_right - box_left) / displayed.width;
-        height = (box_bottom - box_top) / displayed.height;
+        x = (double) display_box.left / displayed.width;
+        y = (double) display_box.top / displayed.height;
+        width = (double) (display_box.right - display_box.left) / displayed.width;
+        height = (double) (display_box.bottom - display_box.top) / displayed.height;
         
         return width > 0.0 && height > 0.0;
     }
@@ -2238,6 +2265,12 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         cached_face_photo_id = photo_id;
         cached_faces = FaceDetectionTable.get_instance().get_for_photo(photo.get_photo_id());
+        // Rejected detections stay in the database for undo/rescan protection
+        // but are not drawn or clickable.
+        for (int ctr = cached_faces.size - 1; ctr >= 0; ctr--) {
+            if (cached_faces[ctr].state == FaceState.REJECTED)
+                cached_faces.remove_at(ctr);
+        }
         cached_face_names.clear();
         foreach (FaceDetectionRow face in cached_faces) {
             if (face.person_id < 0)

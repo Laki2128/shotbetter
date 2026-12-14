@@ -104,10 +104,32 @@ public class PersonSource : ThumbnailSource {
         if (preview.width <= 0 || preview.height <= 0)
             return null;
         
-        double box_x = face.x * preview.width;
-        double box_y = face.y * preview.height;
-        double box_w = face.width * preview.width;
-        double box_h = face.height * preview.height;
+        // Stored face boxes are in EXIF-corrected master space.  Map them
+        // through the photo's current rotation and crop before projecting onto
+        // the already-transformed preview pixbuf.
+        Dimensions master = photo.get_master_dimensions();
+        Dimensions displayed = photo.get_dimensions();
+        if (master.width <= 0 || master.height <= 0 || displayed.width <= 0
+            || displayed.height <= 0)
+            return null;
+        int left = (int) Math.round(face.x * master.width);
+        int top = (int) Math.round(face.y * master.height);
+        int right = left + (int) Math.round(face.width * master.width) - 1;
+        int bottom = top + (int) Math.round(face.height * master.height) - 1;
+        Box display_box;
+        if (!photo.master_to_display_box(new Box(left, top, right, bottom),
+            out display_box))
+            return null;
+
+        double nx = (double) display_box.left / displayed.width;
+        double ny = (double) display_box.top / displayed.height;
+        double nw = (double) (display_box.right - display_box.left) / displayed.width;
+        double nh = (double) (display_box.bottom - display_box.top) / displayed.height;
+
+        double box_x = nx * preview.width;
+        double box_y = ny * preview.height;
+        double box_w = nw * preview.width;
+        double box_h = nh * preview.height;
         double center_x = box_x + (box_w / 2.0);
         double center_y = box_y + (box_h / 2.0);
         double side = ((box_w > box_h) ? box_w : box_h) * (1.0 + (FACE_PADDING * 2.0));

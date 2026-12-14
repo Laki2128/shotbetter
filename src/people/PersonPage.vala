@@ -301,7 +301,8 @@ public class PersonPage : CollectionPage {
         
         FaceDetectionRow best = faces[0];
         foreach (FaceDetectionRow face in faces) {
-            if (face.confidence > best.confidence)
+            if (face.quality > best.quality
+                || (face.quality == best.quality && face.confidence > best.confidence))
                 best = face;
         }
         
@@ -344,7 +345,8 @@ public class PersonPage : CollectionPage {
             if (face.person_id != person_id)
                 continue;
             
-            if (best == null || face.confidence > best.confidence)
+            if (best == null || face.quality > best.quality
+                || (face.quality == best.quality && face.confidence > best.confidence))
                 best = face;
         }
         

@@ -18,10 +18,10 @@ public const double DEFAULT_BATCH_MERGE_THRESHOLD = 0.45;
 public const double DEFAULT_UNNAMED_MERGE_THRESHOLD = 0.55;
 public const int DEFAULT_MIN_NEW_PERSON_PHOTOS = 4;
 public const int MIN_BATCH_GROUP_SIZE = 3;
-// Exact average-linkage is O(n^3) in the simple implementation below.  Use it
-// for small leftovers, but switch to a centroid pass for large libraries so a
-// first scan of thousands of faces does not stall for hours.
-private const int EXACT_BATCH_LIMIT = 96;
+// Each face links to its nearest neighbours above the merge threshold; the
+// resulting graph is clustered by connected components with constraint checks.
+// This replaces the old 96-face exact/greedy cliff with one deterministic path.
+private const int GRAPH_NEIGHBORS = 6;
 
 /**
  * Immutable snapshot of the user's grouping preferences.  Built on the GTK
@@ -199,6 +199,32 @@ public class Clustering : Object {
         
         load_constraints(same_links, not_same_links);
         
+        Gee.HashMap<int64?, FaceDetectionRow> all_faces_by_id =
+            new Gee.HashMap<int64?, FaceDetectionRow>(Int64Keys.hash, Int64Keys.equal);
+        foreach (FaceDetectionRow face in all_faces)
+            all_faces_by_id.set(face.id, face);
+
+        // Snapshot each person's faces before incremental assignment so one
+        // face's assignment cannot change the centroid used for later faces in
+        // the same pass.
+        Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>> person_snapshots =
+            new Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>>(Int64Keys.hash,
+                Int64Keys.equal);
+        foreach (int64? person_id in person_faces.keys) {
+            Gee.ArrayList<FaceDetectionRow> source = person_faces.get(person_id);
+            Gee.ArrayList<FaceDetectionRow> copy = new Gee.ArrayList<FaceDetectionRow>();
+            copy.add_all(source);
+            person_snapshots.set(person_id, copy);
+        }
+
+        // Faces explicitly marked "not this person" act as negative prototypes
+        // for future faces that resemble them.
+        Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>> person_negatives =
+            new Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>>(Int64Keys.hash,
+                Int64Keys.equal);
+        build_person_negatives(person_faces, all_faces_by_id, not_same_links,
+            person_negatives);
+
         // Incremental assignment against existing people.
         foreach (FaceDetectionRow face in unassigned) {
             PersonRow? best_person = null;
@@ -206,14 +232,20 @@ public class Clustering : Object {
             
             foreach (PersonRow person in people) {
                 Gee.ArrayList<FaceDetectionRow>? faces = person_faces.get(person.id);
-                if (faces == null || faces.size == 0)
+                Gee.ArrayList<FaceDetectionRow>? snapshot =
+                    person_snapshots.get(person.id);
+                if (faces == null || snapshot == null || snapshot.size == 0)
                     continue;
                 
-                if (has_constraint(not_same_links, face.id, faces))
+                if (has_constraint(not_same_links, face.id, faces)
+                    || has_photo_conflict(face, faces))
                     continue;
                 
                 bool forced = has_constraint(same_links, face.id, faces);
-                double score = forced ? 1.0 : similarity_to_person(face, faces);
+                Gee.ArrayList<FaceDetectionRow>? negatives =
+                    person_negatives.get(person.id);
+                double score = forced ? 1.0 : similarity_to_person(face, snapshot,
+                    negatives, settings.assign_threshold);
                 if (score > best_score) {
                     best_score = score;
                     best_person = person;
@@ -249,48 +281,14 @@ public class Clustering : Object {
             }
         }
         
-        if (leftovers.size >= MIN_BATCH_GROUP_SIZE) {
-            Gee.ArrayList<FaceCluster> clusters;
-            if (leftovers.size <= EXACT_BATCH_LIMIT) {
-                clusters = new Gee.ArrayList<FaceCluster>();
-                foreach (FaceDetectionRow face in leftovers)
-                    clusters.add(new FaceCluster(face));
-                
-                while (true) {
-                    int best_a = -1;
-                    int best_b = -1;
-                    double best_score = -2.0;
-                    
-                    for (int a = 0; a < clusters.size; a++) {
-                        for (int b = a + 1; b < clusters.size; b++) {
-                            if (clusters[a].model_id != clusters[b].model_id)
-                                continue;
-                            
-                            double score = cluster_similarity(clusters[a], clusters[b],
-                                same_links, not_same_links);
-                            if (score > best_score) {
-                                best_score = score;
-                                best_a = a;
-                                best_b = b;
-                            }
-                        }
-                    }
-                    
-                    if (best_a < 0 || best_score < settings.merge_threshold)
-                        break;
-                    
-                    clusters[best_a].merge(clusters[best_b]);
-                    clusters.remove_at(best_b);
-                }
-            } else {
-                clusters = cluster_greedy(leftovers, same_links, not_same_links,
-                    settings.merge_threshold);
-            }
+        if (leftovers.size > 0) {
+            Gee.ArrayList<FaceCluster> clusters = cluster_graph(leftovers,
+                same_links, not_same_links, settings.merge_threshold);
             
+            // Keep small groups alive through consolidation; the minimum photo
+            // count is applied after they have had a chance to join an existing
+            // unnamed person or another batch group.
             foreach (FaceCluster cluster in clusters) {
-                if (cluster.faces.size < MIN_BATCH_GROUP_SIZE)
-                    continue;
-                
                 NewPersonGroup group = new NewPersonGroup();
                 foreach (FaceDetectionRow face in cluster.faces)
                     group.face_ids.add(face.id);
@@ -310,6 +308,10 @@ public class Clustering : Object {
             Int64Keys.equal);
         foreach (NewPersonGroup group in plan.new_people) {
             foreach (int64? face_id in group.face_ids)
+                grouped.add(face_id);
+        }
+        foreach (PersonAssignment assignment in plan.assignments) {
+            foreach (int64? face_id in assignment.face_ids)
                 grouped.add(face_id);
         }
         Gee.ArrayList<PersonSuggestion> filtered = new Gee.ArrayList<PersonSuggestion>();
@@ -387,7 +389,9 @@ public class Clustering : Object {
                         && clusters[a].person_id == clusters[b].person_id)
                         continue;
                     if (has_not_same_link(not_same_links, clusters[a].faces,
-                        clusters[b].faces))
+                        clusters[b].faces)
+                        || has_photo_conflict_between(clusters[a].faces,
+                            clusters[b].faces))
                         continue;
                     
                     double score = dot(clusters[a].centroid, clusters[b].centroid);
@@ -617,8 +621,70 @@ public class Clustering : Object {
         return false;
     }
     
-    private static double similarity_to_person(FaceDetectionRow face,
+    private static bool has_photo_conflict(FaceDetectionRow face,
         Gee.ArrayList<FaceDetectionRow> faces) {
+        foreach (FaceDetectionRow other in faces) {
+            if (other.id != face.id && other.photo_id == face.photo_id)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool has_photo_conflict_between(Gee.ArrayList<FaceDetectionRow> a,
+        Gee.ArrayList<FaceDetectionRow> b) {
+        foreach (FaceDetectionRow face_a in a) {
+            foreach (FaceDetectionRow face_b in b) {
+                if (face_a.photo_id == face_b.photo_id)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void build_person_negatives(
+        Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>> person_faces,
+        Gee.HashMap<int64?, FaceDetectionRow> all_faces,
+        Gee.HashMap<int64?, Gee.HashSet<int64?>> not_same_links,
+        Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>> output) {
+        foreach (int64? person_id in person_faces.keys) {
+            Gee.ArrayList<FaceDetectionRow>? faces = person_faces.get(person_id);
+            if (faces == null || faces.size == 0)
+                continue;
+
+            Gee.HashMap<int64?, bool> seen = new Gee.HashMap<int64?, bool>(
+                Int64Keys.hash, Int64Keys.equal);
+            foreach (FaceDetectionRow face in faces)
+                seen.set(face.id, true);
+
+            Gee.ArrayList<FaceDetectionRow> negatives =
+                new Gee.ArrayList<FaceDetectionRow>();
+            foreach (FaceDetectionRow face in faces) {
+                Gee.HashSet<int64?>? linked = not_same_links.get(face.id);
+                if (linked == null)
+                    continue;
+
+                foreach (int64? other_id in linked) {
+                    if (other_id == null || seen.contains(other_id))
+                        continue;
+                    FaceDetectionRow? negative = all_faces.get(other_id);
+                    if (negative == null || negative.embedding.length == 0)
+                        continue;
+
+                    seen.set(other_id, true);
+                    negatives.add(negative);
+                }
+            }
+
+            if (negatives.size > 0)
+                output.set(person_id, negatives);
+        }
+    }
+
+    private static double similarity_to_person(FaceDetectionRow face,
+        Gee.ArrayList<FaceDetectionRow> faces,
+        Gee.ArrayList<FaceDetectionRow>? negatives, double penalty_floor) {
         Gee.ArrayList<FaceDetectionRow> same_model = new Gee.ArrayList<FaceDetectionRow>();
         Gee.ArrayList<FaceDetectionRow> confirmed = new Gee.ArrayList<FaceDetectionRow>();
         foreach (FaceDetectionRow candidate in faces) {
@@ -636,67 +702,161 @@ public class Clustering : Object {
             return -2.0;
         
         double[] centroid = centroid_for(source);
+        double score = dot(face.embedding, centroid);
+
+        // Push future lookalikes away from faces explicitly marked "not this
+        // person" instead of merely blocking the one constrained face ID.
+        if (negatives != null) {
+            double closest_negative = -2.0;
+            foreach (FaceDetectionRow negative in negatives) {
+                if (negative.model_id != face.model_id)
+                    continue;
+                double similarity = dot(face.embedding, negative.embedding);
+                if (similarity > closest_negative)
+                    closest_negative = similarity;
+            }
+            if (closest_negative > penalty_floor)
+                score -= (closest_negative - penalty_floor) * 0.5;
+        }
+
+        return score;
+    }
+
+    private static int find_root(int[] parent, int index) {
+        int root = index;
+        while (parent[root] != root)
+            root = parent[root];
+
+        while (parent[index] != index) {
+            int next = parent[index];
+            parent[index] = root;
+            index = next;
+        }
+
+        return root;
+    }
+
+    private static bool try_union(int a, int b, int[] parent,
+        Gee.HashMap<int64?, Gee.ArrayList<int>> members,
+        Gee.ArrayList<FaceDetectionRow> faces,
+        Gee.HashMap<int64?, Gee.HashSet<int64?>> not_same_links) {
+        int root_a = find_root(parent, a);
+        int root_b = find_root(parent, b);
+        if (root_a == root_b)
+            return true;
+
+        Gee.ArrayList<int>? group_a = members.get((int64) root_a);
+        Gee.ArrayList<int>? group_b = members.get((int64) root_b);
+        if (group_a == null || group_b == null)
+            return false;
+
+        foreach (int index_a in group_a) {
+            foreach (int index_b in group_b) {
+                FaceDetectionRow face_a = faces[index_a];
+                FaceDetectionRow face_b = faces[index_b];
+                if (face_a.model_id != face_b.model_id)
+                    return false;
+                if (face_a.photo_id == face_b.photo_id)
+                    return false;
+                if (has_direct_link(not_same_links, face_a.id, face_b.id))
+                    return false;
+            }
+        }
+
+        parent[root_b] = root_a;
+        group_a.add_all(group_b);
+        members.remove((int64) root_b);
         
-        return dot(face.embedding, centroid);
+        return true;
     }
     
-    private static Gee.ArrayList<FaceCluster> cluster_greedy(
+    /**
+     * Thresholded k-NN graph with connected components.  Edges obey model,
+     * same-photo and not-same constraints; explicit same-person links are
+     * unioned regardless of similarity.  Every size uses the same path.
+     */
+    private static Gee.ArrayList<FaceCluster> cluster_graph(
         Gee.ArrayList<FaceDetectionRow> faces,
         Gee.HashMap<int64?, Gee.HashSet<int64?>> same_links,
         Gee.HashMap<int64?, Gee.HashSet<int64?>> not_same_links,
         double merge_threshold) {
-        Gee.ArrayList<FaceCluster> clusters = new Gee.ArrayList<FaceCluster>();
+        int count = faces.size;
+        int[] parent = new int[count];
+        Gee.HashMap<int64?, Gee.ArrayList<int>> members =
+            new Gee.HashMap<int64?, Gee.ArrayList<int>>(Int64Keys.hash,
+                Int64Keys.equal);
+        for (int ctr = 0; ctr < count; ctr++) {
+            parent[ctr] = ctr;
+            Gee.ArrayList<int> member_list = new Gee.ArrayList<int>();
+            member_list.add(ctr);
+            members.set((int64) ctr, member_list);
+        }
         
-        foreach (FaceDetectionRow face in faces) {
-            FaceCluster? best = null;
-            double best_score = -2.0;
+        for (int i = 0; i < count; i++) {
+            int[] best_indices = new int[GRAPH_NEIGHBORS];
+            double[] best_scores = new double[GRAPH_NEIGHBORS];
+            for (int slot = 0; slot < GRAPH_NEIGHBORS; slot++) {
+                best_indices[slot] = -1;
+                best_scores[slot] = -2.0;
+            }
             
-            foreach (FaceCluster cluster in clusters) {
-                if (cluster.model_id != face.model_id)
+            for (int j = 0; j < count; j++) {
+                if (i == j)
                     continue;
-                if (has_constraint(not_same_links, face.id, cluster.faces))
+                FaceDetectionRow face_i = faces[i];
+                FaceDetectionRow face_j = faces[j];
+                if (face_i.model_id != face_j.model_id)
+                    continue;
+                if (face_i.photo_id == face_j.photo_id)
+                    continue;
+                if (has_direct_link(not_same_links, face_i.id, face_j.id))
                     continue;
                 
-                bool forced = has_constraint(same_links, face.id, cluster.faces);
-                double score = forced ? 1.0 : dot(face.embedding, cluster.centroid);
-                if (score > best_score) {
-                    best_score = score;
-                    best = cluster;
+                if (has_direct_link(same_links, face_i.id, face_j.id)) {
+                    try_union(i, j, parent, members, faces, not_same_links);
+                    continue;
+                }
+
+                double score = dot(face_i.embedding, face_j.embedding);
+                if (score < merge_threshold)
+                    continue;
+
+                for (int slot = 0; slot < GRAPH_NEIGHBORS; slot++) {
+                    if (score > best_scores[slot]) {
+                        for (int shift = GRAPH_NEIGHBORS - 1; shift > slot; shift--) {
+                            best_scores[shift] = best_scores[shift - 1];
+                            best_indices[shift] = best_indices[shift - 1];
+                        }
+                        best_scores[slot] = score;
+                        best_indices[slot] = j;
+                        break;
+                    }
                 }
             }
             
-            if (best != null && best_score >= merge_threshold)
-                best.add(face);
-            else
-                clusters.add(new FaceCluster(face));
-        }
-        
-        return clusters;
-    }
-    
-    private static double cluster_similarity(FaceCluster a, FaceCluster b,
-        Gee.HashMap<int64?, Gee.HashSet<int64?>> same_links,
-        Gee.HashMap<int64?, Gee.HashSet<int64?>> not_same_links) {
-        bool has_same = false;
-        double sum = 0.0;
-        int count = 0;
-        
-        foreach (FaceDetectionRow face_a in a.faces) {
-            foreach (FaceDetectionRow face_b in b.faces) {
-                if (has_direct_link(not_same_links, face_a.id, face_b.id))
-                    return -2.0;
-                if (has_direct_link(same_links, face_a.id, face_b.id))
-                    has_same = true;
-                
-                sum += dot(face_a.embedding, face_b.embedding);
-                count++;
+            for (int slot = 0; slot < GRAPH_NEIGHBORS; slot++) {
+                if (best_indices[slot] >= 0)
+                    try_union(i, best_indices[slot], parent, members, faces,
+                        not_same_links);
             }
         }
         
-        if (has_same)
-            return 1.0;
+        Gee.HashMap<int64?, FaceCluster> by_root =
+            new Gee.HashMap<int64?, FaceCluster>(Int64Keys.hash, Int64Keys.equal);
+        Gee.ArrayList<FaceCluster> clusters = new Gee.ArrayList<FaceCluster>();
+        for (int ctr = 0; ctr < count; ctr++) {
+            int64? root = (int64) find_root(parent, ctr);
+            FaceCluster? cluster = by_root.get(root);
+            if (cluster == null) {
+                cluster = new FaceCluster(faces[ctr]);
+                by_root.set(root, cluster);
+                clusters.add(cluster);
+            } else {
+                cluster.add(faces[ctr]);
+            }
+        }
         
-        return (count > 0) ? sum / count : -2.0;
+        return clusters;
     }
     
     private static bool has_direct_link(Gee.HashMap<int64?, Gee.HashSet<int64?>> links,
@@ -708,14 +868,26 @@ public class Clustering : Object {
     
     public static double[] centroid_for(Gee.ArrayList<FaceDetectionRow> faces) {
         double[] sum = new double[0];
+        double total_weight = 0.0;
         foreach (FaceDetectionRow face in faces) {
             if (sum.length == 0)
                 sum = new double[face.embedding.length];
             if (face.embedding.length != sum.length)
                 continue;
             
+            // Quality defaults to zero on rows from older scans; treat those as
+            // neutral rather than dropping them from the centroid.
+            double weight = (face.quality > 0.0) ? face.quality : 1.0;
+            if (weight < 0.1)
+                weight = 0.1;
+            total_weight += weight;
             for (int ctr = 0; ctr < sum.length; ctr++)
-                sum[ctr] += face.embedding[ctr];
+                sum[ctr] += face.embedding[ctr] * weight;
+        }
+
+        if (total_weight > 0.0) {
+            for (int ctr = 0; ctr < sum.length; ctr++)
+                sum[ctr] /= total_weight;
         }
         
         return normalize(sum);
