@@ -49,47 +49,6 @@ public enum RatingFilter {
     FIVE_ONLY = 14
 }
 
-// Canonical text used by `type:` searches and by the search completion.  The
-// enum names are internal, so JFIF must match a user's `jpeg` without leaking
-// the enum spelling into the UI.
-private static string search_format_token(PhotoFileFormat format) {
-    switch (format) {
-        case PhotoFileFormat.JFIF:
-            return "jpeg";
-
-        case PhotoFileFormat.RAW:
-            return "raw";
-
-        case PhotoFileFormat.PNG:
-            return "png";
-
-        case PhotoFileFormat.TIFF:
-            return "tiff";
-
-        case PhotoFileFormat.BMP:
-            return "bmp";
-
-        case PhotoFileFormat.GIF:
-            return "gif";
-
-        case PhotoFileFormat.WEBP:
-            return "webp";
-
-        case PhotoFileFormat.AVIF:
-            return "avif";
-
-        case PhotoFileFormat.HEIF:
-            return "heif";
-
-        case PhotoFileFormat.JPEGXL:
-            return "jpegxl";
-
-        case PhotoFileFormat.UNKNOWN:
-        default:
-            return "unknown";
-    }
-}
-
  // Handles filtering via rating and text.
 public abstract class SearchViewFilter : ViewFilter {
     // If this is true, allow the current rating or higher.
@@ -524,11 +483,49 @@ public abstract class SearchViewFilter : ViewFilter {
                 return is_photo && ((Photo) source).get_master_file_format() == PhotoFileFormat.RAW;
 
             case ContentSearch.SearchMediaKind.FORMAT:
-                return is_photo && search_format_token(
+                return is_photo && canonical_format_name(
                     ((Photo) source).get_master_file_format()) == spec.format;
         }
 
         return false;
+    }
+
+    private static string canonical_format_name(PhotoFileFormat format) {
+        switch (format) {
+            case PhotoFileFormat.JFIF:
+                return "jpeg";
+
+            case PhotoFileFormat.RAW:
+                return "raw";
+
+            case PhotoFileFormat.PNG:
+                return "png";
+
+            case PhotoFileFormat.TIFF:
+                return "tiff";
+
+            case PhotoFileFormat.BMP:
+                return "bmp";
+
+            case PhotoFileFormat.GIF:
+                return "gif";
+
+            case PhotoFileFormat.WEBP:
+                return "webp";
+
+            case PhotoFileFormat.AVIF:
+                return "avif";
+
+            case PhotoFileFormat.HEIF:
+                return "heif";
+
+            case PhotoFileFormat.JPEGXL:
+                return "jpegxl";
+
+            case PhotoFileFormat.UNKNOWN:
+            default:
+                return "unknown";
+        }
     }
 
     public bool get_rating_allow_higher() {
@@ -1191,436 +1188,11 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private Gtk.Menu close_menu = new Gtk.Menu();
     private Gtk.ImageMenuItem close_item = new Gtk.ImageMenuItem.from_stock(Gtk.Stock.CLOSE, null);
    
-    // A completion popup for the search entry.  The model is rebuilt for the
-    // token under the cursor: qualifier prefixes offer the available search
-    // filters, while `person:`, `tag:`, `date:`, `type:` and `rating:` offer
-    // their known values.
-    private class SearchCompletionItem : Object {
-        public Gdk.Pixbuf icon;
-        public string label;
-        public string insertion;
-
-        public SearchCompletionItem(Gdk.Pixbuf icon, string label, string insertion) {
-            this.icon = icon;
-            this.label = label;
-            this.insertion = insertion;
-        }
-    }
-
-    private class SearchCompletion : Gtk.EntryCompletion {
-        private const int MAX_VALUE_SUGGESTIONS = 40;
-        private const int COMPLETION_ICON_SIZE = 16;
-
-        private Gtk.Entry entry;
-        private Gtk.ListStore store;
-        private bool enabled = true;
-        private bool suppress_changed = false;
-        private ContentSearch.SearchSuggestionContext? context = null;
-
-        private Gdk.Pixbuf? fallback_icon = null;
-        private Gdk.Pixbuf? person_icon = null;
-        private Gdk.Pixbuf? tag_icon = null;
-        private Gdk.Pixbuf? date_icon = null;
-        private Gdk.Pixbuf? type_icon = null;
-        private Gdk.Pixbuf? video_icon = null;
-        private Gdk.Pixbuf? rating_icon = null;
-        private Gdk.Pixbuf? unrated_icon = null;
-        private Gdk.Pixbuf? rejected_icon = null;
-
-        private string[]? people_names = null;
-        private string[]? tag_names = null;
-
-        public SearchCompletion(Gtk.Entry entry) {
-            this.entry = entry;
-
-            store = new Gtk.ListStore(3, typeof(Gdk.Pixbuf), typeof(string), typeof(string));
-            set_model(store);
-            Gtk.CellRendererPixbuf icon_renderer = new Gtk.CellRendererPixbuf();
-            pack_start(icon_renderer, false);
-            add_attribute(icon_renderer, "pixbuf", 0);
-            set_text_column(1);
-            set_minimum_key_length(0);
-            set_inline_completion(false);
-            set_inline_selection(false);
-            set_popup_completion(true);
-            set_popup_single_match(true);
-            set_popup_set_width(true);
-            set_match_func(on_match);
-            match_selected.connect(on_match_selected);
-
-            load_icons();
-
-            entry.changed.connect(on_entry_changed);
-            entry.focus_in_event.connect(on_entry_focus_in);
-        }
-
-        public void set_enabled(bool enabled) {
-            if (this.enabled == enabled)
-                return;
-
-            this.enabled = enabled;
-            context = null;
-            store.clear();
-
-            if (enabled) {
-                set_model(store);
-            } else {
-                set_model(null);
-            }
-        }
-
-        private void load_icons() {
-            fallback_icon = make_fallback_icon();
-            person_icon = load_themed_icon("system-users");
-            if (person_icon == null)
-                person_icon = load_themed_icon("avatar-default");
-            tag_icon = Resources.load_icon(Resources.ICON_ONE_TAG + ".png",
-                COMPLETION_ICON_SIZE);
-            date_icon = load_themed_icon("x-office-calendar");
-            if (date_icon == null)
-                date_icon = load_themed_icon("appointment-new");
-            type_icon = Resources.load_icon(Resources.ICON_FILTER_PHOTOS + ".png",
-                COMPLETION_ICON_SIZE);
-            video_icon = Resources.load_icon(Resources.ICON_FILTER_VIDEOS + ".png",
-                COMPLETION_ICON_SIZE);
-            rating_icon = Resources.load_icon(Resources.ICON_RATING_ONE,
-                COMPLETION_ICON_SIZE);
-            unrated_icon = Resources.load_icon(Resources.ICON_FILTER_UNRATED_OR_BETTER,
-                COMPLETION_ICON_SIZE);
-            rejected_icon = Resources.load_icon(Resources.ICON_RATING_REJECTED,
-                COMPLETION_ICON_SIZE);
-        }
-
-        private Gdk.Pixbuf icon_or_fallback(Gdk.Pixbuf? icon) {
-            if (icon != null)
-                return icon;
-
-            Gdk.Pixbuf? fallback = fallback_icon;
-            if (fallback == null) {
-                fallback = make_fallback_icon();
-                fallback_icon = fallback;
-            }
-
-            return fallback;
-        }
-
-        private static Gdk.Pixbuf make_fallback_icon() {
-            Gdk.Pixbuf? loaded = Resources.load_icon(Resources.ICON_APP16,
-                COMPLETION_ICON_SIZE);
-            if (loaded != null)
-                return loaded;
-
-            Gdk.Pixbuf blank = new Gdk.Pixbuf(Gdk.Colorspace.RGB, true, 8,
-                COMPLETION_ICON_SIZE, COMPLETION_ICON_SIZE);
-            blank.fill(0x00000000);
-
-            return blank;
-        }
-
-        private static Gdk.Pixbuf? load_themed_icon(string name) {
-            try {
-                return Gtk.IconTheme.get_default().load_icon(name, COMPLETION_ICON_SIZE, 0);
-            } catch (Error err) {
-                return null;
-            }
-        }
-
-        private void on_entry_changed() {
-            if (!enabled || suppress_changed)
-                return;
-
-            // The entry's cursor position is not final until the current key
-            // event has finished, so defer reading it by one idle turn.
-            Idle.add(() => {
-                if (enabled && !suppress_changed)
-                    update_completion();
-
-                return false;
-            });
-        }
-
-        private bool on_entry_focus_in(Gdk.EventFocus event) {
-            if (enabled)
-                update_completion();
-
-            return false;
-        }
-
-        private bool on_match(Gtk.EntryCompletion completion, string key, Gtk.TreeIter iter) {
-            return context != null;
-        }
-
-        private void update_completion() {
-            if (!enabled)
-                return;
-
-            context = ContentSearch.SearchSuggestionContext.find(entry.get_text(),
-                entry.get_position());
-            if (context == null) {
-                store.clear();
-                set_model(null);
-                return;
-            }
-
-            Gee.ArrayList<SearchCompletionItem> items =
-                new Gee.ArrayList<SearchCompletionItem>();
-            if (context.show_filters)
-                add_filter_items(context.value, items);
-            else
-                add_value_items(context.qualifier, context.value, items);
-
-            store.clear();
-            foreach (SearchCompletionItem item in items) {
-                Gtk.TreeIter iter;
-                store.append(out iter);
-                store.set(iter, 0, item.icon, 1, item.label, 2, item.insertion, -1);
-            }
-
-            if (items.size == 0) {
-                set_model(null);
-                return;
-            }
-
-            set_model(store);
-            complete();
-        }
-
-        private void add_filter_items(string typed, Gee.ArrayList<SearchCompletionItem> items) {
-            maybe_add_filter(typed, "person:", _("Person name"),
-                icon_or_fallback(person_icon), items);
-            maybe_add_filter(typed, "tag:", _("Tag"),
-                icon_or_fallback(tag_icon), items);
-            maybe_add_filter(typed, "date:", _("Date"),
-                icon_or_fallback(date_icon), items);
-            maybe_add_filter(typed, "type:", _("Media type"),
-                icon_or_fallback(type_icon), items);
-            maybe_add_filter(typed, "rating:", _("Rating"),
-                icon_or_fallback(rating_icon), items);
-        }
-
-        private void maybe_add_filter(string typed, string qualifier, string label,
-            Gdk.Pixbuf icon, Gee.ArrayList<SearchCompletionItem> items) {
-            if (typed != "" && !qualifier.has_prefix(typed))
-                return;
-
-            items.add(new SearchCompletionItem(icon,
-                "%s  %s".printf(qualifier, label), qualifier));
-        }
-
-        private void add_value_items(ContentSearch.SearchQualifier qualifier,
-            string typed, Gee.ArrayList<SearchCompletionItem> items) {
-            switch (qualifier) {
-                case ContentSearch.SearchQualifier.PERSON:
-                    add_person_items(typed, items);
-                    break;
-
-                case ContentSearch.SearchQualifier.TAG:
-                    add_tag_items(typed, items);
-                    break;
-
-                case ContentSearch.SearchQualifier.DATE:
-                    add_date_items(typed, items);
-                    break;
-
-                case ContentSearch.SearchQualifier.TYPE:
-                    add_type_items(typed, items);
-                    break;
-
-                case ContentSearch.SearchQualifier.RATING:
-                    add_rating_items(typed, items);
-                    break;
-
-                default:
-                    break;
-            }
-        }
-
-        private void add_person_items(string typed,
-            Gee.ArrayList<SearchCompletionItem> items) {
-            foreach (string name in get_people_names()) {
-                add_value_item(typed, name, name,
-                    "person:" + quote_value(name), icon_or_fallback(person_icon), items);
-            }
-        }
-
-        private void add_tag_items(string typed,
-            Gee.ArrayList<SearchCompletionItem> items) {
-            foreach (string name in get_tag_names()) {
-                add_value_item(typed, name, name,
-                    "tag:" + quote_value(name), icon_or_fallback(tag_icon), items);
-            }
-        }
-
-        private void add_date_items(string typed,
-            Gee.ArrayList<SearchCompletionItem> items) {
-            time_t now = (time_t) (GLib.get_real_time() / 1000000);
-            Time today = Time.local(now);
-            int year = today.year + 1900;
-            int month = today.month + 1;
-
-            add_value_item(typed, "today", _("Today"), "date:today",
-                icon_or_fallback(date_icon), items);
-            add_value_item(typed, "this-day", _("This day"), "date:this-day",
-                icon_or_fallback(date_icon), items);
-            add_value_item(typed, "this-month", _("This month"), "date:this-month",
-                icon_or_fallback(date_icon), items);
-            add_value_item(typed, "this-year", _("This year"), "date:this-year",
-                icon_or_fallback(date_icon), items);
-            add_value_item(typed, year.to_string(), year.to_string(),
-                "date:" + year.to_string(), icon_or_fallback(date_icon), items);
-            add_value_item(typed, "%d-%02d".printf(year, month),
-                "%d-%02d".printf(year, month),
-                "date:%d-%02d".printf(year, month), icon_or_fallback(date_icon), items);
-        }
-
-        private void add_type_items(string typed,
-            Gee.ArrayList<SearchCompletionItem> items) {
-            add_value_item(typed, "photo", _("Photos"), "type:photo",
-                icon_or_fallback(type_icon), items);
-            add_value_item(typed, "video", _("Videos"), "type:video",
-                icon_or_fallback(video_icon), items);
-
-            foreach (PhotoFileFormat format in PhotoFileFormat.get_supported()) {
-                string token = search_format_token(format);
-                add_value_item(typed, token, format_display_name(token),
-                    "type:" + token, icon_or_fallback(type_icon), items);
-            }
-        }
-
-        private void add_rating_items(string typed,
-            Gee.ArrayList<SearchCompletionItem> items) {
-            add_value_item(typed, "unrated", _("Unrated"), "rating:unrated",
-                icon_or_fallback(unrated_icon), items);
-            add_value_item(typed, "rejected", _("Rejected"), "rating:rejected",
-                icon_or_fallback(rejected_icon), items);
-
-            for (int rating = 1; rating <= 5; rating++) {
-                add_value_item(typed, rating.to_string(),
-                    ngettext("%d star", "%d stars", rating).printf(rating),
-                    "rating:%d".printf(rating), icon_or_fallback(rating_icon), items);
-            }
-
-            add_value_item(typed, ">=3", _("3 or more stars"), "rating:>=3",
-                icon_or_fallback(rating_icon), items);
-        }
-
-        private void add_value_item(string typed, string match_text, string label,
-            string insertion, Gdk.Pixbuf icon, Gee.ArrayList<SearchCompletionItem> items) {
-            if (items.size >= MAX_VALUE_SUGGESTIONS)
-                return;
-
-            if (typed != "" && !match_text.down().contains(typed)
-                && !label.down().contains(typed))
-                return;
-
-            items.add(new SearchCompletionItem(icon, label, insertion));
-        }
-
-        private string[] get_people_names() {
-            string[]? names = people_names;
-            if (names == null) {
-                Gee.ArrayList<string> list = new Gee.ArrayList<string>();
-                foreach (PersonRow person in PersonTable.get_instance().get_all()) {
-                    if (!is_string_empty(person.name))
-                        list.add(person.name);
-                }
-
-                names = list.to_array();
-                people_names = names;
-            }
-
-            return names;
-        }
-
-        private string[] get_tag_names() {
-            string[]? names = tag_names;
-            if (names == null) {
-                Gee.ArrayList<string> list = new Gee.ArrayList<string>();
-                foreach (string name in Tag.global.get_all_names())
-                    list.add(name);
-
-                list.sort((a, b) => utf8_cs_compare(a, b));
-                names = list.to_array();
-                tag_names = names;
-            }
-
-            return names;
-        }
-
-        private static string quote_value(string value) {
-            if (value.contains(" ") || value.contains("\t")
-                || value.contains("\"") || value.contains("'"))
-                return "\"" + value.replace("\"", "") + "\"";
-
-            return value;
-        }
-
-        private static string format_display_name(string token) {
-            switch (token) {
-                case "jpeg":
-                    return "JPEG";
-
-                case "jpegxl":
-                    return "JPEG XL";
-
-                case "webp":
-                    return "WebP";
-
-                case "tiff":
-                    return "TIFF";
-
-                case "heif":
-                    return "HEIF";
-
-                default:
-                    return token.up();
-            }
-        }
-
-        private bool on_match_selected(Gtk.TreeModel model, Gtk.TreeIter iter) {
-            if (context == null)
-                return false;
-
-            string insertion;
-            model.get(iter, 2, out insertion);
-            if (insertion == "")
-                return false;
-
-            string raw = entry.get_text();
-            if (context.start_byte > raw.length || context.end_byte > raw.length)
-                return false;
-
-            string prefix = raw.substring(0, context.start_byte);
-            string suffix = raw.substring(context.end_byte);
-            bool opens_values = insertion.has_suffix(":");
-            string replacement = insertion;
-            if (!opens_values && (suffix == "" || !suffix.has_prefix(" ")))
-                replacement += " ";
-
-            string updated = prefix + replacement + suffix;
-            suppress_changed = true;
-            entry.set_text(updated);
-            entry.set_position((prefix + replacement).char_count());
-            suppress_changed = false;
-            entry.grab_focus();
-
-            if (opens_values) {
-                Timeout.add(50, () => {
-                    update_completion();
-                    return false;
-                });
-            }
-
-            return true;
-        }
-    }
-
     // Text search box.
     protected class SearchBox : Gtk.ToolItem {
         public signal void focused();
         
         private TextActionEntry entry;
-        private SearchCompletion completion;
         
         public SearchBox(TextAction action) {
             entry = new TextActionEntry(action);
@@ -1634,9 +1206,6 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             entry.key_press_event.connect(on_escape_key);
             entry.focus_in_event.connect(on_focus_in);
             
-            completion = new SearchCompletion(entry);
-            entry.set_completion(completion);
-
             // Give the text entry some breathing room inside the toolbar.
             Gtk.Alignment alignment = new Gtk.Alignment(0, 0.5f, 1, 0);
             alignment.left_padding = 10;
@@ -1651,10 +1220,6 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             entry.focus_in_event.disconnect(on_focus_in);
         }
         
-        public void set_completion_enabled(bool enabled) {
-            completion.set_enabled(enabled);
-        }
-
         private void on_icon_release(Gtk.EntryIconPosition pos, Gdk.Event event) {
             if (Gtk.EntryIconPosition.SECONDARY == pos)
                 entry.get_text_action().clear();
@@ -2830,8 +2395,6 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         bool allow_flag = (criteria & SearchFilterCriteria.FLAG) != 0;
         bool allow_media = (criteria & SearchFilterCriteria.MEDIA) != 0;
         
-        search_box.set_completion_enabled(!name_only);
-
         search_box.visible = ((criteria & (SearchFilterCriteria.TEXT
             | SearchFilterCriteria.NAME)) != 0);
         

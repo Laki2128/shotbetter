@@ -301,12 +301,6 @@ refresh the cache and emit an `indexable:keywords` alteration.
   locations are stored in the catalogue. `type:` compares the master file
   format. Keep the qualifier parser and date/rating/type helpers pure so they
   stay covered by `tests/contentsearch-test.vala`.
-- `SearchSuggestionContext` finds the token around the cursor and powers the
-  `Gtk.EntryCompletion` popup in `SearchFilter.vala`. Keep its UTF-8 byte and
-  character offsets correct: the entry uses character positions while string
-  replacement uses byte offsets. The popup is disabled on name-only pages, and
-  choosing a suggestion must replace only the current token, not the whole
-  query.
 
 ## Plugin rules
 
