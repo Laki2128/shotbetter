@@ -209,7 +209,7 @@ public abstract class SearchViewFilter : ViewFilter {
         
         string[] words = new string[0];
         foreach (ContentSearch.SearchTerm term in search_query.terms) {
-            if (term.source == ContentSearch.SearchTermSource.ANY)
+            if (term.source == ContentSearch.SearchTermSource.ANY && !term.is_qualifier())
                 words += term.text;
         }
         
@@ -357,7 +357,7 @@ public abstract class SearchViewFilter : ViewFilter {
         
         bool matched_term = false;
         foreach (ContentSearch.SearchTerm term in search_query.terms) {
-            if (term.source == ContentSearch.SearchTermSource.LABEL)
+            if (term.source == ContentSearch.SearchTermSource.LABEL || term.is_qualifier())
                 continue;
             
             if (!matches_ocr_word(source, term.text))
@@ -409,6 +409,125 @@ public abstract class SearchViewFilter : ViewFilter {
             && face_search_matches.contains(((Photo) source).get_photo_id().id);
     }
     
+    protected bool matches_qualifier_terms(MediaSource source) {
+        foreach (ContentSearch.SearchTerm term in search_query.terms) {
+            switch (term.qualifier) {
+                case ContentSearch.SearchQualifier.NONE:
+                    continue;
+
+                case ContentSearch.SearchQualifier.PERSON:
+                    if (!matches_face_person(source, term.text))
+                        return false;
+                    break;
+
+                case ContentSearch.SearchQualifier.TAG:
+                    if (!matches_tag_name(source, term.text))
+                        return false;
+                    break;
+
+                case ContentSearch.SearchQualifier.DATE:
+                    ContentSearch.SearchDateRange? range = term.date_range;
+                    if (range == null || !range.matches(source.get_exposure_time()))
+                        return false;
+                    break;
+
+                case ContentSearch.SearchQualifier.TYPE:
+                    ContentSearch.SearchMediaTypeSpec? type_spec = term.type_spec;
+                    if (type_spec == null || !matches_media_type_spec(source, type_spec))
+                        return false;
+                    break;
+
+                case ContentSearch.SearchQualifier.RATING:
+                    ContentSearch.SearchRatingSpec? rating_spec = term.rating_spec;
+                    if (rating_spec == null
+                        || !rating_spec.matches(source.get_rating().serialize()))
+                        return false;
+                    break;
+            }
+        }
+
+        return true;
+    }
+
+    private bool matches_tag_name(MediaSource source, string word) {
+        Gee.List<Tag>? tags = Tag.global.fetch_for_source(source);
+        if (tags == null)
+            return false;
+
+        foreach (Tag tag in tags) {
+            if (tag.get_name().down().contains(word))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool matches_media_type_spec(MediaSource source,
+        ContentSearch.SearchMediaTypeSpec spec) {
+        bool is_video = source is VideoSource;
+        bool is_photo = source is Photo;
+        if (!is_video && !is_photo)
+            return false;
+
+        switch (spec.kind) {
+            case ContentSearch.SearchMediaKind.PHOTO:
+                return is_photo && ((Photo) source).get_master_file_format() != PhotoFileFormat.RAW;
+
+            case ContentSearch.SearchMediaKind.IMAGE:
+                return is_photo;
+
+            case ContentSearch.SearchMediaKind.VIDEO:
+                return is_video;
+
+            case ContentSearch.SearchMediaKind.RAW:
+                return is_photo && ((Photo) source).get_master_file_format() == PhotoFileFormat.RAW;
+
+            case ContentSearch.SearchMediaKind.FORMAT:
+                return is_photo && canonical_format_name(
+                    ((Photo) source).get_master_file_format()) == spec.format;
+        }
+
+        return false;
+    }
+
+    private static string canonical_format_name(PhotoFileFormat format) {
+        switch (format) {
+            case PhotoFileFormat.JFIF:
+                return "jpeg";
+
+            case PhotoFileFormat.RAW:
+                return "raw";
+
+            case PhotoFileFormat.PNG:
+                return "png";
+
+            case PhotoFileFormat.TIFF:
+                return "tiff";
+
+            case PhotoFileFormat.BMP:
+                return "bmp";
+
+            case PhotoFileFormat.GIF:
+                return "gif";
+
+            case PhotoFileFormat.WEBP:
+                return "webp";
+
+            case PhotoFileFormat.AVIF:
+                return "avif";
+
+            case PhotoFileFormat.HEIF:
+                return "heif";
+
+            case PhotoFileFormat.JPEGXL:
+                return "jpegxl";
+
+            case PhotoFileFormat.UNKNOWN:
+            default:
+                return "unknown";
+        }
+    }
+
     public bool get_rating_allow_higher() {
         return rating_allow_higher;
     }
@@ -462,6 +581,14 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
             return false;
         
         if (((SearchFilterCriteria.TEXT & criteria) != 0) && has_search_filter()) {
+            if (!matches_qualifier_terms(source))
+                return false;
+
+            // A qualifier-only query has no free text to route through OCR or
+            // the content index.
+            if (!search_query.has_text_terms())
+                return true;
+
             SearchScope scope = get_search_scope();
             
             // Scopes that do not include ordinary keywords replace the whole
@@ -485,7 +612,7 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
             // the photo through its visual content.
             bool ocr_terms_match = true;
             foreach (ContentSearch.SearchTerm term in search_query.terms) {
-                if (term.source != ContentSearch.SearchTermSource.OCR)
+                if (term.source != ContentSearch.SearchTermSource.OCR || term.is_qualifier())
                     continue;
                 
                 if (!matches_ocr_word(source, term.text)) {
@@ -514,7 +641,7 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
             
             bool keyword_match = true;
             foreach (ContentSearch.SearchTerm term in search_query.terms) {
-                if (term.source != ContentSearch.SearchTermSource.ANY)
+                if (term.source != ContentSearch.SearchTermSource.ANY || term.is_qualifier())
                     continue;
                 
                 string word = term.text;
@@ -2295,7 +2422,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             sepr_content_media.visible = true;
         }
         search_box.set_search_tooltip(name_only
-            ? search_filter.get_search_tooltip() : null);
+            ? search_filter.get_search_tooltip()
+            : _("Search text. Qualifiers: person:NAME, tag:TAG, date:2024, date:2024-06, date:2024-06-15, date:2020..2022, type:photo, type:video, type:jpeg, rating:3 or rating:>=3"));
 
         label_rating.visible = allow_ratings;
         toolbtn_rating_one.visible = allow_ratings;

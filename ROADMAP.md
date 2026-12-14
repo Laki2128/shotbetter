@@ -59,11 +59,15 @@ Mostly plumbing and UI, high visible impact.
       reverse-geocode city/country once, and add a `Places` branch plus a
       clustered map page. The largest visual "Google Photos" win for the
       effort.
-- [ ] **Unified search with qualifiers** *(M)* — extend `SearchFilter` beyond
-      substring matching to `person:`, `place:`, `tag:`, `date:`, `camera:`,
-      `type:`, and `rating:`, plus date ranges and "this day/month/year".
-      Move predicates into SQLite FTS so search scales beyond the in-memory
-      `DataView` scan.
+- [x] **Unified search with qualifiers** *(M)* — `SearchFilter` supports
+      `person:`, `tag:`, `date:`, `type:` and `rating:` qualifiers, including
+      date ranges and relative day/month/year values. The search box and help
+      document the syntax.
+- [ ] **SQLite FTS search index** *(M)* — move keyword and qualifier matching
+      into SQLite FTS so search scales beyond the in-memory `DataView` scan.
+- [ ] **Camera and place search** *(M)* — add `camera:` once camera make/model
+      are stored at import, and `place:` together with the Places feature when
+      GPS locations are indexed.
 - [ ] **Smart albums** *(S)* — Saved Searches already exist; surface them as
       album-like sidebar entries with live counts and cover/sort options.
 - [ ] **Duplicate and near-duplicate review** *(M)* — keep exact MD5 dedupe

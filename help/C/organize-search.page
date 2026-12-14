@@ -33,6 +33,27 @@
                 images, videos, or raw camera files, respectively. 
             </p>
             
+            <section id="qualifiers">
+                <title>Search qualifiers</title>
+                <p>
+                    The search box also understands qualifiers. They combine with ordinary words and with each
+                    other, and every qualifier must match:
+                </p>
+                <list>
+                    <item><p><code>person:alex</code> — photos containing a named person. Use quotes for names with spaces: <code>person:"Jane Doe"</code>.</p></item>
+                    <item><p><code>tag:holiday</code> — photos carrying a matching tag.</p></item>
+                    <item><p><code>date:2024</code>, <code>date:2024-06</code> or <code>date:2024-06-15</code> — a year, month or day.</p></item>
+                    <item><p><code>date:2020..2022</code> — an inclusive range. <code>date:this-day</code>, <code>date:this-month</code> and <code>date:this-year</code> are relative to today.</p></item>
+                    <item><p><code>rating:3</code> or <code>rating:&gt;=3</code> — an exact rating or a minimum. <code>rating:unrated</code> and <code>rating:rejected</code> are also accepted.</p></item>
+                    <item><p><code>type:video</code>, <code>type:photo</code> or <code>type:raw</code> — media kind. A format such as <code>type:jpeg</code> or <code>type:webp</code> also works.</p></item>
+                </list>
+                <p>
+                    <code>date:</code> uses the stored capture date. The <code>camera:</code> and
+                    <code>place:</code> qualifiers are not available yet because camera details and GPS
+                    locations are not stored in the catalogue.
+                </p>
+            </section>
+
             <p>
                 Disabling the search bar or exiting Shotbetter automatically resets the search bar.
             </p>
