@@ -31,6 +31,16 @@ public class PersonTable : DatabaseTable {
     private static PersonTable? instance = null;
     public const double DEFAULT_THRESHOLD = 0.45;
 
+    // Canonical "a photo this person can show" predicate for a query where
+    // FaceDetectionTable is aliased as f and PhotoTable as ph.  It matches the
+    // main LibraryPhoto.global collection: the row exists, is online
+    // ((flags & 8) == 0), not trashed ((flags & 4) == 0), not a skipped RAW row
+    // (file_format 1), and the face itself is not rejected.  Offline photos stay
+    // in the Missing Files view instead of appearing in People counts/galleries.
+    public const string PERSON_PHOTO_AVAILABLE_CONDITION =
+        "(COALESCE(ph.flags, 0) & 4) = 0 AND (COALESCE(ph.flags, 0) & 8) = 0 "
+        + "AND ph.file_format != 1 AND f.state != 2";
+
     // Photo -> space-separated named people, built lazily and invalidated by
     // person/face changes.  See get_names_for_photo().
     private Gee.HashMap<int64?, string>? photo_names_cache = null;
@@ -391,14 +401,15 @@ public class PersonTable : DatabaseTable {
         return ids;
     }
     
-    // photo_count excludes trashed photos so it matches PersonPage.load_photos().
-    // The PhotoTable flag value 4 is FLAG_TRASH.
+    // photo_count uses the canonical available-photo predicate so it matches
+    // PersonPage.load_photos(), cover selection and the key-photo chooser.
+    // That excludes trash (4), offline (8), skipped RAW rows and rejected faces.
     private const string PEOPLE_COLUMNS = "p.id, p.name, p.hidden, "
         + "p.cover_face_id, COALESCE(p.created_at, p.time_created), "
         + "(SELECT COUNT(*) FROM FaceDetectionTable f WHERE f.person_id=p.id), "
         + "(SELECT COUNT(DISTINCT f.photo_id) FROM FaceDetectionTable f "
         + "JOIN PhotoTable ph ON ph.id=f.photo_id "
-        + "WHERE f.person_id=p.id AND (COALESCE(ph.flags, 0) & 4)=0)";
+        + "WHERE f.person_id=p.id AND " + PERSON_PHOTO_AVAILABLE_CONDITION + ")";
     
     public Gee.ArrayList<PersonRow> get_people(bool include_hidden = false) {
         Gee.ArrayList<PersonRow> people = new Gee.ArrayList<PersonRow>();

@@ -209,9 +209,11 @@ public class FaceDetectionTable : DatabaseTable {
     public Gee.ArrayList<FaceDetectionRow> get_suggestions() {
         Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
         
-        string query = "SELECT %s FROM FaceDetectionTable "
-            + "WHERE suggested_person_id >= 0 AND person_id IS NULL "
-            + "ORDER BY suggested_person_id, suggestion_score DESC, id";
+        string query = "SELECT %s FROM FaceDetectionTable f "
+            + "JOIN PhotoTable ph ON ph.id=f.photo_id "
+            + "WHERE f.suggested_person_id >= 0 AND f.person_id IS NULL AND "
+            + PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION
+            + " ORDER BY f.suggested_person_id, f.suggestion_score DESC, f.id";
         Sqlite.Statement stmt;
         int res = db.prepare_v2(query.printf(FACE_COLUMNS), -1, out stmt);
         assert(res == Sqlite.OK);
@@ -225,9 +227,11 @@ public class FaceDetectionTable : DatabaseTable {
     public Gee.ArrayList<FaceDetectionRow> get_suggestions_for_person(int64 person_id) {
         Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
         
-        string query = "SELECT %s FROM FaceDetectionTable "
-            + "WHERE suggested_person_id=? AND person_id IS NULL "
-            + "ORDER BY suggestion_score DESC, id";
+        string query = "SELECT %s FROM FaceDetectionTable f "
+            + "JOIN PhotoTable ph ON ph.id=f.photo_id "
+            + "WHERE f.suggested_person_id=? AND f.person_id IS NULL AND "
+            + PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION
+            + " ORDER BY f.suggestion_score DESC, f.id";
         Sqlite.Statement stmt;
         int res = db.prepare_v2(query.printf(FACE_COLUMNS), -1, out stmt);
         assert(res == Sqlite.OK);
@@ -240,6 +244,10 @@ public class FaceDetectionTable : DatabaseTable {
         return rows;
     }
     
+    /**
+     * Every stored face for a person, regardless of current photo state.  Keep
+     * for undo/merge/cleanup logic; UI code should use get_available_for_person().
+     */
     public Gee.ArrayList<FaceDetectionRow> get_for_person(int64 person_id) {
         Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
         
@@ -258,10 +266,82 @@ public class FaceDetectionTable : DatabaseTable {
     }
     
     /**
-     * Returns at most one cover face per person in one query.  The explicit
-     * cover face wins, otherwise the highest-confidence face is used; this
-     * matches the old per-person choose_cover() helper.  PersonTable is joined
-     * so a cover_face_id that no longer belongs to the person falls back safely.
+     * Faces of a person whose photo can actually be shown: online, not
+     * trashed, not a skipped RAW row, and not a rejected detection.  This is
+     * the same set PersonTable.photo_count counts.
+     */
+    public Gee.ArrayList<FaceDetectionRow> get_available_for_person(int64 person_id) {
+        Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
+
+        string query = "SELECT %s FROM FaceDetectionTable f "
+            + "JOIN PhotoTable ph ON ph.id=f.photo_id "
+            + "WHERE f.person_id=? AND " + PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION
+            + " ORDER BY f.id";
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2(query.printf(FACE_COLUMNS_F), -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+
+        while ((res = stmt.step()) == Sqlite.ROW)
+            rows.add(row_from_statement(stmt));
+
+        return rows;
+    }
+
+    /**
+     * Explicit cover first (only while it is an available face), then highest
+     * quality/confidence, then id.  Shared by the person header, dialogs and
+     * cover fallback iteration.
+     */
+    public static Gee.ArrayList<FaceDetectionRow> order_cover_candidates(
+        PersonRow person, Gee.List<FaceDetectionRow> faces) {
+        Gee.ArrayList<FaceDetectionRow> remaining = new Gee.ArrayList<FaceDetectionRow>();
+        remaining.add_all(faces);
+        Gee.ArrayList<FaceDetectionRow> ordered =
+            new Gee.ArrayList<FaceDetectionRow>();
+
+        while (remaining.size > 0) {
+            int best_index = 0;
+            FaceDetectionRow best = remaining[0];
+            for (int ctr = 1; ctr < remaining.size; ctr++) {
+                FaceDetectionRow candidate = remaining[ctr];
+                if (candidate.id == person.cover_face_id && best.id != person.cover_face_id) {
+                    best_index = ctr;
+                    best = candidate;
+                } else if (candidate.id != person.cover_face_id
+                    && best.id != person.cover_face_id
+                    && (candidate.quality > best.quality
+                        || (candidate.quality == best.quality
+                            && candidate.confidence > best.confidence)
+                        || (candidate.quality == best.quality
+                            && candidate.confidence == best.confidence
+                            && candidate.id < best.id))) {
+                    best_index = ctr;
+                    best = candidate;
+                }
+            }
+            remaining.remove_at(best_index);
+            ordered.add(best);
+        }
+
+        return ordered;
+    }
+
+    public static FaceDetectionRow? choose_cover_face(PersonRow person,
+        Gee.List<FaceDetectionRow> faces) {
+        Gee.ArrayList<FaceDetectionRow> ordered =
+            order_cover_candidates(person, faces);
+
+        return (ordered.size > 0) ? ordered[0] : null;
+    }
+
+    /**
+     * Returns at most one available cover face per person in one query.  The
+     * explicit cover face wins only when it is available (online, not trashed,
+     * not RAW, not rejected); otherwise the highest quality/confidence available
+     * face is chosen.  PersonTable is joined so a stale cover_face_id falls back
+     * safely.
      */
     public Gee.HashMap<int64?, FaceDetectionRow> get_cover_faces() {
         Gee.HashMap<int64?, FaceDetectionRow> covers =
@@ -274,7 +354,10 @@ public class FaceDetectionTable : DatabaseTable {
             + "f.quality DESC, f.confidence DESC, f.id) AS cover_rank "
             + "FROM FaceDetectionTable f "
             + "JOIN PersonTable p ON p.id=f.person_id "
-            + "WHERE f.person_id IS NOT NULL) WHERE cover_rank=1";
+            + "JOIN PhotoTable ph ON ph.id=f.photo_id "
+            + "WHERE f.person_id IS NOT NULL AND "
+            + PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION
+            + ") WHERE cover_rank=1";
         Sqlite.Statement stmt;
         int res = db.prepare_v2(query.printf(FACE_COLUMNS, FACE_COLUMNS_F), -1,
             out stmt);

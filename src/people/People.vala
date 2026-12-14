@@ -12,6 +12,7 @@ internal Icon people_open_icon;
 private ClusteringCoordinator? coordinator = null;
 private bool faces_finished_connected = false;
 private bool notifier_connected = false;
+private bool photo_signals_connected = false;
 
 
 public class Notifier : Object {
@@ -38,6 +39,7 @@ public void init() throws Error {
     
     // Settle faces written by an earlier build and print the startup summary.
     Idle.add(() => {
+        ensure_photo_signals_connected();
         log_debug_summary();
         if (FaceDetectionTable.get_instance().has_unassigned_auto())
             recluster();
@@ -56,10 +58,50 @@ public void terminate() {
         Notifier.get_instance().changed.disconnect(on_people_changed);
         notifier_connected = false;
     }
+
+    if (photo_signals_connected && LibraryPhoto.global != null) {
+        LibraryPhoto.global.items_altered.disconnect(on_library_photos_altered);
+        LibraryPhoto.global.contents_altered.disconnect(on_library_contents_altered);
+        photo_signals_connected = false;
+    }
     
     coordinator = null;
     people_icon = null;
     people_open_icon = null;
+}
+
+/**
+ * Watches library photo edits and flag changes so People tiles/headers refresh
+ * and key-face revision keys invalidate stale crops.  Connected lazily after
+ * LibraryPhoto.init() because People.init() runs earlier in startup.
+ */
+internal void ensure_photo_signals_connected() {
+    if (photo_signals_connected || LibraryPhoto.global == null)
+        return;
+
+    photo_signals_connected = true;
+    LibraryPhoto.global.items_altered.connect(on_library_photos_altered);
+    LibraryPhoto.global.contents_altered.connect(on_library_contents_altered);
+}
+
+private void on_library_photos_altered(Gee.Map<DataObject, Alteration> items) {
+    bool changed = false;
+    foreach (DataObject object in items.keys) {
+        Alteration alteration = items.get(object);
+        if (alteration.has_subject("image")
+            || alteration.has_detail("metadata", "flags")) {
+            changed = true;
+        }
+    }
+
+    if (changed)
+        Notifier.get_instance().changed();
+}
+
+private void on_library_contents_altered(Gee.Iterable<DataObject>? added,
+    Gee.Iterable<DataObject>? removed) {
+    if (added != null || removed != null)
+        Notifier.get_instance().changed();
 }
 
 private void on_face_indexing_finished(int total) {

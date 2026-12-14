@@ -23,6 +23,8 @@ public class PersonPage : CollectionPage {
     private bool updating_name = false;
     private bool connected = false;
     private bool refresh_scheduled = false;
+    private int key_face_generation = 0;
+    private Cancellable? key_face_cancellable = null;
     
     public PersonPage(int64 person_id) {
         base (get_person_name(person_id));
@@ -48,8 +50,13 @@ public class PersonPage : CollectionPage {
     
     public override void destroy() {
         disconnect_signals();
+        cancel_key_face();
         
         base.destroy();
+    }
+
+    protected override string get_view_empty_message() {
+        return _("No available photos for this person. Their photos may be offline, in the trash, or unsupported RAW files.");
     }
     
     private void disconnect_signals() {
@@ -223,90 +230,91 @@ public class PersonPage : CollectionPage {
         update_actions(get_view().get_selected_count(), get_view().get_count());
     }
     
+    private void cancel_key_face() {
+        key_face_generation++;
+        if (key_face_cancellable != null) {
+            key_face_cancellable.cancel();
+            key_face_cancellable = null;
+        }
+    }
+    
     private void load_key_face(PersonRow person) {
-        Gee.ArrayList<FaceDetectionRow> faces =
-            FaceDetectionTable.get_instance().get_for_person(person.id);
-        FaceDetectionRow? cover = choose_cover(person, faces);
-        
-        try {
-            PersonSource source = new PersonSource(person.id, cover);
-            Gdk.Pixbuf? pixbuf = source.get_thumbnail(KEY_FACE_SCALE);
-            if (pixbuf != null) {
-                Gdk.Pixbuf? scaled = (pixbuf.width == KEY_FACE_SIZE
-                    && pixbuf.height == KEY_FACE_SIZE) ? pixbuf
-                    : pixbuf.scale_simple(KEY_FACE_SIZE, KEY_FACE_SIZE,
-                        Gdk.InterpType.BILINEAR);
-                if (scaled != null) {
-                    Gdk.Pixbuf? circular = circle_pixbuf(scaled);
-                    if (circular != null) {
-                        key_image.set_from_pixbuf(circular);
-                        
-                        return;
-                    }
-                }
-            }
-        } catch (Error err) {
-            warning("Unable to load person key face: %s", err.message);
-        }
-        
-        key_image.clear();
+        cancel_key_face();
+        Cancellable cancellable = new Cancellable();
+        key_face_cancellable = cancellable;
+        int generation = key_face_generation;
+
+        Gee.ArrayList<FaceDetectionRow> available =
+            FaceDetectionTable.get_instance().get_available_for_person(person.id);
+        Gee.ArrayList<FaceDetectionRow> candidates =
+            FaceDetectionTable.order_cover_candidates(person, available);
+        load_key_face_candidate(person.id, candidates, 0, generation,
+            cancellable);
     }
-    
-    private static Gdk.Pixbuf? circle_pixbuf(Gdk.Pixbuf square) {
-        int size = square.get_width();
-        if (size != square.get_height() || size <= 0)
-            return null;
-        
-        Gdk.Pixbuf result = new Gdk.Pixbuf(Gdk.Colorspace.RGB, true, 8, size, size);
-        result.fill(0x00000000);
-        
-        int src_channels = square.get_n_channels();
-        int src_stride = square.get_rowstride();
-        int dst_stride = result.get_rowstride();
-        unowned uint8[] src = square.get_pixels();
-        unowned uint8[] dst = result.get_pixels();
-        double radius = size / 2.0;
-        double radius_squared = radius * radius;
-        
-        for (int y = 0; y < size; y++) {
-            for (int x = 0; x < size; x++) {
-                double dx = (x + 0.5) - radius;
-                double dy = (y + 0.5) - radius;
-                if ((dx * dx) + (dy * dy) > radius_squared)
-                    continue;
-                
-                int src_offset = (y * src_stride) + (x * src_channels);
-                int dst_offset = (y * dst_stride) + (x * 4);
-                dst[dst_offset] = src[src_offset];
-                dst[dst_offset + 1] = src[src_offset + 1];
-                dst[dst_offset + 2] = src[src_offset + 2];
-                dst[dst_offset + 3] = (src_channels >= 4) ? src[src_offset + 3] : 255;
-            }
+
+    private void load_key_face_candidate(int64 person_id,
+        Gee.ArrayList<FaceDetectionRow> candidates, int index, int generation,
+        Cancellable cancellable) {
+        if (generation != key_face_generation || cancellable.is_cancelled())
+            return;
+
+        if (index >= candidates.size) {
+            set_key_face_placeholder();
+            return;
         }
-        
-        return result;
+
+        FaceDetectionRow face = candidates[index];
+        PersonSource source = new PersonSource(person_id, face);
+        Gdk.Pixbuf? cached = source.fetch_cached(KEY_FACE_SCALE);
+        if (cached != null) {
+            if (set_key_face_image(cached))
+                return;
+            load_key_face_candidate(person_id, candidates, index + 1, generation,
+                cancellable);
+            return;
+        }
+
+        if (index == 0)
+            set_key_face_placeholder();
+
+        source.fetch_async(KEY_FACE_SCALE, (pixbuf, err) => {
+            if (generation != key_face_generation || cancellable.is_cancelled())
+                return;
+
+            if (pixbuf != null && set_key_face_image(pixbuf))
+                return;
+            // Rendering this candidate failed (unreadable/corrupt source); try
+            // the next-best available face before falling back to a placeholder.
+            load_key_face_candidate(person_id, candidates, index + 1, generation,
+                cancellable);
+        }, cancellable);
     }
-    
-    private static FaceDetectionRow? choose_cover(PersonRow person,
-        Gee.ArrayList<FaceDetectionRow> faces) {
-        if (faces.size == 0)
-            return null;
-        
-        if (person.cover_face_id >= 0) {
-            foreach (FaceDetectionRow face in faces) {
-                if (face.id == person.cover_face_id)
-                    return face;
-            }
-        }
-        
-        FaceDetectionRow best = faces[0];
-        foreach (FaceDetectionRow face in faces) {
-            if (face.quality > best.quality
-                || (face.quality == best.quality && face.confidence > best.confidence))
-                best = face;
-        }
-        
-        return best;
+
+    private bool set_key_face_image(Gdk.Pixbuf pixbuf) {
+        Gdk.Pixbuf? scaled = (pixbuf.width == KEY_FACE_SIZE
+            && pixbuf.height == KEY_FACE_SIZE) ? pixbuf
+            : pixbuf.scale_simple(KEY_FACE_SIZE, KEY_FACE_SIZE,
+                Gdk.InterpType.HYPER);
+        if (scaled == null)
+            return false;
+
+        Gdk.Pixbuf? circular = Ui.circle_pixbuf(scaled);
+        if (circular == null)
+            return false;
+
+        key_image.set_from_pixbuf(circular);
+
+        return true;
+    }
+
+    private void set_key_face_placeholder() {
+        Gdk.Pixbuf placeholder = PersonSource.create_placeholder_pixbuf(
+            KEY_FACE_SIZE);
+        Gdk.Pixbuf? circular = Ui.circle_pixbuf(placeholder);
+        if (circular != null)
+            key_image.set_from_pixbuf(circular);
+        else
+            key_image.clear();
     }
     
     private void load_photos() {
@@ -317,18 +325,34 @@ public class PersonPage : CollectionPage {
         // per photo and left duplicate sources in the ViewCollection.
         Gee.HashSet<int64?> photo_ids = new Gee.HashSet<int64?>(int64_hash, int64_equal);
         foreach (FaceDetectionRow face in
-            FaceDetectionTable.get_instance().get_for_person(person_id)) {
+            FaceDetectionTable.get_instance().get_available_for_person(person_id)) {
             if (!photo_ids.contains(face.photo_id))
                 photo_ids.add(face.photo_id);
         }
         
+        int displayed_count = 0;
         foreach (int64? photo_id in photo_ids) {
             LibraryPhoto? photo = LibraryPhoto.global.fetch(PhotoID(photo_id));
-            if (photo == null || photo.is_trashed())
+            if (photo == null || photo.is_trashed() || photo.is_offline()
+                || photo.get_file_format() == PhotoFileFormat.RAW) {
+                warning("People: person %lld photo %lld passed the availability query but is not in LibraryPhoto.global; excluding it",
+                    person_id, (int64) photo_id);
                 continue;
+            }
             
             get_view().add(new Thumbnail(photo, get_thumb_size()));
+            displayed_count++;
         }
+
+        PersonRow? person = PersonTable.get_instance().get_person(person_id);
+        int expected = (person != null) ? person.photo_count : displayed_count;
+        if (expected != displayed_count) {
+            warning("People: person %lld count mismatch (catalogue %d, displayed %d)",
+                person_id, expected, displayed_count);
+        }
+        string count_text = ngettext("%d Photo", "%d Photos", displayed_count).printf(
+            displayed_count);
+        count_label.set_text(count_text);
     }
     
     private LibraryPhoto? selected_photo() {

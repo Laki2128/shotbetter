@@ -3291,6 +3291,41 @@ public abstract class Photo : PhotoSource, Dateable {
         return get_original_orientation().rotate_dimensions(get_raw_dimensions());
     }
     
+    /**
+     * Stable revision of the rendered appearance used in people key-face
+     * cache keys.  Changes whenever orientation, crop, colour adjustments,
+     * reimports or the backing file identity change, so stale person crops are
+     * ignored without a schema migration.
+     */
+    public string get_people_face_revision() {
+        lock (row) {
+            ensure_payload();
+            string transformations =
+                PhotoTable.unmarshall_all_transformations(row.transformations) ?? "";
+            StringBuilder builder = new StringBuilder();
+            builder.append_printf("%d|%d|",
+                (int) row.orientation, (int) row.master.original_orientation);
+            builder.append(row.editable_id.id.to_string());
+            builder.append_c('|');
+            builder.append(((int64) row.time_reimported).to_string());
+            builder.append_c('|');
+            builder.append(row.md5 ?? "");
+            builder.append_c('|');
+            builder.append(row.thumbnail_md5 ?? "");
+            builder.append_c('|');
+            builder.append(row.master.filesize.to_string());
+            builder.append_c('|');
+            builder.append(((int64) row.master.timestamp).to_string());
+            builder.append_c('|');
+            builder.append(transformations);
+
+            string digest = Checksum.compute_for_string(ChecksumType.SHA256,
+                builder.str);
+
+            return digest.substring(0, 16);
+        }
+    }
+
     // Returns the crop against the coordinate system of the rotated photo
     public bool get_crop(out Box crop) {
         Box raw;

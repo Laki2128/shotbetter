@@ -21,6 +21,8 @@ public class PersonItem : CheckerboardItem {
     public PersonRow person;
     private PersonSource person_source;
     private bool hidden = false;
+    private Cancellable? fetch_cancellable = null;
+    private int fetch_generation = 0;
     
     public PersonItem(PersonRow person, FaceDetectionRow? cover_face) {
         base (new PersonSource(person.id, cover_face),
@@ -36,8 +38,10 @@ public class PersonItem : CheckerboardItem {
     
     private static string format_title(PersonRow person, bool hidden) {
         string name = is_string_empty(person.name) ? _("Add Name") : person.name;
-        string count_text = ngettext("%d Photo", "%d Photos", person.photo_count).printf(
-            person.photo_count);
+        string count_text = (person.photo_count == 0)
+            ? _("No available photos")
+            : ngettext("%d Photo", "%d Photos", person.photo_count).printf(
+                person.photo_count);
         string color = dimmed_color();
         
         StringBuilder builder = new StringBuilder();
@@ -75,7 +79,11 @@ public class PersonItem : CheckerboardItem {
         int64 current_cover = (person_source.face != null) ? person_source.face.id : -1;
         int64 refreshed_cover = (cover != null) ? cover.id : -1;
 
-        return current_cover == refreshed_cover;
+        if (current_cover != refreshed_cover)
+            return false;
+
+        return PersonSource.build_source_id(person.id, cover)
+            == person_source.get_source_id();
     }
 
     public void set_hidden(bool hidden) {
@@ -90,28 +98,61 @@ public class PersonItem : CheckerboardItem {
     public override void exposed() {
         if (is_exposed())
             return;
-        
-        try {
-            Gdk.Pixbuf? thumbnail = person_source.get_thumbnail(CROPPED_SCALE);
-            if (thumbnail != null) {
-                Gdk.Pixbuf? scaled = (thumbnail.width == CROPPED_SCALE
-                    && thumbnail.height == CROPPED_SCALE) ? thumbnail
-                    : thumbnail.scale_simple(CROPPED_SCALE, CROPPED_SCALE,
-                        Gdk.InterpType.BILINEAR);
-                if (scaled != null)
-                    set_image(scaled);
-            }
-        } catch (Error err) {
-            warning("Unable to load person thumbnail: %s", err.message);
-            clear_image(Dimensions(CROPPED_SCALE, CROPPED_SCALE));
-        }
-        
+
         base.exposed();
+        int generation = ++fetch_generation;
+        if (fetch_cancellable != null) {
+            fetch_cancellable.cancel();
+            fetch_cancellable = null;
+        }
+
+        Gdk.Pixbuf? cached = person_source.fetch_cached(CROPPED_SCALE);
+        if (cached != null) {
+            set_scaled_image(cached);
+            return;
+        }
+
+        set_image(PersonSource.create_placeholder_pixbuf(CROPPED_SCALE));
+        if (person_source.face == null)
+            return;
+
+        Cancellable cancellable = new Cancellable();
+        fetch_cancellable = cancellable;
+        person_source.fetch_async(CROPPED_SCALE, (pixbuf, err) => {
+            if (generation != fetch_generation || !is_exposed()
+                || cancellable.is_cancelled())
+                return;
+
+            if (pixbuf != null)
+                set_scaled_image(pixbuf);
+            else
+                set_image(PersonSource.create_placeholder_pixbuf(CROPPED_SCALE));
+        }, cancellable);
+    }
+
+    private void set_scaled_image(Gdk.Pixbuf thumbnail) {
+        if (thumbnail.width == CROPPED_SCALE && thumbnail.height == CROPPED_SCALE) {
+            set_image(thumbnail);
+            return;
+        }
+
+        Gdk.Pixbuf? scaled = thumbnail.scale_simple(CROPPED_SCALE, CROPPED_SCALE,
+            Gdk.InterpType.HYPER);
+        if (scaled != null)
+            set_image(scaled);
+        else
+            set_image(PersonSource.create_placeholder_pixbuf(CROPPED_SCALE));
     }
     
     public override void unexposed() {
         if (!is_exposed())
             return;
+
+        fetch_generation++;
+        if (fetch_cancellable != null) {
+            fetch_cancellable.cancel();
+            fetch_cancellable = null;
+        }
         
         clear_image(Dimensions(CROPPED_SCALE, CROPPED_SCALE));
         

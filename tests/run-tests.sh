@@ -91,6 +91,19 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling people crop tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+CROP_COMPILE_LOG="$BUILD_DIR/people-crop-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    -X -lm \
+    -o "$BUILD_DIR/people-crop-test" \
+    "$ROOT/tests/people-crop-test.vala" \
+    "$ROOT/src/people/PersonCrop.vala" >"$CROP_COMPILE_LOG" 2>&1; then
+    cat "$CROP_COMPILE_LOG" >&2
+    echo "People crop test compilation failed." >&2
+    exit 1
+fi
+
 run_test() {
     if [ -n "$RUNTIME_LIBS" ]; then
         LD_LIBRARY_PATH="$RUNTIME_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$1"
@@ -103,3 +116,4 @@ echo "Running tests ..."
 run_test "$BUILD_DIR/contentsearch-test"
 run_test "$BUILD_DIR/plugin-store-test"
 run_test "$BUILD_DIR/ocr-naming-test"
+run_test "$BUILD_DIR/people-crop-test"

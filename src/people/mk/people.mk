@@ -13,6 +13,7 @@ UNIT_FILES := \
 	Clustering.vala \
 	PeopleCommands.vala \
 	PeopleDialogs.vala \
+	PersonCrop.vala \
 	PersonSource.vala \
 	PersonItem.vala \
 	Branch.vala \

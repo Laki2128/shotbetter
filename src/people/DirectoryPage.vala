@@ -590,10 +590,11 @@ public class DirectoryPage : CheckerboardPage {
         int small_unnamed = 0;
         int unnamed_seen = 0;
         foreach (PersonRow person in people) {
-            if (person.photo_count == 0)
-                continue;
-            
             bool named = !is_string_empty(person.name);
+            // Named people stay visible with an explicit "No available photos"
+            // state even when all their photos are offline/trashed/RAW.
+            if (!named && person.photo_count == 0)
+                continue;
             if (!named)
                 unnamed_seen++;
             if (!named && !show_all_unnamed

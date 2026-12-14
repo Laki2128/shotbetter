@@ -42,24 +42,65 @@ public class Ui : Object {
         return result;
     }
     
+    public static Gdk.Pixbuf? face_placeholder(int size) {
+        Gdk.Pixbuf placeholder = PersonSource.create_placeholder_pixbuf(size);
+
+        return circle_pixbuf(placeholder);
+    }
+
+    private static Gdk.Pixbuf? scaled_circular(Gdk.Pixbuf pixbuf, int size) {
+        Gdk.Pixbuf? scaled = (pixbuf.width == size && pixbuf.height == size)
+            ? pixbuf : pixbuf.scale_simple(size, size, Gdk.InterpType.HYPER);
+
+        return (scaled != null) ? circle_pixbuf(scaled) : null;
+    }
+
     public static Gdk.Pixbuf? face_pixbuf(int64 person_id, FaceDetectionRow? face, int size) {
         if (face == null)
             return null;
         
-        try {
-            PersonSource source = new PersonSource(person_id, face);
-            Gdk.Pixbuf? pixbuf = source.get_thumbnail(size);
-            if (pixbuf == null)
-                return null;
-            
-            Gdk.Pixbuf? scaled = (pixbuf.width == size && pixbuf.height == size)
-                ? pixbuf : pixbuf.scale_simple(size, size, Gdk.InterpType.BILINEAR);
-            
-            return (scaled != null) ? circle_pixbuf(scaled) : null;
-        } catch (Error err) {
-            warning("Unable to load face thumbnail: %s", err.message);
+        PersonSource source = new PersonSource(person_id, face);
+        Gdk.Pixbuf? pixbuf = source.fetch_cached(size);
+        if (pixbuf == null)
             return null;
+
+        return scaled_circular(pixbuf, size);
+    }
+
+    /**
+     * Shows a cached face immediately, otherwise a placeholder followed by the
+     * asynchronously generated crop.  Dialogs can keep running their GTK loop
+     * while the crop is generated on a worker.
+     */
+    public static void load_face_image(Gtk.Image image, int64 person_id,
+        FaceDetectionRow? face, int size, Cancellable? cancellable = null) {
+        if (face == null) {
+            image.set_from_pixbuf(face_placeholder(size));
+            return;
         }
+
+        PersonSource source = new PersonSource(person_id, face);
+        Gdk.Pixbuf? cached = source.fetch_cached(size);
+        if (cached != null) {
+            Gdk.Pixbuf? circular = scaled_circular(cached, size);
+            if (circular != null) {
+                image.set_from_pixbuf(circular);
+                return;
+            }
+        }
+
+        image.set_from_pixbuf(face_placeholder(size));
+        source.fetch_async(size, (pixbuf, err) => {
+            if (cancellable != null && cancellable.is_cancelled())
+                return;
+            if (image.get_parent() == null)
+                return;
+
+            Gdk.Pixbuf? circular = (pixbuf != null)
+                ? scaled_circular(pixbuf, size) : face_placeholder(size);
+            if (circular != null)
+                image.set_from_pixbuf(circular);
+        }, cancellable);
     }
 }
 
@@ -73,6 +114,7 @@ public class SuggestionReviewDialog : Object {
     private int64 person_id;
     private Gee.ArrayList<FaceDetectionRow> suggestions = new Gee.ArrayList<FaceDetectionRow>();
     private FaceDetectionRow? cover_face = null;
+    private Cancellable? image_cancellable = null;
     
     public SuggestionReviewDialog(int64 person_id) {
         this.person_id = person_id;
@@ -122,12 +164,25 @@ public class SuggestionReviewDialog : Object {
         
         suggestions = FaceDetectionTable.get_instance().get_suggestions_for_person(
             person_id);
+        Gee.ArrayList<FaceDetectionRow> available_suggestions =
+            new Gee.ArrayList<FaceDetectionRow>();
+        foreach (FaceDetectionRow face in suggestions) {
+            LibraryPhoto? photo = LibraryPhoto.global.fetch(PhotoID(face.photo_id));
+            if (photo == null || photo.is_trashed() || photo.is_offline()
+                || photo.get_file_format() == PhotoFileFormat.RAW) {
+                warning("Skipping suggestion face %lld whose photo %lld is unavailable",
+                    face.id, face.photo_id);
+                continue;
+            }
+            available_suggestions.add(face);
+        }
+        suggestions = available_suggestions;
         if (suggestions.size == 0)
             return false;
         
         Gee.ArrayList<FaceDetectionRow> faces =
-            FaceDetectionTable.get_instance().get_for_person(person_id);
-        cover_face = choose_cover(person, faces);
+            FaceDetectionTable.get_instance().get_available_for_person(person_id);
+        cover_face = FaceDetectionTable.choose_cover_face(person, faces);
         
         string name = is_string_empty(person.name) ? _("this person") : person.name;
         person_label.set_text(name);
@@ -144,8 +199,13 @@ public class SuggestionReviewDialog : Object {
         int index = 0;
         while (index < suggestions.size) {
             FaceDetectionRow candidate = suggestions[index];
-            candidate_image.set_from_pixbuf(Ui.face_pixbuf(person_id, candidate, 128));
-            person_image.set_from_pixbuf(Ui.face_pixbuf(person_id, cover_face, 128));
+            if (image_cancellable != null)
+                image_cancellable.cancel();
+            image_cancellable = new Cancellable();
+            Ui.load_face_image(candidate_image, person_id, candidate, 128,
+                image_cancellable);
+            Ui.load_face_image(person_image, person_id, cover_face, 128,
+                image_cancellable);
             question.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(
                 _("Is this the same person?"))));
             dialog.show_all();
@@ -166,29 +226,9 @@ public class SuggestionReviewDialog : Object {
             }
         }
         
+        if (image_cancellable != null)
+            image_cancellable.cancel();
         dialog.destroy();
-    }
-    
-    private static FaceDetectionRow? choose_cover(PersonRow person,
-        Gee.ArrayList<FaceDetectionRow> faces) {
-        if (faces.size == 0)
-            return null;
-        
-        if (person.cover_face_id >= 0) {
-            foreach (FaceDetectionRow face in faces) {
-                if (face.id == person.cover_face_id)
-                    return face;
-            }
-        }
-        
-        FaceDetectionRow best = faces[0];
-        foreach (FaceDetectionRow face in faces) {
-            if (face.quality > best.quality
-                || (face.quality == best.quality && face.confidence > best.confidence))
-                best = face;
-        }
-        
-        return best;
     }
 }
 
@@ -425,9 +465,15 @@ public class KeyPhotoDialog : Object {
         
         combo = new Gtk.ComboBox.text();
         foreach (FaceDetectionRow face in
-            FaceDetectionTable.get_instance().get_for_person(person_id)) {
+            FaceDetectionTable.get_instance().get_available_for_person(person_id)) {
             LibraryPhoto? photo = LibraryPhoto.global.fetch(PhotoID(face.photo_id));
-            string name = (photo != null) ? photo.get_name() : _("Unknown photo");
+            if (photo == null || photo.is_trashed() || photo.is_offline()
+                || photo.get_file_format() == PhotoFileFormat.RAW) {
+                warning("Skipping key-photo face %lld whose photo %lld is unavailable",
+                    face.id, face.photo_id);
+                continue;
+            }
+            string name = photo.get_name();
             combo.append_text("%s  (%.0f%%)".printf(name, face.confidence * 100.0));
             faces.add(face);
         }

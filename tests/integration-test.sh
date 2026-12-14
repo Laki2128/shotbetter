@@ -178,4 +178,20 @@ THUMBS="$(find "$IMPORT/data/thumbs" -type f 2>/dev/null | wc -l)"
 [ "$THUMBS" -gt 0 ] || fail "no thumbnails were generated for the imported photo"
 echo "ok   - --import added the photo and generated thumbnails"
 
+# ------------------------------------------------------------------- people --
+
+PEOPLE="$TMP/people"
+mkdir -p "$PEOPLE/home/Pictures" "$PEOPLE/data" "$PEOPLE/empty"
+
+echo "Running People availability fixture test ..."
+if ! run_shotbetter "$PEOPLE/home" "$PEOPLE/log.txt" \
+        --datadir="$PEOPLE/data" --import="$PEOPLE/empty"; then
+    fail "Shotbetter exited non-zero while initialising the People fixture library"
+fi
+if ! python3 "$ROOT/tests/fixtures/make-people-library.py" \
+        "$PEOPLE/data/data/photo.db" --verify; then
+    fail "People fixture availability/count/cover verification failed"
+fi
+echo "ok   - People canonical counts and covers exclude offline/trashed/RAW photos"
+
 echo "All integration tests passed."

@@ -413,7 +413,8 @@ repository only contains the host side and the SDK.  In short:
   are not rescanned. Confirmed and rejected rows survive a forced rescan; only
   auto rows are replaced. Rejected detections are hidden from the overlay and
   excluded from clustering. Cover selection prefers the explicit key face, then
-  quality and confidence.
+  quality and confidence, but only among available photos/faces (online, not
+  trashed, not RAW, not rejected).
 - Automatic indexing runs at import whenever a `FACES` provider is enabled.
   **Photos → Detect Faces** forces the selected photos; the **Settings** page of
   the enabled Face Analysis plugin (Preferences → Plugins) can scan unscanned
@@ -441,9 +442,21 @@ repository only contains the host side and the SDK.  In short:
   pairs blocked by a not-same constraint. `SHOTBETTER_DEBUG_PEOPLE=1` logs
   people/unnamed/singleton counts and planned merges.
 - `PersonTable` stores name, hidden, nullable cover face and creation time.
-  `PersonRow.photo_count` is the number of distinct non-trashed photos and is
+  `PersonRow.photo_count` is the number of distinct available photos and is
   what the People tiles, person header, sort order and merge dialog display;
   `face_count` stays the number of face detections for centroid logic.
+  "Available" is the single canonical predicate in
+  `PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION`: the `PhotoTable` row exists,
+  is not trashed (`flags & 4 = 0`), is not offline (`flags & 8 = 0`), is not a
+  skipped RAW row (`file_format != 1`), and the face is not rejected. Person
+  counts, `FaceDetectionTable.get_cover_faces()` /
+  `get_available_for_person()`, `PersonPage.load_photos()`, the key-photo
+  chooser and suggestion review all use this same set. Offline photos stay in
+  the Missing Files view and are intentionally excluded here. Raw
+  `get_for_person()` remains for undo/merge/cleanup logic. A named person whose
+  photos are all unavailable stays visible with a "No available photos" tile
+  and empty-state page message; unnamed people with zero available photos stay
+  suppressed. No schema migration is needed for these rules.
   `FaceConstraintTable` stores same-person and not-same-person pairs; pair
   constraints are used instead of person-ID exclusions so facts survive person
   deletion. Confirmed faces are never moved, not-same pairs are never merged,
@@ -466,8 +479,17 @@ repository only contains the host side and the SDK.  In short:
   page header: the header is the empty state only and is hidden once tiles
   exist.  Scan progress is reported by the shared sidebar progress bar and the
   Scan/Pause toolbar button, not by an in-page progress row.  The overview uses
-  the existing `ThumbnailCache` through `PersonSource`, keyed by person/face ID.
-  Right-click actions are Name, Merge, Hide/Unhide, Set Key Photo and Delete;
+  the existing `ThumbnailCache` through `PersonSource`, keyed by person, face
+  and the photo's rendering revision, with a versioned source id so older
+  blurry crops are regenerated once.  Key faces are decoded from the real
+  source at a crop-aware resolution (up to 4096 px, never upscaled past the
+  source) through the normal orientation/crop/colour pipeline, not from the
+  360 px photo thumbnail preview; crops are generated asynchronously on a
+  worker (coalesced per source, cached on the GTK loop) and placeholders are
+  never cached.  Image edits, reimports and flag changes notify People and
+  change the revision, invalidating stale crops. `PersonCropGeometry` holds
+  the pure crop/scale math and is unit tested. Right-click actions are Name,
+  Merge, Hide/Unhide, Set Key Photo and Delete;
   drag one tile onto another to merge.  Opening the overview runs one people
   query plus one batched cover query through `FaceDetectionTable.get_cover_faces()`;
   subsequent notifier updates replace only changed tiles.  Unnamed clusters
