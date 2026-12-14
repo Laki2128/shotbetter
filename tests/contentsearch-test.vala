@@ -204,6 +204,67 @@ private void test_search_rating_and_type() {
     check(jxl != null && jxl.format == "jpegxl", "type: jxl is normalised to jpegxl");
 }
 
+private void test_search_suggestion_context() {
+    ContentSearch.SearchSuggestionContext? empty =
+        ContentSearch.SearchSuggestionContext.find("", 0);
+    check(empty != null && empty.show_filters,
+        "suggestion: empty box offers the filter list");
+    check(empty != null && empty.value == "", "suggestion: empty filter prefix");
+
+    ContentSearch.SearchSuggestionContext? partial =
+        ContentSearch.SearchSuggestionContext.find("per", 3);
+    check(partial != null && partial.show_filters,
+        "suggestion: partial qualifier offers filters");
+    check(partial != null && partial.value == "per", "suggestion: partial qualifier text");
+    check(partial != null && partial.start_char == 0 && partial.end_char == 3,
+        "suggestion: partial qualifier bounds");
+
+    ContentSearch.SearchSuggestionContext? person =
+        ContentSearch.SearchSuggestionContext.find("person:", 7);
+    check(person != null && !person.show_filters
+        && person.qualifier == ContentSearch.SearchQualifier.PERSON,
+        "suggestion: person prefix selects person values");
+    check(person != null && person.value == "", "suggestion: person value starts empty");
+
+    ContentSearch.SearchSuggestionContext? person_value =
+        ContentSearch.SearchSuggestionContext.find("person:Aa", 9);
+    check(person_value != null
+        && person_value.qualifier == ContentSearch.SearchQualifier.PERSON,
+        "suggestion: person value context");
+    check(person_value != null && person_value.value == "aa",
+        "suggestion: person value is lowercased");
+
+    string quoted = "person:\"Jane Doe\" tag:holiday";
+    ContentSearch.SearchSuggestionContext? quoted_value =
+        ContentSearch.SearchSuggestionContext.find(quoted, 12);
+    check(quoted_value != null && quoted_value.value == "jane",
+        "suggestion: quoted person value is matched inside the quote");
+    check(quoted_value != null && quoted_value.start_char == 0
+        && quoted_value.end_char == 17,
+        "suggestion: quoted token bounds cover the closing quote");
+
+    ContentSearch.SearchSuggestionContext? middle =
+        ContentSearch.SearchSuggestionContext.find("tag:holiday", 4);
+    check(middle != null && middle.qualifier == ContentSearch.SearchQualifier.TAG,
+        "suggestion: cursor after the colon shows tag values");
+    check(middle != null && middle.start_char == 0 && middle.end_char == 11,
+        "suggestion: middle-cursor replacement covers the whole token");
+
+    ContentSearch.SearchSuggestionContext? accented =
+        ContentSearch.SearchSuggestionContext.find("person:José", "person:José".char_count());
+    check(accented != null && accented.value == "josé",
+        "suggestion: UTF-8 values are matched");
+    check(accented != null && accented.end_byte == "person:José".length,
+        "suggestion: byte bounds are UTF-8 safe");
+
+    check(ContentSearch.SearchSuggestionContext.find("holiday", 7) == null,
+        "suggestion: plain words do not offer qualifiers");
+    check(ContentSearch.SearchSuggestionContext.find("foo:bar", 7) == null,
+        "suggestion: unknown qualifiers are ignored");
+    check(ContentSearch.SearchSuggestionContext.find("per holiday", 11) == null,
+        "suggestion: a completed plain word does not reopen filters");
+}
+
 private void test_category_vocabulary_hash() {
     string[] ids = { "dog", "cat", "car" };
     string first = ContentSearch.category_vocabulary_hash(ids);
@@ -471,6 +532,7 @@ int main() {
     test_search_qualifiers();
     test_search_date_range();
     test_search_rating_and_type();
+    test_search_suggestion_context();
     test_category_vocabulary_hash();
     test_sensitivity();
     test_int64_keys();

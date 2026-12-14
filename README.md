@@ -203,6 +203,11 @@ type:jpeg              a supported format such as png, tiff or webp
 `camera:` and `place:` qualifiers are planned but not available yet; GPS
 locations and camera details are not stored in the catalogue.
 
+The search box suggests these filters as you type. Start typing `p`, `t`, `d`
+or `r` to see the available qualifiers with icons, type `person:` to choose a
+named person, and use the same dropdown for tags, dates, media types and
+ratings. Choosing a suggestion replaces only the word under the cursor.
+
 Shotbetter can also find faces and group photos by person.  Install **Face
 Analysis** from **Edit > Preferences > Plugins > Get More Plugins**, enable it,
 then use **Photos > Detect Faces** or the **Settings** button for Face

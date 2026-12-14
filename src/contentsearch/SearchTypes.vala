@@ -552,7 +552,7 @@ public class SearchTerm : Object {
     public SearchDateRange? date_range = null;
     public SearchRatingSpec? rating_spec = null;
     public SearchMediaTypeSpec? type_spec = null;
-    
+
     public SearchTerm(string text, SearchTermSource source,
         SearchQualifier qualifier = SearchQualifier.NONE) {
         this.text = text;
@@ -564,6 +564,161 @@ public class SearchTerm : Object {
         return qualifier != SearchQualifier.NONE;
     }
 }
+
+/**
+ * The token around the cursor, used by the search-box completion popup.
+ *
+ * `show_filters` is true while the user is typing a qualifier name (or when the
+ * box is empty), so the caller can offer person:/tag:/date:/type:/rating:.
+ * Otherwise `qualifier` names the filter being filled in and `value` is the
+ * partially typed value.  Offsets are UTF-8 safe: the byte offsets are for
+ * substring replacement and the character offsets are for Gtk.Entry.
+ */
+public class SearchSuggestionContext : Object {
+    public bool show_filters = false;
+    public SearchQualifier qualifier = SearchQualifier.NONE;
+    public string value = "";
+    public int start_char = 0;
+    public int end_char = 0;
+    public int start_byte = 0;
+    public int end_byte = 0;
+
+    public static SearchSuggestionContext? find(string? raw, int cursor) {
+        if (raw == null)
+            return null;
+
+        int total_chars = raw.char_count();
+        if (cursor < 0)
+            cursor = 0;
+        if (cursor > total_chars)
+            cursor = total_chars;
+
+        int byte_pos = 0;
+        int char_pos = 0;
+        int token_start_char = 0;
+        bool in_quotes = false;
+        while (char_pos < cursor) {
+            int next = byte_pos;
+            unichar character;
+            if (!raw.get_next_char(ref next, out character))
+                break;
+
+            if (!in_quotes && is_search_space(character))
+                token_start_char = char_pos + 1;
+
+            if (character == '"')
+                in_quotes = !in_quotes;
+
+            byte_pos = next;
+            char_pos++;
+        }
+
+        int cursor_byte = (cursor >= total_chars) ? raw.length
+            : raw.index_of_nth_char(cursor);
+        int start_byte = (token_start_char >= total_chars) ? raw.length
+            : raw.index_of_nth_char(token_start_char);
+        int end_byte_pos = cursor_byte;
+        int end_char = cursor;
+        bool end_in_quotes = in_quotes;
+        while (end_char < total_chars) {
+            int next = end_byte_pos;
+            unichar character;
+            if (!raw.get_next_char(ref next, out character))
+                break;
+
+            if (!end_in_quotes && is_search_space(character))
+                break;
+
+            if (character == '"')
+                end_in_quotes = !end_in_quotes;
+
+            end_byte_pos = next;
+            end_char++;
+        }
+
+        SearchSuggestionContext context = new SearchSuggestionContext();
+        context.start_char = token_start_char;
+        context.end_char = end_char;
+        context.start_byte = start_byte;
+        context.end_byte = end_byte_pos;
+
+        string token = (cursor_byte > start_byte)
+            ? raw.substring(start_byte, cursor_byte - start_byte) : "";
+        string lower = token.down();
+        if (lower == "") {
+            // Only the empty box is a suggestion cue.  An empty token after a
+            // space should not reopen the filter list after every word.
+            if (token_start_char == 0 && raw.strip() == "")
+                context.show_filters = true;
+
+            return (context.show_filters) ? context : null;
+        }
+
+        int colon = lower.index_of(":");
+        if (colon > 0) {
+            SearchQualifier qualifier = qualifier_for_name(lower.substring(0, colon));
+            if (qualifier == SearchQualifier.NONE)
+                return null;
+
+            string value = lower.substring(colon + 1);
+            if (value.has_prefix("\""))
+                value = value.substring(1);
+            if (value.has_suffix("\""))
+                value = value.substring(0, value.length - 1);
+
+            context.qualifier = qualifier;
+            context.value = value;
+
+            return context;
+        }
+
+        if (is_filter_prefix(lower)) {
+            context.show_filters = true;
+            context.value = lower;
+
+            return context;
+        }
+
+        return null;
+    }
+
+    private static SearchQualifier qualifier_for_name(string name) {
+        switch (name) {
+            case "person":
+                return SearchQualifier.PERSON;
+
+            case "tag":
+                return SearchQualifier.TAG;
+
+            case "date":
+                return SearchQualifier.DATE;
+
+            case "type":
+                return SearchQualifier.TYPE;
+
+            case "rating":
+                return SearchQualifier.RATING;
+
+            default:
+                return SearchQualifier.NONE;
+        }
+    }
+
+    private static bool is_filter_prefix(string lower) {
+        if (lower == "")
+            return false;
+
+        return "person".has_prefix(lower) || "tag".has_prefix(lower)
+            || "date".has_prefix(lower) || "type".has_prefix(lower)
+            || "rating".has_prefix(lower);
+    }
+
+    private static bool is_search_space(unichar character) {
+        return character == ' ' || character == '\t' || character == '\n'
+            || character == '\r' || character == '\f' || character == '\v';
+    }
+}
+
 
 /**
  * Parses the search box into plain terms plus `ocr:`, `label:` and the

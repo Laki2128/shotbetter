@@ -52,6 +52,13 @@
                     <code>place:</code> qualifiers are not available yet because camera details and GPS
                     locations are not stored in the catalogue.
                 </p>
+                <p>
+                    The search box suggests qualifiers as you type: start typing <code>p</code>,
+                    <code>t</code>, <code>d</code> or <code>r</code> to see the available filters with
+                    icons, or type <code>person:</code> to choose a named person from the dropdown. The
+                    same completion works for tags, dates, media types and ratings, and choosing a
+                    suggestion replaces only the word under the cursor.
+                </p>
             </section>
 
             <p>
