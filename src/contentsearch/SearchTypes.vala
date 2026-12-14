@@ -170,425 +170,31 @@ public enum SearchTermSource {
     LABEL
 }
 
-/**
- * Structural filters understood by the unified search box.  These stay out of
- * the keyword and label queries; SearchViewFilter evaluates them against the
- * media source.  `ocr:` and `label:` remain ordinary sources rather than
- * qualifiers because the label search consumes them directly.
- */
-public enum SearchQualifier {
-    NONE,
-    PERSON,
-    TAG,
-    DATE,
-    TYPE,
-    RATING
-}
-
-/**
- * An inclusive local-calendar date range.  A single year, month or day is
- * expanded to its full calendar span, and `start..end` ranges accept the same
- * forms.  Missing endpoints make the range open-ended.
- */
-public class SearchDateRange : Object {
-    public bool has_start = true;
-    public bool has_end = true;
-    public time_t start_time = 0;
-    public time_t end_time = 0;
-
-    public bool matches(time_t when) {
-        if (has_start && when < start_time)
-            return false;
-
-        if (has_end && when >= end_time)
-            return false;
-
-        return true;
-    }
-
-    public static SearchDateRange? parse(string raw, time_t now) {
-        string text = raw.strip().down();
-        if (text == "")
-            return null;
-
-        SearchDateRange range = new SearchDateRange();
-        int separator = text.index_of("..");
-        if (separator >= 0) {
-            string left = text.substring(0, separator).strip();
-            string right = text.substring(separator + 2).strip();
-
-            time_t start;
-            time_t end;
-            if (left != "") {
-                if (!parse_bounds(left, now, out start, out end))
-                    return null;
-                range.start_time = start;
-            } else {
-                range.has_start = false;
-            }
-
-            if (right != "") {
-                if (!parse_bounds(right, now, out start, out end))
-                    return null;
-                range.end_time = end;
-            } else {
-                range.has_end = false;
-            }
-
-            if (!range.has_start && !range.has_end)
-                return null;
-
-            return range;
-        }
-
-        time_t start;
-        time_t end;
-        if (!parse_bounds(text, now, out start, out end))
-            return null;
-
-        range.start_time = start;
-        range.end_time = end;
-
-        return range;
-    }
-
-    private static bool parse_bounds(string raw, time_t now, out time_t start,
-        out time_t end) {
-        start = 0;
-        end = 0;
-
-        string text = raw.strip().down();
-        Time today = Time.local(now);
-        int current_year = today.year + 1900;
-        int current_month = today.month + 1;
-        int current_day = today.day;
-
-        switch (text) {
-            case "today":
-            case "this-day":
-                start = make_time(current_year, current_month, current_day);
-                end = make_time(current_year, current_month, current_day + 1);
-                return true;
-
-            case "this-month":
-                start = make_time(current_year, current_month, 1);
-                end = month_end(current_year, current_month);
-                return true;
-
-            case "this-year":
-                start = make_time(current_year, 1, 1);
-                end = make_time(current_year + 1, 1, 1);
-                return true;
-
-            default:
-            break;
-        }
-
-        int year;
-        int month;
-        int day;
-        int precision;
-        if (!parse_point(text, out year, out month, out day, out precision))
-            return false;
-
-        start = point_start(year, month, day, precision);
-        end = point_end(year, month, day, precision);
-
-        return true;
-    }
-
-    // precision is 0 for a year, 1 for a month and 2 for a day.
-    private static bool parse_point(string text, out int year, out int month,
-        out int day, out int precision) {
-        year = 0;
-        month = 1;
-        day = 1;
-        precision = 2;
-
-        string[] parts = text.split("-");
-        if (parts.length < 1 || parts.length > 3)
-            return false;
-
-        if (!all_digits(parts[0], 4, 4))
-            return false;
-
-        year = int.parse(parts[0]);
-        precision = 0;
-
-        if (parts.length >= 2) {
-            if (!all_digits(parts[1], 1, 2))
-                return false;
-
-            month = int.parse(parts[1]);
-            if (month < 1 || month > 12)
-                return false;
-
-            precision = 1;
-        }
-
-        if (parts.length == 3) {
-            if (!all_digits(parts[2], 1, 2))
-                return false;
-
-            day = int.parse(parts[2]);
-            if (day < 1 || day > days_in_month(year, month))
-                return false;
-
-            precision = 2;
-        }
-
-        return true;
-    }
-
-    private static bool all_digits(string text, int min_length, int max_length) {
-        int length = text.char_count();
-        if (length < min_length || length > max_length)
-            return false;
-
-        for (int ctr = 0; ctr < text.length; ctr++) {
-            char character = text[ctr];
-            if (character < '0' || character > '9')
-                return false;
-        }
-
-        return true;
-    }
-
-    private static time_t point_start(int year, int month, int day, int precision) {
-        if (precision == 0)
-            return make_time(year, 1, 1);
-
-        if (precision == 1)
-            return make_time(year, month, 1);
-
-        return make_time(year, month, day);
-    }
-
-    private static time_t point_end(int year, int month, int day, int precision) {
-        if (precision == 0)
-            return make_time(year + 1, 1, 1);
-
-        if (precision == 1)
-            return month_end(year, month);
-
-        return make_time(year, month, day + 1);
-    }
-
-    private static time_t month_end(int year, int month) {
-        return (month == 12) ? make_time(year + 1, 1, 1)
-            : make_time(year, month + 1, 1);
-    }
-
-    private static time_t make_time(int year, int month, int day) {
-        Time tm = Time();
-        tm.year = year - 1900;
-        tm.month = month - 1;
-        tm.day = day;
-        tm.hour = 0;
-        tm.minute = 0;
-        tm.second = 0;
-        tm.isdst = -1;
-
-        return tm.mktime();
-    }
-
-    private static int days_in_month(int year, int month) {
-        switch (month) {
-            case 2:
-                return is_leap_year(year) ? 29 : 28;
-
-            case 4:
-            case 6:
-            case 9:
-            case 11:
-                return 30;
-
-            default:
-                return 31;
-        }
-    }
-
-    private static bool is_leap_year(int year) {
-        return (year % 4 == 0) && ((year % 100 != 0) || (year % 400 == 0));
-    }
-}
-
-/**
- * Parsed `rating:` value.  Values use the serialized Rating scale, so -1 is
- * rejected, 0 is unrated and 1..5 are stars.
- */
-public class SearchRatingSpec : Object {
-    public int min_value = 0;
-    public int max_value = 5;
-
-    public bool matches(int value) {
-        return value >= min_value && value <= max_value;
-    }
-
-    public static SearchRatingSpec? parse(string raw) {
-        string text = raw.strip().down();
-        if (text == "unrated") {
-            SearchRatingSpec spec = new SearchRatingSpec();
-            spec.min_value = 0;
-            spec.max_value = 0;
-            return spec;
-        }
-
-        if (text == "rejected") {
-            SearchRatingSpec spec = new SearchRatingSpec();
-            spec.min_value = -1;
-            spec.max_value = -1;
-            return spec;
-        }
-
-        bool at_least = text.has_prefix(">=");
-        bool at_most = text.has_prefix("<=");
-        if (at_least)
-            text = text.substring(2).strip();
-        else if (at_most)
-            text = text.substring(2).strip();
-
-        if (text == "" || text.length > 2)
-            return null;
-
-        for (int ctr = 0; ctr < text.length; ctr++) {
-            char character = text[ctr];
-            if (character < '0' || character > '9')
-                return null;
-        }
-
-        int value = int.parse(text);
-        if (value < 0 || value > 5)
-            return null;
-
-        SearchRatingSpec spec = new SearchRatingSpec();
-        if (at_least)
-            spec.min_value = value;
-        else if (at_most)
-            spec.max_value = value;
-        else
-            spec.min_value = spec.max_value = value;
-
-        return spec;
-    }
-}
-
-public enum SearchMediaKind {
-    PHOTO,
-    IMAGE,
-    VIDEO,
-    RAW,
-    FORMAT
-}
-
-/**
- * Parsed `type:` value.  Format aliases are normalised here so the predicate
- * only has to compare a canonical token with the master file format.
- */
-public class SearchMediaTypeSpec : Object {
-    public SearchMediaKind kind = SearchMediaKind.PHOTO;
-    public string format = "";
-
-    public static SearchMediaTypeSpec? parse(string raw) {
-        string text = raw.strip().down();
-        if (text == "")
-            return null;
-
-        SearchMediaTypeSpec spec = new SearchMediaTypeSpec();
-        switch (text) {
-            case "photo":
-                spec.kind = SearchMediaKind.PHOTO;
-                return spec;
-
-            case "image":
-                spec.kind = SearchMediaKind.IMAGE;
-                return spec;
-
-            case "video":
-                spec.kind = SearchMediaKind.VIDEO;
-                return spec;
-
-            case "raw":
-                spec.kind = SearchMediaKind.RAW;
-                return spec;
-
-            default:
-            break;
-        }
-
-        spec.kind = SearchMediaKind.FORMAT;
-        spec.format = normalize_format(text);
-
-        return spec;
-    }
-
-    private static string normalize_format(string text) {
-        switch (text) {
-            case "jpg":
-            case "jpe":
-            case "jpeg":
-            case "jfif":
-                return "jpeg";
-
-            case "tif":
-                return "tiff";
-
-            case "jxl":
-                return "jpegxl";
-
-            case "heic":
-                return "heif";
-
-            default:
-                return text;
-        }
-    }
-}
-
 public class SearchTerm : Object {
     public string text;
     public SearchTermSource source;
-    public SearchQualifier qualifier;
-    public SearchDateRange? date_range = null;
-    public SearchRatingSpec? rating_spec = null;
-    public SearchMediaTypeSpec? type_spec = null;
     
-    public SearchTerm(string text, SearchTermSource source,
-        SearchQualifier qualifier = SearchQualifier.NONE) {
+    public SearchTerm(string text, SearchTermSource source) {
         this.text = text;
         this.source = source;
-        this.qualifier = qualifier;
-    }
-
-    public bool is_qualifier() {
-        return qualifier != SearchQualifier.NONE;
     }
 }
 
 /**
- * Parses the search box into plain terms plus `ocr:`, `label:` and the
- * structural qualifiers.  Double-quoted phrases are kept as one term,
- * including their spaces.  The parser is pure logic so it can be unit-tested
- * without GTK.
+ * Parses the search box into plain terms plus the optional `ocr:` and `label:`
+ * operators.  Double-quoted phrases are kept as one term, including their
+ * spaces.  The parser is pure logic so it can be unit-tested without GTK.
  *
  * Examples:
  *   total due            -> ANY "total", ANY "due"
  *   "total due"          -> ANY "total due"
  *   ocr:"total due"      -> OCR "total due"
  *   label:dog            -> LABEL "dog"
- *   person:"Jane Doe"    -> PERSON "jane doe"
- *   date:2024-06         -> DATE "2024-06"
  */
 public class SearchQuery : Object {
     public Gee.ArrayList<SearchTerm> terms = new Gee.ArrayList<SearchTerm>();
     
     public static SearchQuery parse(string? raw) {
-        time_t now = (time_t) (GLib.get_real_time() / 1000000);
-
-        return parse_at(raw, now);
-    }
-
-    public static SearchQuery parse_at(string? raw, time_t now) {
         SearchQuery query = new SearchQuery();
         if (raw == null)
             return query;
@@ -608,30 +214,13 @@ public class SearchQuery : Object {
             }
             
             SearchTermSource source = SearchTermSource.ANY;
-            SearchQualifier qualifier = SearchQualifier.NONE;
             string remainder = raw.substring(offset);
-            string lower = remainder.down();
-            if (lower.has_prefix("ocr:")) {
+            if (remainder.down().has_prefix("ocr:")) {
                 source = SearchTermSource.OCR;
                 offset += 4;
-            } else if (lower.has_prefix("label:")) {
+            } else if (remainder.down().has_prefix("label:")) {
                 source = SearchTermSource.LABEL;
                 offset += 6;
-            } else if (lower.has_prefix("person:")) {
-                qualifier = SearchQualifier.PERSON;
-                offset += 7;
-            } else if (lower.has_prefix("tag:")) {
-                qualifier = SearchQualifier.TAG;
-                offset += 4;
-            } else if (lower.has_prefix("date:")) {
-                qualifier = SearchQualifier.DATE;
-                offset += 5;
-            } else if (lower.has_prefix("type:")) {
-                qualifier = SearchQualifier.TYPE;
-                offset += 5;
-            } else if (lower.has_prefix("rating:")) {
-                qualifier = SearchQualifier.RATING;
-                offset += 7;
             }
             
             if (offset >= length)
@@ -664,28 +253,8 @@ public class SearchQuery : Object {
             }
             
             text = text.strip().down();
-            if (text == "")
-                continue;
-
-            SearchTerm term = new SearchTerm(text, source, qualifier);
-            switch (qualifier) {
-                case SearchQualifier.DATE:
-                    term.date_range = SearchDateRange.parse(text, now);
-                    break;
-
-                case SearchQualifier.TYPE:
-                    term.type_spec = SearchMediaTypeSpec.parse(text);
-                    break;
-
-                case SearchQualifier.RATING:
-                    term.rating_spec = SearchRatingSpec.parse(text);
-                    break;
-
-                default:
-                    break;
-            }
-
-            query.terms.add(term);
+            if (text != "")
+                query.terms.add(new SearchTerm(text, source));
         }
         
         return query;
@@ -696,12 +265,7 @@ public class SearchQuery : Object {
     }
     
     public bool has_plain_terms() {
-        foreach (SearchTerm term in terms) {
-            if (term.source == SearchTermSource.ANY && !term.is_qualifier())
-                return true;
-        }
-
-        return false;
+        return has_source(SearchTermSource.ANY);
     }
     
     public bool has_ocr_terms() {
@@ -712,18 +276,9 @@ public class SearchQuery : Object {
         return has_source(SearchTermSource.LABEL);
     }
     
-    public bool has_text_terms() {
-        foreach (SearchTerm term in terms) {
-            if (!term.is_qualifier())
-                return true;
-        }
-
-        return false;
-    }
-
     private bool has_source(SearchTermSource source) {
         foreach (SearchTerm term in terms) {
-            if (term.source == source && !term.is_qualifier())
+            if (term.source == source)
                 return true;
         }
         
@@ -731,15 +286,14 @@ public class SearchQuery : Object {
     }
     
     /**
-     * Text sent to the label/CLIP search.  Explicit OCR terms and structural
-     * qualifiers are dropped; the label search cannot answer them and including
-     * them would pollute the embedding query.  Returns null when nothing is
-     * left.
+     * Text sent to the label/CLIP search.  Explicit OCR terms are dropped; the
+     * label search cannot answer them and including them would pollute the
+     * embedding query.  Returns null when nothing is left.
      */
     public string? content_text() {
         StringBuilder builder = new StringBuilder();
         foreach (SearchTerm term in terms) {
-            if (term.source == SearchTermSource.OCR || term.is_qualifier())
+            if (term.source == SearchTermSource.OCR)
                 continue;
             
             if (builder.len > 0)

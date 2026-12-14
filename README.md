@@ -181,28 +181,6 @@ you show only favorite photos, photos at a certain rating, or photos and videos
 of a particular type. Saved searches in the sidebar keep a filter around for
 later.
 
-The search box also understands structural qualifiers. They can be combined
-with ordinary words and with each other, and every qualifier must match:
-
-```text
-person:alex            photos containing a named person
-person:"Jane Doe"      use quotes around names with spaces
-tag:holiday            photos carrying a matching tag
-date:2024              the whole year
-date:2024-06           the whole month
-date:2024-06-15        one day
-date:2020..2022        an inclusive range
-date:this-month        the current month, also this-day and this-year
-rating:3               exactly three stars, or rating:>=3
-rating:unrated         unrated photos, or rating:rejected
-type:video             videos, type:photo for photos, type:raw for raw files
-type:jpeg              a supported format such as png, tiff or webp
-```
-
-`date:` uses the stored capture date, not the file modification date. The
-`camera:` and `place:` qualifiers are planned but not available yet; GPS
-locations and camera details are not stored in the catalogue.
-
 Shotbetter can also find faces and group photos by person.  Install **Face
 Analysis** from **Edit > Preferences > Plugins > Get More Plugins**, enable it,
 then use **Photos > Detect Faces** or the **Settings** button for Face

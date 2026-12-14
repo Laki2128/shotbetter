@@ -290,18 +290,6 @@ Free-text search is an in-memory `DataView` predicate in
 basename, and any extra text supplied by subclasses. After changing such text,
 refresh the cache and emit an `indexable:keywords` alteration.
 
-- `ContentSearch.SearchQuery` is the pure search-box parser. It recognises
-  `ocr:`, `label:` and the structural qualifiers `person:`, `tag:`, `date:`,
-  `type:` and `rating:`. Qualifier terms are excluded from `content_text()`, so
-  the label/CLIP query never receives them, and `SearchViewFilter` applies them
-  as AND conditions independently of the selected search scope.
-- `date:` uses the stored `get_exposure_time()` value. Do not switch it to
-  `get_effective_exposure_time()`; search remains backed by stored dates.
-- `camera:` and `place:` are not implemented until camera metadata and GPS
-  locations are stored in the catalogue. `type:` compares the master file
-  format. Keep the qualifier parser and date/rating/type helpers pure so they
-  stay covered by `tests/contentsearch-test.vala`.
-
 ## Plugin rules
 
 Read `../shotbetter-plugins/GUIDE.md` before touching plugin code.  This
