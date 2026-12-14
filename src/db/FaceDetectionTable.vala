@@ -215,7 +215,7 @@ public class FaceDetectionTable : DatabaseTable {
             + PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION
             + " ORDER BY f.suggested_person_id, f.suggestion_score DESC, f.id";
         Sqlite.Statement stmt;
-        int res = db.prepare_v2(query.printf(FACE_COLUMNS), -1, out stmt);
+        int res = db.prepare_v2(query.printf(FACE_COLUMNS_F), -1, out stmt);
         assert(res == Sqlite.OK);
         
         while ((res = stmt.step()) == Sqlite.ROW)
@@ -233,7 +233,7 @@ public class FaceDetectionTable : DatabaseTable {
             + PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION
             + " ORDER BY f.suggestion_score DESC, f.id";
         Sqlite.Statement stmt;
-        int res = db.prepare_v2(query.printf(FACE_COLUMNS), -1, out stmt);
+        int res = db.prepare_v2(query.printf(FACE_COLUMNS_F), -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(1, person_id);
         assert(res == Sqlite.OK);
