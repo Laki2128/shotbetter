@@ -400,34 +400,6 @@ public class PersonTable : DatabaseTable {
         + "JOIN PhotoTable ph ON ph.id=f.photo_id "
         + "WHERE f.person_id=p.id AND (COALESCE(ph.flags, 0) & 4)=0)";
     
-    /**
-     * Returns the visible, named people whose names contain the search word.
-     * The photo search uses this to compare their face centroids with unnamed
-     * clusters.
-     */
-    public Gee.ArrayList<PersonRow> search_people(string word) {
-        Gee.ArrayList<PersonRow> people = new Gee.ArrayList<PersonRow>();
-        if (word.strip() == "")
-            return people;
-        
-        string query = "SELECT %s FROM PersonTable p "
-            + "WHERE p.hidden=0 AND p.name IS NOT NULL AND p.name <> '' "
-            + "AND LOWER(p.name) LIKE ? ORDER BY p.name COLLATE NOCASE, p.id";
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2(query.printf(PEOPLE_COLUMNS), -1, out stmt);
-        if (res != Sqlite.OK)
-            return people;
-        
-        res = stmt.bind_text(1, "%%%s%%".printf(word.strip().down()));
-        if (res != Sqlite.OK)
-            return people;
-        
-        while (stmt.step() == Sqlite.ROW)
-            people.add(people_row_from_statement(stmt));
-        
-        return people;
-    }
-    
     public Gee.ArrayList<PersonRow> get_people(bool include_hidden = false) {
         Gee.ArrayList<PersonRow> people = new Gee.ArrayList<PersonRow>();
         

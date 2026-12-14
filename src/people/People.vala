@@ -27,173 +27,6 @@ public class Notifier : Object {
     }
 }
 
-/**
- * Finds photos for a person-name search.
- *
- * The face scan can leave a strongly similar group unnamed, for example after
- * a rescan or when the grouping threshold changed.  Showing only faces
- * explicitly assigned to the named person makes a name search look incomplete,
- * so a matching unnamed cluster is included when its centroid is close enough
- * to the named person's centroid under the user's unnamed-merge threshold.
- * Named people are never mixed: user-assigned identities always win.
- */
-public class FaceSearch : Object {
-    private static Gee.ArrayList<UnnamedCluster>? unnamed_clusters = null;
-    
-    private class UnnamedCluster : Object {
-        public int64 person_id = -1;
-        public string model_id = "";
-        public double[] centroid = new double[0];
-        public int64[] photo_ids = new int64[0];
-    }
-    
-    private class ModelCentroid : Object {
-        public string model_id = "";
-        public double[] centroid = new double[0];
-    }
-    
-    public static void invalidate() {
-        unnamed_clusters = null;
-    }
-    
-    public static int64[] search_photos(string word) {
-        Gee.HashSet<int64?> photos = new Gee.HashSet<int64?>(Int64Keys.hash,
-            Int64Keys.equal);
-        foreach (int64 photo_id in PersonTable.get_instance().search_photos(word))
-            photos.add(photo_id);
-        
-        Gee.ArrayList<PersonRow> people =
-            PersonTable.get_instance().search_people(word);
-        if (people.size == 0)
-            return to_photo_ids(photos);
-        
-        ensure_unnamed_clusters();
-        if (unnamed_clusters == null || unnamed_clusters.size == 0)
-            return to_photo_ids(photos);
-        
-        double threshold = Config.get_instance().get_people_unnamed_merge_threshold();
-        foreach (PersonRow person in people) {
-            Gee.ArrayList<ModelCentroid> centroids = centroids_by_model(person.id);
-            foreach (ModelCentroid model_centroid in centroids) {
-                foreach (UnnamedCluster cluster in unnamed_clusters) {
-                    if (cluster.model_id != model_centroid.model_id)
-                        continue;
-                    
-                    if (Clustering.dot(model_centroid.centroid,
-                        cluster.centroid) < threshold)
-                        continue;
-                    
-                    foreach (int64 photo_id in cluster.photo_ids)
-                        photos.add(photo_id);
-                }
-            }
-        }
-        
-        return to_photo_ids(photos);
-    }
-    
-    private static int64[] to_photo_ids(Gee.HashSet<int64?> photos) {
-        int64[] result = new int64[photos.size];
-        int index = 0;
-        foreach (int64? photo_id in photos) {
-            if (photo_id != null)
-                result[index++] = photo_id;
-        }
-        
-        return result;
-    }
-    
-    private static Gee.ArrayList<ModelCentroid> centroids_by_model(int64 person_id) {
-        Gee.HashMap<string, Gee.ArrayList<FaceDetectionRow>> groups =
-            new Gee.HashMap<string, Gee.ArrayList<FaceDetectionRow>>();
-        foreach (FaceDetectionRow face in
-            FaceDetectionTable.get_instance().get_for_person(person_id)) {
-            if (face.embedding.length == 0 || is_string_empty(face.model_id))
-                continue;
-            
-            Gee.ArrayList<FaceDetectionRow>? group = groups.get(face.model_id);
-            if (group == null) {
-                group = new Gee.ArrayList<FaceDetectionRow>();
-                groups.set(face.model_id, group);
-            }
-            group.add(face);
-        }
-        
-        Gee.ArrayList<ModelCentroid> centroids = new Gee.ArrayList<ModelCentroid>();
-        foreach (string model_id in groups.keys) {
-            double[] centroid = Clustering.centroid_for(groups.get(model_id));
-            if (centroid.length == 0)
-                continue;
-            
-            ModelCentroid model_centroid = new ModelCentroid();
-            model_centroid.model_id = model_id;
-            model_centroid.centroid = centroid;
-            centroids.add(model_centroid);
-        }
-        
-        return centroids;
-    }
-    
-    private static void ensure_unnamed_clusters() {
-        if (unnamed_clusters != null)
-            return;
-        
-        unnamed_clusters = new Gee.ArrayList<UnnamedCluster>();
-        
-        Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>> people =
-            new Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>>(Int64Keys.hash,
-                Int64Keys.equal);
-        foreach (FaceDetectionRow face in
-            FaceDetectionTable.get_instance().get_for_unnamed_people()) {
-            if (face.embedding.length == 0 || is_string_empty(face.model_id))
-                continue;
-            
-            Gee.ArrayList<FaceDetectionRow>? group = people.get(face.person_id);
-            if (group == null) {
-                group = new Gee.ArrayList<FaceDetectionRow>();
-                people.set(face.person_id, group);
-            }
-            group.add(face);
-        }
-        
-        foreach (int64? person_id in people.keys) {
-            Gee.HashMap<string, Gee.ArrayList<FaceDetectionRow>> groups =
-                new Gee.HashMap<string, Gee.ArrayList<FaceDetectionRow>>();
-            foreach (FaceDetectionRow face in people.get(person_id)) {
-                Gee.ArrayList<FaceDetectionRow>? group = groups.get(face.model_id);
-                if (group == null) {
-                    group = new Gee.ArrayList<FaceDetectionRow>();
-                    groups.set(face.model_id, group);
-                }
-                group.add(face);
-            }
-            
-            foreach (string model_id in groups.keys) {
-                Gee.ArrayList<FaceDetectionRow> faces = groups.get(model_id);
-                UnnamedCluster cluster = new UnnamedCluster();
-                cluster.person_id = person_id;
-                cluster.model_id = model_id;
-                cluster.centroid = Clustering.centroid_for(faces);
-                if (cluster.centroid.length == 0)
-                    continue;
-                
-                Gee.HashSet<int64?> photo_ids = new Gee.HashSet<int64?>(Int64Keys.hash,
-                    Int64Keys.equal);
-                foreach (FaceDetectionRow face in faces)
-                    photo_ids.add(face.photo_id);
-                cluster.photo_ids = new int64[photo_ids.size];
-                int index = 0;
-                foreach (int64? photo_id in photo_ids) {
-                    if (photo_id != null)
-                        cluster.photo_ids[index++] = photo_id;
-                }
-                
-                unnamed_clusters.add(cluster);
-            }
-        }
-    }
-}
-
 public void init() throws Error {
     people_icon = new ThemedIcon("system-users");
     people_open_icon = new ThemedIcon("system-users");
@@ -230,7 +63,6 @@ public void terminate() {
 }
 
 private void on_face_indexing_finished(int total) {
-    FaceSearch.invalidate();
     ClusteringCoordinator.get_instance().schedule();
 }
 
@@ -247,7 +79,6 @@ private void on_people_changed() {
     // Person names and assignments feed the per-photo search keywords.  Only
     // photos that actually carry a detected face can be affected, so never
     // walk the whole library here.
-    FaceSearch.invalidate();
     PersonTable.get_instance().invalidate_names_cache();
     Gee.HashSet<int64?> photo_ids =
         PersonTable.get_instance().get_photo_ids_with_faces();
