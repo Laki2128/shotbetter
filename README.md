@@ -159,9 +159,11 @@ merge two people, hide someone, or mark a photo as not being that person. The
 People search bar can filter named and unnamed people, show hidden people,
 switch between name and photo-count sorting, reveal small unnamed groups,
 review suggestions, and start or pause a face scan. A status line at the right
-of the search bar shows how many people are visible after filtering. All
-recognition runs locally, and the Faces section of Preferences can scan the
-library or delete all face data.
+of the search bar shows how many people are visible after filtering. Searching
+a named person from the photo views also includes photos in unnamed face groups
+that the local face analysis considers a close match, so a partly grouped
+person does not disappear from the results. All recognition runs locally, and
+the Faces section of Preferences can scan the library or delete all face data.
 
 **Albums** are manual collections, separate from events and tags. Click
 **Albums** in the sidebar to see all albums as tiles. Each tile shows a single

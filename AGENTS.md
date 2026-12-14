@@ -482,7 +482,11 @@ repository only contains the host side and the SDK.  In short:
   `Photo.get_additional_indexable_text()`/`PersonTable.get_names_for_photo()`.
   `People.Notifier.changed` refreshes every photo's keyword cache and emits
   `indexable:keywords` after rename, merge, hide, delete or face changes.
-  `PersonTable.search_photos()` also queries `FaceDetectionTable`.
+  `People.FaceSearch` also answers a name query from `FaceDetectionTable` and
+  includes unnamed, visible clusters whose centroid is within the configured
+  `unnamed_merge_threshold` of the named person's centroid, so a partially
+  clustered person does not lose photos in search. It caches those unnamed
+  centroids until the next people/face change and never merges named people.
 - The photo view's **View → Show Faces** toggle is stored in
   `/apps/shotbetter/preferences/ui/show_face_boxes`. `PhotoPage` maps normalized
   boxes from the EXIF-corrected/master space through the current orientation and

@@ -401,7 +401,7 @@ public abstract class SearchViewFilter : ViewFilter {
         if (face_search_word != word) {
             face_search_word = word;
             face_search_matches = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
-            foreach (int64 photo_id in PersonTable.get_instance().search_photos(word))
+            foreach (int64 photo_id in People.FaceSearch.search_photos(word))
                 face_search_matches.add(photo_id);
         }
         

@@ -253,6 +253,27 @@ public class FaceDetectionTable : DatabaseTable {
     }
     
     /**
+     * Returns the faces that belong to unnamed, visible people.  Person-name
+     * search uses these clusters to find photos of a named person when the
+     * face scan left a matching group unnamed.
+     */
+    public Gee.ArrayList<FaceDetectionRow> get_for_unnamed_people() {
+        Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
+        
+        Sqlite.Statement stmt;
+        string query = "SELECT %s FROM FaceDetectionTable f "
+            + "JOIN PersonTable p ON p.id=f.person_id "
+            + "WHERE p.hidden=0 AND (p.name IS NULL OR p.name='') ORDER BY f.id";
+        int res = db.prepare_v2(query.printf(FACE_COLUMNS_F), -1, out stmt);
+        assert(res == Sqlite.OK);
+        
+        while ((res = stmt.step()) == Sqlite.ROW)
+            rows.add(row_from_statement(stmt));
+        
+        return rows;
+    }
+    
+    /**
      * Returns at most one cover face per person in one query.  The explicit
      * cover face wins, otherwise the highest-confidence face is used; this
      * matches the old per-person choose_cover() helper.  PersonTable is joined
