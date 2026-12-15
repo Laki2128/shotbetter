@@ -521,4 +521,10 @@ public bool confirm_delete_person(string? name) {
             .printf(display_name), _("_Cancel"), _("_Delete"), _("Delete Person"));
 }
 
+public bool confirm_regroup_people() {
+    return AppWindow.negate_affirm_question(
+        _("Rebuild automatic people from the stored face matches? Confirmed faces stay where they are and existing names stay on the largest matching group; automatic group assignments will be recomputed."),
+        _("_Cancel"), _("_Regroup"), _("Regroup People"));
+}
+
 }

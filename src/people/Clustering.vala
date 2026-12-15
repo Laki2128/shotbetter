@@ -17,11 +17,6 @@ public const double SUGGESTION_THRESHOLD = 0.36;
 public const double DEFAULT_BATCH_MERGE_THRESHOLD = 0.45;
 public const double DEFAULT_UNNAMED_MERGE_THRESHOLD = 0.55;
 public const int DEFAULT_MIN_NEW_PERSON_PHOTOS = 4;
-public const int MIN_BATCH_GROUP_SIZE = 3;
-// Each face links to its nearest neighbours above the merge threshold; the
-// resulting graph is clustered by connected components with constraint checks.
-// This replaces the old 96-face exact/greedy cliff with one deterministic path.
-private const int GRAPH_NEIGHBORS = 6;
 
 /**
  * Immutable snapshot of the user's grouping preferences.  Built on the GTK
@@ -91,33 +86,40 @@ public class ClusteringPlan : Object {
         new Gee.ArrayList<NewPersonGroup>();
     public Gee.ArrayList<PersonMerge> merges = new Gee.ArrayList<PersonMerge>();
     public Gee.ArrayList<int64?> suggestion_clears = new Gee.ArrayList<int64?>();
+    public Gee.ArrayList<int64?> unassign_face_ids = new Gee.ArrayList<int64?>();
     
     public bool is_empty() {
         return assignments.size == 0 && suggestions.size == 0 && new_people.size == 0
-            && merges.size == 0 && suggestion_clears.size == 0;
+            && merges.size == 0 && suggestion_clears.size == 0
+            && unassign_face_ids.size == 0;
     }
+}
+
+private class NamedAutoPerson : Object {
+    public int64 person_id;
+    public Gee.ArrayList<int64?> face_ids = new Gee.ArrayList<int64?>();
+}
+
+private class PersonPrototype : Object {
+    public LinkageCluster linkage = new LinkageCluster();
 }
 
 private class FaceCluster : Object {
     public string model_id;
     public Gee.ArrayList<FaceDetectionRow> faces = new Gee.ArrayList<FaceDetectionRow>();
-    public double[] centroid;
+    public LinkageCluster linkage = new LinkageCluster();
     
     public FaceCluster(FaceDetectionRow face) {
         model_id = face.model_id;
-        faces.add(face);
-        centroid = face.embedding;
+        add_face(face);
     }
     
-    public void add(FaceDetectionRow face) {
+    public void add_face(FaceDetectionRow face) {
         faces.add(face);
-        centroid = Clustering.centroid_for(faces);
+        linkage.add(face.embedding, face.quality, face.id, face.photo_id,
+            face.model_id);
     }
     
-    public void merge(FaceCluster other) {
-        faces.add_all(other.faces);
-        centroid = Clustering.centroid_for(faces);
-    }
 }
 
 /**
@@ -129,7 +131,7 @@ private class MergeCluster : Object {
     public int64 person_id = -1;
     public string model_id = "";
     public Gee.ArrayList<FaceDetectionRow> faces = new Gee.ArrayList<FaceDetectionRow>();
-    public double[] centroid;
+    public LinkageCluster linkage = new LinkageCluster();
     
     public static MergeCluster? from_faces(Gee.ArrayList<FaceDetectionRow> faces,
         int64 person_id) {
@@ -145,11 +147,16 @@ private class MergeCluster : Object {
             if (face.model_id != cluster.model_id)
                 return null;
             
-            cluster.faces.add(face);
+            cluster.add_face(face);
         }
-        cluster.centroid = Clustering.centroid_for(cluster.faces);
         
         return cluster;
+    }
+    
+    public void add_face(FaceDetectionRow face) {
+        faces.add(face);
+        linkage.add(face.embedding, face.quality, face.id, face.photo_id,
+            face.model_id);
     }
 }
 
@@ -161,16 +168,35 @@ private class MergeCluster : Object {
 public class Clustering : Object {
     public static ClusteringPlan compute(ClusteringSettings settings)
         throws DatabaseError {
+        return compute_internal(settings, false);
+    }
+
+    /**
+     * Rebuilds every automatic membership from the stored embeddings while
+     * keeping confirmed faces pinned, rejected faces untouched and user
+     * constraints in force.  Named people without confirmed faces keep their
+     * name on the largest resulting subgroup of their old faces.
+     */
+    public static ClusteringPlan compute_regroup(ClusteringSettings settings)
+        throws DatabaseError {
+        return compute_internal(settings, true);
+    }
+
+    private static ClusteringPlan compute_internal(ClusteringSettings settings,
+        bool regroup) throws DatabaseError {
         ClusteringPlan plan = new ClusteringPlan();
-        
+
         Gee.ArrayList<FaceDetectionRow> all_faces =
             FaceDetectionTable.get_instance().get_all();
         Gee.ArrayList<PersonRow> people = PersonTable.get_instance().get_people(true);
-        
+
         Gee.HashMap<int64?, PersonRow> people_by_id =
             new Gee.HashMap<int64?, PersonRow>(Int64Keys.hash, Int64Keys.equal);
         Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>> person_faces =
             new Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>>(Int64Keys.hash,
+                Int64Keys.equal);
+        Gee.HashMap<int64?, Gee.ArrayList<int64?>> old_auto_by_person =
+            new Gee.HashMap<int64?, Gee.ArrayList<int64?>>(Int64Keys.hash,
                 Int64Keys.equal);
         Gee.HashMap<int64?, Gee.HashSet<int64?>> same_links =
             new Gee.HashMap<int64?, Gee.HashSet<int64?>>(Int64Keys.hash,
@@ -181,41 +207,97 @@ public class Clustering : Object {
         Gee.ArrayList<FaceDetectionRow> unassigned = new Gee.ArrayList<FaceDetectionRow>();
         Gee.HashSet<int64?> assigned_this_run = new Gee.HashSet<int64?>(
             Int64Keys.hash, Int64Keys.equal);
-        
+
         foreach (PersonRow person in people) {
             people_by_id.set(person.id, person);
             person_faces.set(person.id, new Gee.ArrayList<FaceDetectionRow>());
         }
-        
+
         foreach (FaceDetectionRow face in all_faces) {
-            if (face.person_id >= 0) {
-                Gee.ArrayList<FaceDetectionRow>? list = person_faces.get(face.person_id);
-                if (list != null)
-                    list.add(face);
-            } else if (face.state == FaceState.AUTO) {
-                unassigned.add(face);
+            if (regroup) {
+                if (face.person_id >= 0 && face.state == FaceState.CONFIRMED) {
+                    Gee.ArrayList<FaceDetectionRow>? list =
+                        person_faces.get(face.person_id);
+                    if (list != null)
+                        list.add(face);
+                } else if (face.state == FaceState.AUTO) {
+                    if (face.person_id >= 0) {
+                        Gee.ArrayList<int64?>? old_ids =
+                            old_auto_by_person.get(face.person_id);
+                        if (old_ids == null) {
+                            old_ids = new Gee.ArrayList<int64?>();
+                            old_auto_by_person.set(face.person_id, old_ids);
+                        }
+                        old_ids.add(face.id);
+                    }
+                    unassigned.add(face);
+                }
+            } else {
+                if (face.person_id >= 0) {
+                    Gee.ArrayList<FaceDetectionRow>? list =
+                        person_faces.get(face.person_id);
+                    if (list != null)
+                        list.add(face);
+                } else if (face.state == FaceState.AUTO) {
+                    unassigned.add(face);
+                }
             }
         }
-        
+
+        Gee.ArrayList<NamedAutoPerson> named_auto_people =
+            new Gee.ArrayList<NamedAutoPerson>();
+        if (regroup) {
+            foreach (PersonRow person in people) {
+                if (is_string_empty(person.name))
+                    continue;
+                Gee.ArrayList<FaceDetectionRow>? pinned =
+                    person_faces.get(person.id);
+                if (pinned != null && pinned.size > 0)
+                    continue;
+                Gee.ArrayList<int64?>? old_ids =
+                    old_auto_by_person.get(person.id);
+                if (old_ids == null || old_ids.size == 0)
+                    continue;
+                NamedAutoPerson named = new NamedAutoPerson();
+                named.person_id = person.id;
+                named.face_ids.add_all(old_ids);
+                named_auto_people.add(named);
+            }
+        }
+
         load_constraints(same_links, not_same_links);
-        
+
         Gee.HashMap<int64?, FaceDetectionRow> all_faces_by_id =
             new Gee.HashMap<int64?, FaceDetectionRow>(Int64Keys.hash, Int64Keys.equal);
         foreach (FaceDetectionRow face in all_faces)
             all_faces_by_id.set(face.id, face);
 
-        // Snapshot each person's faces before incremental assignment so one
-        // face's assignment cannot change the centroid used for later faces in
-        // the same pass.
+        // Snapshot each person's source faces before incremental assignment.
+        // For a person with confirmed faces only the confirmed samples define
+        // the prototype; this keeps the old automatic members from diluting
+        // the identity they belong to.
         Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>> person_snapshots =
             new Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>>(Int64Keys.hash,
                 Int64Keys.equal);
+        Gee.HashMap<int64?, Gee.HashSet<int64?>> person_photo_ids =
+            new Gee.HashMap<int64?, Gee.HashSet<int64?>>(Int64Keys.hash,
+                Int64Keys.equal);
+        Gee.HashMap<string, PersonPrototype> person_prototypes =
+            new Gee.HashMap<string, PersonPrototype>();
         foreach (int64? person_id in person_faces.keys) {
             Gee.ArrayList<FaceDetectionRow> source = person_faces.get(person_id);
-            Gee.ArrayList<FaceDetectionRow> copy = new Gee.ArrayList<FaceDetectionRow>();
+            Gee.ArrayList<FaceDetectionRow> copy =
+                new Gee.ArrayList<FaceDetectionRow>();
             copy.add_all(source);
             person_snapshots.set(person_id, copy);
+
+            Gee.HashSet<int64?> photos = new Gee.HashSet<int64?>(Int64Keys.hash,
+                Int64Keys.equal);
+            foreach (FaceDetectionRow face in copy)
+                photos.add(face.photo_id);
+            person_photo_ids.set(person_id, photos);
         }
+        build_person_prototypes(person_snapshots, person_prototypes);
 
         // Faces explicitly marked "not this person" act as negative prototypes
         // for future faces that resemble them.
@@ -225,39 +307,54 @@ public class Clustering : Object {
         build_person_negatives(person_faces, all_faces_by_id, not_same_links,
             person_negatives);
 
-        // Incremental assignment against existing people.
+        // Incremental assignment against existing prototypes.
         foreach (FaceDetectionRow face in unassigned) {
             PersonRow? best_person = null;
             double best_score = -2.0;
-            
+            bool face_has_same = same_links.has_key(face.id);
+            bool face_has_not_same = not_same_links.has_key(face.id);
+
             foreach (PersonRow person in people) {
-                Gee.ArrayList<FaceDetectionRow>? faces = person_faces.get(person.id);
-                Gee.ArrayList<FaceDetectionRow>? snapshot =
+                Gee.ArrayList<FaceDetectionRow>? faces =
                     person_snapshots.get(person.id);
-                if (faces == null || snapshot == null || snapshot.size == 0)
+                if (faces == null || faces.size == 0)
                     continue;
-                
-                if (has_constraint(not_same_links, face.id, faces)
-                    || has_photo_conflict(face, faces))
+
+                Gee.HashSet<int64?>? photo_ids = person_photo_ids.get(person.id);
+                if (photo_ids != null && photo_ids.contains(face.photo_id))
                     continue;
-                
-                bool forced = has_constraint(same_links, face.id, faces);
-                Gee.ArrayList<FaceDetectionRow>? negatives =
-                    person_negatives.get(person.id);
-                double score = forced ? 1.0 : similarity_to_person(face, snapshot,
-                    negatives, settings.assign_threshold);
+                if (face_has_not_same && has_constraint(not_same_links, face.id,
+                    faces))
+                    continue;
+
+                bool forced = face_has_same
+                    && has_constraint(same_links, face.id, faces);
+                double score = -2.0;
+                if (forced) {
+                    score = 1.0;
+                } else {
+                    PersonPrototype? prototype = get_person_prototype(
+                        person_prototypes, person.id, face.model_id);
+                    if (prototype != null) {
+                        Gee.ArrayList<FaceDetectionRow>? negatives =
+                            person_negatives.get(person.id);
+                        score = similarity_to_prototype(face, prototype,
+                            negatives, settings.assign_threshold);
+                    }
+                }
+
                 if (score > best_score) {
                     best_score = score;
                     best_person = person;
                 }
             }
-            
+
             if (best_person != null && best_score >= settings.assign_threshold) {
                 PersonAssignment assignment = find_or_add_assignment(plan,
                     best_person.id);
                 assignment.face_ids.add(face.id);
                 assigned_this_run.add(face.id);
-                
+
                 Gee.ArrayList<FaceDetectionRow>? faces = person_faces.get(best_person.id);
                 if (faces != null)
                     faces.add(face);
@@ -268,8 +365,9 @@ public class Clustering : Object {
                 plan.suggestion_clears.add(face.id);
             }
         }
-        
-        // Batch the remaining faces with average-linkage agglomerative clustering.
+
+        // Batch the remaining faces with average-linkage clustering so a chain
+        // of borderline similarities cannot merge unrelated people together.
         Gee.ArrayList<FaceDetectionRow> leftovers = new Gee.ArrayList<FaceDetectionRow>();
         Gee.HashMap<int64?, FaceDetectionRow> leftover_faces =
             new Gee.HashMap<int64?, FaceDetectionRow>(Int64Keys.hash,
@@ -280,11 +378,11 @@ public class Clustering : Object {
                 leftover_faces.set(face.id, face);
             }
         }
-        
+
         if (leftovers.size > 0) {
-            Gee.ArrayList<FaceCluster> clusters = cluster_graph(leftovers,
+            Gee.ArrayList<FaceCluster> clusters = cluster_average_link(leftovers,
                 same_links, not_same_links, settings.merge_threshold);
-            
+
             // Keep small groups alive through consolidation; the minimum photo
             // count is applied after they have had a chance to join an existing
             // unnamed person or another batch group.
@@ -292,26 +390,107 @@ public class Clustering : Object {
                 NewPersonGroup group = new NewPersonGroup();
                 foreach (FaceDetectionRow face in cluster.faces)
                     group.face_ids.add(face.id);
-                
+
                 plan.new_people.add(group);
             }
         }
-        
-        // Consolidate existing unnamed people and this run's batch groups.  Named
-        // people, people with confirmed faces and not-same pairs are untouched.
+
+        // Consolidate existing unnamed people and this run's batch groups.
         consolidate_unnamed(plan, people, person_faces, not_same_links,
             leftover_faces, settings);
-        
+
+        if (regroup) {
+            bool[] adopted_group = new bool[plan.new_people.size];
+            foreach (NamedAutoPerson named in named_auto_people) {
+                Gee.HashSet<int64?> old_ids = new Gee.HashSet<int64?>(
+                    Int64Keys.hash, Int64Keys.equal);
+                foreach (int64? face_id in named.face_ids)
+                    old_ids.add(face_id);
+
+                int best_group = -1;
+                int best_overlap = 0;
+                for (int group_index = 0;
+                    group_index < plan.new_people.size; group_index++) {
+                    if (adopted_group[group_index])
+                        continue;
+                    int overlap = 0;
+                    foreach (int64? face_id in
+                        plan.new_people[group_index].face_ids) {
+                        if (face_id != null && old_ids.contains(face_id))
+                            overlap++;
+                    }
+                    if (overlap > best_overlap) {
+                        best_overlap = overlap;
+                        best_group = group_index;
+                    }
+                }
+
+                if (best_group >= 0 && best_overlap > 0) {
+                    adopted_group[best_group] = true;
+                    PersonAssignment assignment = new PersonAssignment(
+                        named.person_id);
+                    foreach (int64? face_id in
+                        plan.new_people[best_group].face_ids) {
+                        assignment.face_ids.add(face_id);
+                    }
+                    plan.assignments.add(assignment);
+                }
+            }
+
+            Gee.ArrayList<NewPersonGroup> surviving =
+                new Gee.ArrayList<NewPersonGroup>();
+            for (int group_index = 0; group_index < plan.new_people.size;
+                group_index++) {
+                if (adopted_group[group_index])
+                    continue;
+                NewPersonGroup group = plan.new_people[group_index];
+                int photos = count_group_photos(group, all_faces_by_id);
+                if (photos >= settings.min_new_person_photos)
+                    surviving.add(group);
+            }
+            plan.new_people = surviving;
+
+            Gee.HashSet<int64?> handled = new Gee.HashSet<int64?>(
+                Int64Keys.hash, Int64Keys.equal);
+            foreach (PersonAssignment assignment in plan.assignments) {
+                foreach (int64? face_id in assignment.face_ids) {
+                    if (face_id != null)
+                        handled.add(face_id);
+                }
+            }
+            foreach (NewPersonGroup group in plan.new_people) {
+                foreach (int64? face_id in group.face_ids) {
+                    if (face_id != null)
+                        handled.add(face_id);
+                }
+            }
+            // Faces that did not end up in any surviving group or confirmed
+            // anchor must be unassigned explicitly because regroup starts from
+            // their old automatic person_id values.
+            foreach (FaceDetectionRow face in unassigned) {
+                if (!handled.contains(face.id))
+                    plan.unassign_face_ids.add(face.id);
+            }
+        }
+
         // A suggestion is useful only if the face is still unassigned after the
         // merge pass.
-        Gee.HashSet<int64?> grouped = new Gee.HashSet<int64?>(Int64Keys.hash,
-            Int64Keys.equal);
+        Gee.HashSet<int64?> grouped = new Gee.HashSet<int64?>(
+            Int64Keys.hash, Int64Keys.equal);
         foreach (NewPersonGroup group in plan.new_people) {
-            foreach (int64? face_id in group.face_ids)
-                grouped.add(face_id);
+            foreach (int64? face_id in group.face_ids) {
+                if (face_id != null)
+                    grouped.add(face_id);
+            }
         }
         foreach (PersonAssignment assignment in plan.assignments) {
-            foreach (int64? face_id in assignment.face_ids)
+            foreach (int64? face_id in assignment.face_ids) {
+                if (face_id != null)
+                    grouped.add(face_id);
+            }
+        }
+        foreach (int64? face_id in plan.unassign_face_ids) {
+            if (face_id != null)
                 grouped.add(face_id);
         }
         Gee.ArrayList<PersonSuggestion> filtered = new Gee.ArrayList<PersonSuggestion>();
@@ -320,12 +499,12 @@ public class Clustering : Object {
                 filtered.add(suggestion);
         }
         plan.suggestions = filtered;
-        
+
         log_plan(people, person_faces, plan);
-        
+
         return plan;
     }
-    
+
     /**
      * Merges unnamed people whose centroids are close enough.  It only ever
      * touches automatic, unnamed clusters: named people, hidden people and
@@ -394,7 +573,8 @@ public class Clustering : Object {
                             clusters[b].faces))
                         continue;
                     
-                    double score = dot(clusters[a].centroid, clusters[b].centroid);
+                    double score = clusters[a].linkage.average_similarity_to(
+                        clusters[b].linkage);
                     if (score > best_score) {
                         best_score = score;
                         best_a = a;
@@ -416,8 +596,8 @@ public class Clustering : Object {
                 plan.merges.add(new PersonMerge(a.person_id, b.person_id));
             }
             
-            a.faces.add_all(b.faces);
-            a.centroid = centroid_for(a.faces);
+            foreach (FaceDetectionRow face in b.faces)
+                a.add_face(face);
             clusters.remove_at(best_b);
         }
         
@@ -512,6 +692,11 @@ public class Clustering : Object {
         
         DatabaseTable.begin_transaction();
         try {
+            foreach (int64? face_id in plan.unassign_face_ids) {
+                if (face_id != null)
+                    FaceDetectionTable.get_instance().unassign_face(face_id);
+            }
+
             foreach (PersonAssignment assignment in plan.assignments) {
                 foreach (int64? face_id in assignment.face_ids)
                     FaceDetectionTable.get_instance().assign_person(face_id,
@@ -621,16 +806,6 @@ public class Clustering : Object {
         return false;
     }
     
-    private static bool has_photo_conflict(FaceDetectionRow face,
-        Gee.ArrayList<FaceDetectionRow> faces) {
-        foreach (FaceDetectionRow other in faces) {
-            if (other.id != face.id && other.photo_id == face.photo_id)
-                return true;
-        }
-
-        return false;
-    }
-
     private static bool has_photo_conflict_between(Gee.ArrayList<FaceDetectionRow> a,
         Gee.ArrayList<FaceDetectionRow> b) {
         foreach (FaceDetectionRow face_a in a) {
@@ -682,27 +857,69 @@ public class Clustering : Object {
         }
     }
 
-    private static double similarity_to_person(FaceDetectionRow face,
-        Gee.ArrayList<FaceDetectionRow> faces,
-        Gee.ArrayList<FaceDetectionRow>? negatives, double penalty_floor) {
-        Gee.ArrayList<FaceDetectionRow> same_model = new Gee.ArrayList<FaceDetectionRow>();
-        Gee.ArrayList<FaceDetectionRow> confirmed = new Gee.ArrayList<FaceDetectionRow>();
-        foreach (FaceDetectionRow candidate in faces) {
-            if (candidate.model_id != face.model_id)
+    private static void build_person_prototypes(
+        Gee.HashMap<int64?, Gee.ArrayList<FaceDetectionRow>> person_snapshots,
+        Gee.HashMap<string, PersonPrototype> output) {
+        foreach (int64? person_id in person_snapshots.keys) {
+            Gee.ArrayList<FaceDetectionRow> faces = person_snapshots.get(person_id);
+            if (faces == null || faces.size == 0)
                 continue;
-            
-            same_model.add(candidate);
-            if (candidate.state == FaceState.CONFIRMED)
-                confirmed.add(candidate);
+
+            Gee.HashMap<string, Gee.ArrayList<FaceDetectionRow>> by_model =
+                new Gee.HashMap<string, Gee.ArrayList<FaceDetectionRow>>();
+            foreach (FaceDetectionRow face in faces) {
+                Gee.ArrayList<FaceDetectionRow>? group = by_model.get(face.model_id);
+                if (group == null) {
+                    group = new Gee.ArrayList<FaceDetectionRow>();
+                    by_model.set(face.model_id, group);
+                }
+                group.add(face);
+            }
+
+            foreach (string model_id in by_model.keys) {
+                Gee.ArrayList<FaceDetectionRow> model_faces = by_model.get(model_id);
+                Gee.ArrayList<FaceDetectionRow> confirmed =
+                    new Gee.ArrayList<FaceDetectionRow>();
+                foreach (FaceDetectionRow face in model_faces) {
+                    if (face.state == FaceState.CONFIRMED)
+                        confirmed.add(face);
+                }
+                Gee.ArrayList<FaceDetectionRow> source = confirmed.size > 0
+                    ? confirmed : model_faces;
+                PersonPrototype prototype = new PersonPrototype();
+                foreach (FaceDetectionRow face in source) {
+                    prototype.linkage.add(face.embedding, face.quality, face.id,
+                        face.photo_id, face.model_id);
+                }
+                output.set("%lld:%s".printf((int64) person_id, model_id),
+                    prototype);
+            }
         }
-        
-        Gee.ArrayList<FaceDetectionRow> source = confirmed.size > 0
-            ? confirmed : same_model;
-        if (source.size == 0)
+    }
+
+    private static PersonPrototype? get_person_prototype(
+        Gee.HashMap<string, PersonPrototype> prototypes, int64 person_id,
+        string model_id) {
+        return prototypes.get("%lld:%s".printf(person_id, model_id));
+    }
+
+    private static double similarity_to_prototype(FaceDetectionRow face,
+        PersonPrototype prototype, Gee.ArrayList<FaceDetectionRow>? negatives,
+        double penalty_floor) {
+        double centroid_score = prototype.linkage.centroid_similarity(
+            face.embedding);
+        if (centroid_score <= -2.0)
             return -2.0;
-        
-        double[] centroid = centroid_for(source);
-        double score = dot(face.embedding, centroid);
+
+        // Do not let a diffuse or over-merged person absorb new faces merely
+        // because its normalised centroid happens to be close.  A coherent
+        // person has a much higher average similarity to its members.
+        double average_score = prototype.linkage.average_similarity(
+            face.embedding);
+        if (average_score < COHESION_FLOOR)
+            return -2.0;
+
+        double score = centroid_score;
 
         // Push future lookalikes away from faces explicitly marked "not this
         // person" instead of merely blocking the one constrained face ID.
@@ -722,150 +939,93 @@ public class Clustering : Object {
         return score;
     }
 
-    private static int find_root(int[] parent, int index) {
-        int root = index;
-        while (parent[root] != root)
-            root = parent[root];
-
-        while (parent[index] != index) {
-            int next = parent[index];
-            parent[index] = root;
-            index = next;
-        }
-
-        return root;
-    }
-
-    private static bool try_union(int a, int b, int[] parent,
-        Gee.HashMap<int64?, Gee.ArrayList<int>> members,
-        Gee.ArrayList<FaceDetectionRow> faces,
-        Gee.HashMap<int64?, Gee.HashSet<int64?>> not_same_links) {
-        int root_a = find_root(parent, a);
-        int root_b = find_root(parent, b);
-        if (root_a == root_b)
-            return true;
-
-        Gee.ArrayList<int>? group_a = members.get((int64) root_a);
-        Gee.ArrayList<int>? group_b = members.get((int64) root_b);
-        if (group_a == null || group_b == null)
-            return false;
-
-        foreach (int index_a in group_a) {
-            foreach (int index_b in group_b) {
-                FaceDetectionRow face_a = faces[index_a];
-                FaceDetectionRow face_b = faces[index_b];
-                if (face_a.model_id != face_b.model_id)
-                    return false;
-                if (face_a.photo_id == face_b.photo_id)
-                    return false;
-                if (has_direct_link(not_same_links, face_a.id, face_b.id))
-                    return false;
-            }
-        }
-
-        parent[root_b] = root_a;
-        group_a.add_all(group_b);
-        members.remove((int64) root_b);
-        
-        return true;
-    }
-    
     /**
-     * Thresholded k-NN graph with connected components.  Edges obey model,
-     * same-photo and not-same constraints; explicit same-person links are
-     * unioned regardless of similarity.  Every size uses the same path.
+     * Sequential average-linkage clustering.  A face may join a cluster only
+     * when its weighted average similarity to all existing members clears the
+     * merge threshold.  This is deliberately not a connected-components graph:
+     * one borderline link can no longer chain two unrelated identities into
+     * one huge person.
      */
-    private static Gee.ArrayList<FaceCluster> cluster_graph(
+    private static Gee.ArrayList<FaceCluster> cluster_average_link(
         Gee.ArrayList<FaceDetectionRow> faces,
         Gee.HashMap<int64?, Gee.HashSet<int64?>> same_links,
         Gee.HashMap<int64?, Gee.HashSet<int64?>> not_same_links,
         double merge_threshold) {
-        int count = faces.size;
-        int[] parent = new int[count];
-        Gee.HashMap<int64?, Gee.ArrayList<int>> members =
-            new Gee.HashMap<int64?, Gee.ArrayList<int>>(Int64Keys.hash,
-                Int64Keys.equal);
-        for (int ctr = 0; ctr < count; ctr++) {
-            parent[ctr] = ctr;
-            Gee.ArrayList<int> member_list = new Gee.ArrayList<int>();
-            member_list.add(ctr);
-            members.set((int64) ctr, member_list);
-        }
-        
-        for (int i = 0; i < count; i++) {
-            int[] best_indices = new int[GRAPH_NEIGHBORS];
-            double[] best_scores = new double[GRAPH_NEIGHBORS];
-            for (int slot = 0; slot < GRAPH_NEIGHBORS; slot++) {
-                best_indices[slot] = -1;
-                best_scores[slot] = -2.0;
-            }
-            
-            for (int j = 0; j < count; j++) {
-                if (i == j)
-                    continue;
-                FaceDetectionRow face_i = faces[i];
-                FaceDetectionRow face_j = faces[j];
-                if (face_i.model_id != face_j.model_id)
-                    continue;
-                if (face_i.photo_id == face_j.photo_id)
-                    continue;
-                if (has_direct_link(not_same_links, face_i.id, face_j.id))
-                    continue;
-                
-                if (has_direct_link(same_links, face_i.id, face_j.id)) {
-                    try_union(i, j, parent, members, faces, not_same_links);
-                    continue;
-                }
-
-                double score = dot(face_i.embedding, face_j.embedding);
-                if (score < merge_threshold)
-                    continue;
-
-                for (int slot = 0; slot < GRAPH_NEIGHBORS; slot++) {
-                    if (score > best_scores[slot]) {
-                        for (int shift = GRAPH_NEIGHBORS - 1; shift > slot; shift--) {
-                            best_scores[shift] = best_scores[shift - 1];
-                            best_indices[shift] = best_indices[shift - 1];
-                        }
-                        best_scores[slot] = score;
-                        best_indices[slot] = j;
-                        break;
-                    }
-                }
-            }
-            
-            for (int slot = 0; slot < GRAPH_NEIGHBORS; slot++) {
-                if (best_indices[slot] >= 0)
-                    try_union(i, best_indices[slot], parent, members, faces,
-                        not_same_links);
-            }
-        }
-        
-        Gee.HashMap<int64?, FaceCluster> by_root =
-            new Gee.HashMap<int64?, FaceCluster>(Int64Keys.hash, Int64Keys.equal);
         Gee.ArrayList<FaceCluster> clusters = new Gee.ArrayList<FaceCluster>();
-        for (int ctr = 0; ctr < count; ctr++) {
-            int64? root = (int64) find_root(parent, ctr);
-            FaceCluster? cluster = by_root.get(root);
-            if (cluster == null) {
-                cluster = new FaceCluster(faces[ctr]);
-                by_root.set(root, cluster);
-                clusters.add(cluster);
+        Gee.HashMap<int64?, FaceCluster> cluster_by_face =
+            new Gee.HashMap<int64?, FaceCluster>(Int64Keys.hash,
+                Int64Keys.equal);
+
+        foreach (FaceDetectionRow face in faces) {
+            FaceCluster? best = null;
+            double best_score = -2.0;
+
+            Gee.HashSet<int64?>? same = same_links.get(face.id);
+            if (same != null) {
+                foreach (int64? linked_id in same) {
+                    if (linked_id == null)
+                        continue;
+                    FaceCluster? forced = cluster_by_face.get(linked_id);
+                    if (forced == null || forced.model_id != face.model_id)
+                        continue;
+                    if (forced.linkage.has_photo(face.photo_id))
+                        continue;
+                    if (has_constraint(not_same_links, face.id, forced.faces))
+                        continue;
+                    best = forced;
+                    break;
+                }
+            }
+
+            if (best == null) {
+                int cluster_count = clusters.size;
+                for (int ctr = 0; ctr < cluster_count; ctr++) {
+                    FaceCluster cluster = clusters[ctr];
+                    if (cluster.model_id != face.model_id)
+                        continue;
+                    if (cluster.linkage.has_photo(face.photo_id))
+                        continue;
+
+                    double score = cluster.linkage.average_similarity(
+                        face.embedding);
+                    if (score < merge_threshold || score <= best_score)
+                        continue;
+                    if (has_constraint(not_same_links, face.id, cluster.faces))
+                        continue;
+
+                    best_score = score;
+                    best = cluster;
+                }
+            }
+
+            if (best != null) {
+                best.add_face(face);
+                cluster_by_face.set(face.id, best);
             } else {
-                cluster.add(faces[ctr]);
+                FaceCluster cluster = new FaceCluster(face);
+                clusters.add(cluster);
+                cluster_by_face.set(face.id, cluster);
             }
         }
-        
+
         return clusters;
     }
-    
-    private static bool has_direct_link(Gee.HashMap<int64?, Gee.HashSet<int64?>> links,
-        int64 a, int64 b) {
-        Gee.HashSet<int64?>? linked = links.get(a);
-        
-        return linked != null && linked.contains(b);
+
+    private static int count_group_photos(NewPersonGroup group,
+        Gee.HashMap<int64?, FaceDetectionRow> faces_by_id) {
+        Gee.HashSet<int64?> photos = new Gee.HashSet<int64?>(Int64Keys.hash,
+            Int64Keys.equal);
+        foreach (int64? face_id in group.face_ids) {
+            if (face_id == null)
+                continue;
+            FaceDetectionRow? face = faces_by_id.get(face_id);
+            if (face != null)
+                photos.add(face.photo_id);
+        }
+
+        return photos.size;
     }
-    
+
     public static double[] centroid_for(Gee.ArrayList<FaceDetectionRow> faces) {
         double[] sum = new double[0];
         double total_weight = 0.0;

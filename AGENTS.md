@@ -426,21 +426,30 @@ repository only contains the host side and the SDK.  In short:
   stored boxes.
 - `src/people/` owns automatic grouping and user corrections. `Clustering`
   uses only unassigned `AUTO` faces (not `REJECTED`), computes quality-weighted
-  person centroids from confirmed faces when available, assigns against an
+  person prototypes from confirmed faces when available, assigns against an
   immutable per-pass snapshot above the configurable assignment threshold
   (default 0.45), stores suggestions in `0.36..0.45`, and batch-clusters
-  leftovers with one thresholded k-NN graph + connected-components path at every
-  size (no 96-face cliff). Same-photo distinct faces are cannot-link, and
+  leftovers with greedy average-linkage: a face joins a cluster only when its
+  weighted average similarity to the existing members clears the merge
+  threshold (`LinkageCluster` in `ClusterLinkage.vala`). This deliberately
+  replaces the old thresholded k-NN connected-components pass, which chained
+  through borderline links into huge mixed people; assignment also requires a
+  minimum average-member cohesion (`COHESION_FLOOR`, 0.30) so diffuse centroids
+  cannot absorb unrelated faces. Same-photo distinct faces are cannot-link, and
   not-same faces act as negative prototypes that lower future lookalike scores.
   Grouping preferences are snapshotted into `ClusteringSettings` on the GTK
   loop and passed to the worker: `/apps/shotbetter/people/min_new_person_photos`
   (default 4 distinct photos for a new automatic person),
   `.../assign_threshold` and `.../unnamed_merge_threshold` (default 0.55).
-  Small batch clusters survive into consolidation, which merges unnamed people
-  whose centroids exceed the merge threshold; it never touches named people,
-  people with confirmed faces, different `model_id`s, same-photo conflicts or
-  pairs blocked by a not-same constraint. `SHOTBETTER_DEBUG_PEOPLE=1` logs
-  people/unnamed/singleton counts and planned merges.
+  Consolidation compares average cross-similarity between clusters, not the
+  normalised centroid dot; it never touches named people, people with confirmed
+  faces, different `model_id`s, same-photo conflicts or pairs blocked by a
+  not-same constraint. **People → Regroup People...** recomputes all automatic
+  memberships with this stricter path while keeping confirmed faces pinned,
+  rejected faces untouched, constraints in force, and names on the largest
+  matching subgroup; it is the repair path for libraries grouped by older
+  builds. `SHOTBETTER_DEBUG_PEOPLE=1` logs people/unnamed/singleton counts and
+  planned merges.
 - `PersonTable` stores name, hidden, nullable cover face and creation time.
   `PersonRow.photo_count` is the number of distinct available photos and is
   what the People tiles, person header, sort order and merge dialog display;

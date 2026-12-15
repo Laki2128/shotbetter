@@ -417,6 +417,11 @@ public class DirectoryPage : CheckerboardPage {
             on_scan_action };
         scan.label = _("_Scan Library");
         actions += scan;
+
+        Gtk.ActionEntry regroup = { "PeopleRegroup", null, TRANSLATABLE, null, TRANSLATABLE,
+            on_regroup_action };
+        regroup.label = _("_Regroup People...");
+        actions += regroup;
         
         Gtk.ActionEntry name_person = { "NamePerson", null, TRANSLATABLE, null, TRANSLATABLE,
             on_name_person };
@@ -827,6 +832,13 @@ public class DirectoryPage : CheckerboardPage {
     
     private void on_scan_clicked() {
         on_scan_action(null);
+    }
+
+    private void on_regroup_action(Gtk.Action? action) {
+        if (!confirm_regroup_people())
+            return;
+
+        People.regroup_people();
     }
     
     private void on_scan_started(int total) {

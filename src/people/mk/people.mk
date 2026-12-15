@@ -10,6 +10,7 @@ UNIT_DIR := people
 #
 # NOTE: Do *not* include the unit's master file, i.e. UNIT_NAME.vala.
 UNIT_FILES := \
+	ClusterLinkage.vala \
 	Clustering.vala \
 	PeopleCommands.vala \
 	PeopleDialogs.vala \

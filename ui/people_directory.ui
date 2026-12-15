@@ -36,6 +36,7 @@
 
         <menu name="PeopleMenu" action="PeopleMenu">
             <menuitem name="PeopleScanLibrary" action="PeopleScanLibrary" />
+            <menuitem name="PeopleRegroup" action="PeopleRegroup" />
             <separator />
             <menuitem name="NamePerson" action="NamePerson" />
             <menuitem name="MergePerson" action="MergePerson" />

@@ -104,6 +104,22 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling people clustering tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+CLUSTERING_COMPILE_LOG="$BUILD_DIR/people-clustering-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    --pkg "$GEE_PKG" \
+    $GEE_DEFINE \
+    -X -lm \
+    -o "$BUILD_DIR/people-clustering-test" \
+    "$ROOT/tests/people-clustering-test.vala" \
+    "$ROOT/src/util/Util.vala" \
+    "$ROOT/src/people/ClusterLinkage.vala" >"$CLUSTERING_COMPILE_LOG" 2>&1; then
+    cat "$CLUSTERING_COMPILE_LOG" >&2
+    echo "People clustering test compilation failed." >&2
+    exit 1
+fi
+
 run_test() {
     if [ -n "$RUNTIME_LIBS" ]; then
         LD_LIBRARY_PATH="$RUNTIME_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$1"
@@ -117,3 +133,4 @@ run_test "$BUILD_DIR/contentsearch-test"
 run_test "$BUILD_DIR/plugin-store-test"
 run_test "$BUILD_DIR/ocr-naming-test"
 run_test "$BUILD_DIR/people-crop-test"
+run_test "$BUILD_DIR/people-clustering-test"

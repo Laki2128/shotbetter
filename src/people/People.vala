@@ -117,6 +117,15 @@ public void recluster() {
     ClusteringCoordinator.get_instance().schedule();
 }
 
+/**
+ * Rebuilds automatic people from scratch using the current stricter matching
+ * rules, keeping confirmed faces and user constraints.  This is the repair
+ * path for libraries grouped by earlier builds.
+ */
+public void regroup_people() {
+    ClusteringCoordinator.get_instance().regroup();
+}
+
 private void on_people_changed() {
     // Person names and assignments feed the per-photo search keywords.  Only
     // photos that actually carry a detected face can be affected, so never
@@ -226,6 +235,7 @@ private class ClusteringCoordinator : Object {
     private Workers workers = new Workers(1, false);
     private bool running = false;
     private bool pending = false;
+    private bool pending_regroup = false;
     
     public static ClusteringCoordinator get_instance() {
         if (instance == null)
@@ -235,8 +245,17 @@ private class ClusteringCoordinator : Object {
     }
     
     public void schedule() {
+        enqueue(false);
+    }
+    
+    public void regroup() {
+        enqueue(true);
+    }
+    
+    private void enqueue(bool regroup) {
         if (running) {
             pending = true;
+            pending_regroup = pending_regroup || regroup;
             
             return;
         }
@@ -245,7 +264,7 @@ private class ClusteringCoordinator : Object {
         // Config must be read on the GTK loop; the worker only receives the
         // snapshot.
         workers.enqueue(new ClusteringJob(this, ClusteringSettings.from_config(),
-            on_completed, on_cancelled));
+            regroup, on_completed, on_cancelled));
     }
     
     private void on_completed(BackgroundJob background_job) {
@@ -265,25 +284,30 @@ private class ClusteringCoordinator : Object {
         log_debug_summary();
         
         if (pending) {
+            bool regroup = pending_regroup;
             pending = false;
-            schedule();
+            pending_regroup = false;
+            enqueue(regroup);
         }
     }
     
     private void on_cancelled(BackgroundJob background_job) {
         running = false;
         pending = false;
+        pending_regroup = false;
     }
 }
 
 private class ClusteringJob : BackgroundJob {
     public ClusteringPlan? plan = null;
     private ClusteringSettings settings;
+    private bool regroup;
     
-    public ClusteringJob(Object owner, ClusteringSettings settings,
+    public ClusteringJob(Object owner, ClusteringSettings settings, bool regroup,
         CompletionCallback callback, CancellationCallback cancellation) {
         base (owner, callback, new Cancellable(), cancellation);
         this.settings = settings;
+        this.regroup = regroup;
     }
     
     public override JobPriority get_priority() {
@@ -295,7 +319,8 @@ private class ClusteringJob : BackgroundJob {
             return;
         
         try {
-            plan = Clustering.compute(settings);
+            plan = regroup ? Clustering.compute_regroup(settings)
+                : Clustering.compute(settings);
         } catch (DatabaseError err) {
             warning("Unable to compute people clustering: %s", err.message);
         }
