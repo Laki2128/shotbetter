@@ -25,6 +25,8 @@ public class PersonPage : CollectionPage {
     private bool refresh_scheduled = false;
     private int key_face_generation = 0;
     private Cancellable? key_face_cancellable = null;
+    private Gee.ArrayList<int64?> loaded_photo_ids = new Gee.ArrayList<int64?>();
+    private bool photos_loaded = false;
     
     public PersonPage(int64 person_id) {
         base (get_person_name(person_id));
@@ -265,6 +267,12 @@ public class PersonPage : CollectionPage {
 
         FaceDetectionRow face = candidates[index];
         PersonSource source = new PersonSource(person_id, face);
+
+        // Already rendered at this exact size: paint immediately.
+        Gdk.Pixbuf? rendered = source.fetch_rendered(KEY_FACE_SCALE);
+        if (rendered != null && set_key_face_image(rendered))
+            return;
+
         Gdk.Pixbuf? cached = source.fetch_cached(KEY_FACE_SCALE);
         if (cached != null) {
             if (set_key_face_image(cached))
@@ -318,8 +326,6 @@ public class PersonPage : CollectionPage {
     }
     
     private void load_photos() {
-        get_view().clear();
-        
         // Boxed int64 keys need value hashing; the default identity hash makes
         // contains() fail, which used to add one view per face instead of one
         // per photo and left duplicate sources in the ViewCollection.
@@ -329,7 +335,29 @@ public class PersonPage : CollectionPage {
             if (!photo_ids.contains(face.photo_id))
                 photo_ids.add(face.photo_id);
         }
-        
+
+        // The people notifier fires for renames, cover changes and unrelated
+        // face work too.  Only rebuild the photo grid when the set of photos
+        // actually changed; otherwise keep the current views (and selection).
+        bool unchanged = photos_loaded && photo_ids.size == loaded_photo_ids.size;
+        if (unchanged) {
+            foreach (int64? photo_id in loaded_photo_ids) {
+                if (!photo_ids.contains(photo_id)) {
+                    unchanged = false;
+
+                    break;
+                }
+            }
+        }
+
+        if (unchanged) {
+            update_count_label();
+
+            return;
+        }
+
+        get_view().clear();
+
         int displayed_count = 0;
         foreach (int64? photo_id in photo_ids) {
             LibraryPhoto? photo = LibraryPhoto.global.fetch(PhotoID(photo_id));
@@ -344,6 +372,11 @@ public class PersonPage : CollectionPage {
             displayed_count++;
         }
 
+        loaded_photo_ids.clear();
+        foreach (int64? photo_id in photo_ids)
+            loaded_photo_ids.add(photo_id);
+        photos_loaded = true;
+
         PersonRow? person = PersonTable.get_instance().get_person(person_id);
         int expected = (person != null) ? person.photo_count : displayed_count;
         if (expected != displayed_count) {
@@ -353,6 +386,12 @@ public class PersonPage : CollectionPage {
         string count_text = ngettext("%d Photo", "%d Photos", displayed_count).printf(
             displayed_count);
         count_label.set_text(count_text);
+    }
+
+    private void update_count_label() {
+        PersonRow? person = PersonTable.get_instance().get_person(person_id);
+        int count = (person != null) ? person.photo_count : 0;
+        count_label.set_text(ngettext("%d Photo", "%d Photos", count).printf(count));
     }
     
     private LibraryPhoto? selected_photo() {

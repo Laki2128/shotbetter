@@ -545,6 +545,22 @@ public class ThumbnailCache : Object {
             format).get_path()).unscaled_read();
     }
     
+    /**
+     * Thread-safe read of an already-generated thumbnail file.  Unlike fetch(),
+     * this never touches the in-memory LRU, so worker threads may decode and
+     * rescale cached thumbnails without blocking the GTK loop.  Returns null
+     * when the file is missing or unreadable.
+     */
+    public static Gdk.Pixbuf? read_cached_file(string source_id, PhotoFileFormat format,
+        Size size) {
+        ThumbnailCache cache = get_cache_for(size);
+        try {
+            return cache.read_pixbuf(source_id, format);
+        } catch (Error err) {
+            return null;
+        }
+    }
+    
     private File get_source_cached_file(ThumbnailSource source) {
         return get_cached_file(source.get_representative_id(),
             source.get_preferred_thumbnail_format());

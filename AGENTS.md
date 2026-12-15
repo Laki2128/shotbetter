@@ -485,8 +485,13 @@ repository only contains the host side and the SDK.  In short:
   source at a crop-aware resolution (up to 4096 px, never upscaled past the
   source) through the normal orientation/crop/colour pipeline, not from the
   360 px photo thumbnail preview; crops are generated asynchronously on a
-  worker (coalesced per source, cached on the GTK loop) and placeholders are
-  never cached.  Image edits, reimports and flag changes notify People and
+  worker pool (coalesced per source, cached on the GTK loop) and placeholders
+  are never cached.  Cached crops are read, decoded and scaled to the exact
+  tile size on worker threads (`PersonReadJob`), never on the GTK loop; a
+  small bounded per-service cache of already-rendered tiles (keyed by source
+  id, so revisions invalidate it) lets a re-exposed tile paint without another
+  disk read, and avatar placeholders are created once per scale.  Image edits,
+  reimports and flag changes notify People and
   change the revision, invalidating stale crops. `PersonCropGeometry` holds
   the pure crop/scale math and is unit tested. Right-click actions are Name,
   Merge, Hide/Unhide, Set Key Photo and Delete;

@@ -206,6 +206,42 @@ public class FaceDetectionTable : DatabaseTable {
         return rows;
     }
     
+    /**
+     * Number of pending suggestions per person in one grouped query.  The
+     * overview only needs these counts to show "Review (N)"; loading every
+     * suggestion row (including its embedding) just to count them was noise on
+     * every People refresh.
+     */
+    public Gee.HashMap<int64?, int> get_suggestion_counts(bool include_hidden = false) {
+        Gee.HashMap<int64?, int> counts = new Gee.HashMap<int64?, int>(
+            Int64Keys.hash, Int64Keys.equal);
+
+        string query = "SELECT f.suggested_person_id, COUNT(*) FROM FaceDetectionTable f "
+            + "JOIN PersonTable p ON p.id=f.suggested_person_id "
+            + "JOIN PhotoTable ph ON ph.id=f.photo_id "
+            + "WHERE f.suggested_person_id >= 0 AND f.person_id IS NULL AND ";
+        if (!include_hidden)
+            query += "p.hidden=0 AND ";
+        query += PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION
+            + " GROUP BY f.suggested_person_id";
+
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2(query, -1, out stmt);
+        if (res != Sqlite.OK) {
+            GLib.warning("FaceDetectionTable.get_suggestion_counts: %d", res);
+
+            return counts;
+        }
+
+        while (stmt.step() == Sqlite.ROW) {
+            int64 person_id = stmt.column_int64(0);
+            if (person_id >= 0)
+                counts.set(person_id, stmt.column_int(1));
+        }
+
+        return counts;
+    }
+
     public Gee.ArrayList<FaceDetectionRow> get_suggestions() {
         Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
         
@@ -296,36 +332,45 @@ public class FaceDetectionTable : DatabaseTable {
      */
     public static Gee.ArrayList<FaceDetectionRow> order_cover_candidates(
         PersonRow person, Gee.List<FaceDetectionRow> faces) {
-        Gee.ArrayList<FaceDetectionRow> remaining = new Gee.ArrayList<FaceDetectionRow>();
-        remaining.add_all(faces);
-        Gee.ArrayList<FaceDetectionRow> ordered =
-            new Gee.ArrayList<FaceDetectionRow>();
+        Gee.ArrayList<FaceDetectionRow> ordered = new Gee.ArrayList<FaceDetectionRow>();
+        ordered.add_all(faces);
+        // A sort keeps this O(n log n); the previous selection loop was O(n^2)
+        // and ran on every People refresh for people with hundreds of faces.
+        ordered.sort(compare_cover_quality);
 
-        while (remaining.size > 0) {
-            int best_index = 0;
-            FaceDetectionRow best = remaining[0];
-            for (int ctr = 1; ctr < remaining.size; ctr++) {
-                FaceDetectionRow candidate = remaining[ctr];
-                if (candidate.id == person.cover_face_id && best.id != person.cover_face_id) {
-                    best_index = ctr;
-                    best = candidate;
-                } else if (candidate.id != person.cover_face_id
-                    && best.id != person.cover_face_id
-                    && (candidate.quality > best.quality
-                        || (candidate.quality == best.quality
-                            && candidate.confidence > best.confidence)
-                        || (candidate.quality == best.quality
-                            && candidate.confidence == best.confidence
-                            && candidate.id < best.id))) {
-                    best_index = ctr;
-                    best = candidate;
-                }
-            }
-            remaining.remove_at(best_index);
-            ordered.add(best);
+        // Move the explicit key face to the front when it is still available.
+        for (int ctr = 1; ctr < ordered.size; ctr++) {
+            if (ordered[ctr].id != person.cover_face_id)
+                continue;
+
+            FaceDetectionRow cover = ordered[ctr];
+            ordered.remove_at(ctr);
+            ordered.insert(0, cover);
+
+            break;
         }
 
         return ordered;
+    }
+
+#if GEE_0_8
+    private static int compare_cover_quality(FaceDetectionRow a_face,
+        FaceDetectionRow b_face) {
+#else
+    private static int compare_cover_quality(void *a, void *b) {
+        FaceDetectionRow a_face = (FaceDetectionRow) a;
+        FaceDetectionRow b_face = (FaceDetectionRow) b;
+#endif
+        if (a_face.quality != b_face.quality)
+            return (a_face.quality > b_face.quality) ? -1 : 1;
+
+        if (a_face.confidence != b_face.confidence)
+            return (a_face.confidence > b_face.confidence) ? -1 : 1;
+
+        if (a_face.id != b_face.id)
+            return (a_face.id < b_face.id) ? -1 : 1;
+
+        return 0;
     }
 
     public static FaceDetectionRow? choose_cover_face(PersonRow person,

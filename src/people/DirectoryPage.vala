@@ -749,40 +749,28 @@ public class DirectoryPage : CheckerboardPage {
     }
     
     private void update_suggestions() {
-        Gee.ArrayList<FaceDetectionRow> suggestion_faces =
-            FaceDetectionTable.get_instance().get_suggestions();
-        Gee.HashMap<string, int> counts = new Gee.HashMap<string, int>();
-        foreach (FaceDetectionRow face in suggestion_faces) {
-            string key = face.suggested_person_id.to_string();
-            int count = counts.has_key(key) ? counts.get(key) : 0;
-            counts.set(key, count + 1);
-        }
-        
+        // One grouped count query instead of loading every suggestion row and
+        // then looking up each person.
+        Gee.HashMap<int64?, int> counts =
+            FaceDetectionTable.get_instance().get_suggestion_counts();
+
         suggestion_person_id = -1;
         int best_count = 0;
-        foreach (string key in counts.keys) {
-            int64 id;
-            if (!int64.try_parse(key, out id))
-                continue;
-            
-            PersonRow? person = PersonTable.get_instance().get_person(id);
-            if (person == null || person.hidden)
-                continue;
-            
+        foreach (int64? key in counts.keys) {
             int count = counts.get(key);
             if (count > best_count) {
                 best_count = count;
-                suggestion_person_id = id;
+                suggestion_person_id = key;
             }
         }
-        
+
         if (suggestion_person_id < 0) {
             if (review_tool_button != null)
                 review_tool_button.hide();
-            
+
             return;
         }
-        
+
         PersonRow? person = PersonTable.get_instance().get_person(suggestion_person_id);
         string name = (person != null && !is_string_empty(person.name))
             ? person.name : _("this person");

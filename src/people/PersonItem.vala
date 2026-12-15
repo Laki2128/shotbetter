@@ -106,9 +106,11 @@ public class PersonItem : CheckerboardItem {
             fetch_cancellable = null;
         }
 
-        Gdk.Pixbuf? cached = person_source.fetch_cached(CROPPED_SCALE);
-        if (cached != null) {
-            set_scaled_image(cached);
+        // Already-rendered tiles paint immediately.  Everything else is read,
+        // decoded and scaled on a worker so scrolling never blocks the GTK loop.
+        Gdk.Pixbuf? rendered = person_source.fetch_rendered(CROPPED_SCALE);
+        if (rendered != null) {
+            set_image(rendered);
             return;
         }
 
@@ -123,7 +125,10 @@ public class PersonItem : CheckerboardItem {
                 || cancellable.is_cancelled())
                 return;
 
-            if (pixbuf != null)
+            if (pixbuf != null && pixbuf.width == CROPPED_SCALE
+                && pixbuf.height == CROPPED_SCALE)
+                set_image(pixbuf);
+            else if (pixbuf != null)
                 set_scaled_image(pixbuf);
             else
                 set_image(PersonSource.create_placeholder_pixbuf(CROPPED_SCALE));

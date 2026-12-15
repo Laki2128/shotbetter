@@ -14,18 +14,35 @@ private class PersonFaceRequest : Object {
     public LibraryPhoto? photo = null;
     public CropPlan plan = CropPlan();
     public Scaling scaling = Scaling.for_original();
-    public Gdk.Pixbuf? fallback_preview = null;
+    // The cached photo thumbnail is read by the worker instead of the GTK loop.
+    public string fallback_source_id = "";
+    public PhotoFileFormat fallback_format = PhotoFileFormat.JFIF;
     public string source_id = "";
+    // Exact scale the requesting item paints at; rendered on the worker so the
+    // GTK loop never rescales a tile pixbuf.
+    public int display_scale = 0;
 }
 
 private class PersonFaceFetch : Object {
-    public PersonFaceRequest request;
+    public PersonSource source;
+    public string source_id;
+    public PhotoFileFormat format;
+    public int scale;
+    public PersonFaceRequest? request = null;
     public Gee.ArrayList<PersonFetchWaiter> waiters =
         new Gee.ArrayList<PersonFetchWaiter>();
-    public PersonCropJob? job = null;
+    public BackgroundJob? job = null;
 
-    public PersonFaceFetch(PersonFaceRequest request) {
-        this.request = request;
+    public PersonFaceFetch(PersonSource source, string source_id,
+        PhotoFileFormat format, int scale) {
+        this.source = source;
+        this.source_id = source_id;
+        this.format = format;
+        this.scale = scale;
+    }
+
+    public string get_key() {
+        return "%s|%d".printf(source_id, scale);
     }
 }
 
@@ -43,14 +60,15 @@ private class PersonFetchWaiter : Object {
 }
 
 private class PersonCropJob : BackgroundJob {
-    public PersonFaceRequest request;
+    public PersonFaceFetch fetch;
     public Thumbnails? thumbnails = null;
+    public Gdk.Pixbuf? display_image = null;
     public Error? err = null;
 
-    public PersonCropJob(Object owner, PersonFaceRequest request,
+    public PersonCropJob(Object owner, PersonFaceFetch fetch,
         CompletionCallback callback) {
         base(owner, callback);
-        this.request = request;
+        this.fetch = fetch;
     }
 
     public override JobPriority get_priority() {
@@ -58,18 +76,75 @@ private class PersonCropJob : BackgroundJob {
     }
 
     public override void execute() {
+        if (is_cancelled() || fetch.request == null)
+            return;
+
+        thumbnails = PersonSource.build_thumbnails(fetch.request);
+        if (thumbnails == null)
+            return;
+
+        Gdk.Pixbuf? big = thumbnails.get(ThumbnailCache.Size.BIG);
+        if (big != null && fetch.request.display_scale > 0
+            && fetch.request.display_scale != big.width) {
+            display_image = PersonSource.scale_square(big,
+                fetch.request.display_scale);
+        }
+    }
+}
+
+/**
+ * Decodes an already-generated person crop from the thumbnail cache and scales
+ * it for the requesting item.  Runs on a worker thread so scrolling never
+ * blocks the GTK loop on JPEG decoding or pixbuf resizing.
+ */
+private class PersonReadJob : BackgroundJob {
+    public PersonFaceFetch fetch;
+    public Gdk.Pixbuf? result = null;
+
+    public PersonReadJob(Object owner, PersonFaceFetch fetch,
+        CompletionCallback callback) {
+        base(owner, callback);
+        this.fetch = fetch;
+    }
+
+    public override JobPriority get_priority() {
+        return JobPriority.HIGH;
+    }
+
+    public override void execute() {
         if (is_cancelled())
             return;
 
-        thumbnails = PersonSource.build_thumbnails(request);
+        Gdk.Pixbuf? cached = ThumbnailCache.read_cached_file(fetch.source_id,
+            fetch.format, ThumbnailCache.Size.BIG);
+        if (cached == null) {
+            cached = ThumbnailCache.read_cached_file(fetch.source_id, fetch.format,
+                ThumbnailCache.Size.MEDIUM);
+        }
+        if (cached == null)
+            return;
+
+        result = PersonSource.scale_square(cached, fetch.scale);
     }
 }
 
 private class PersonThumbnailService : Object {
+    private const int MAX_RENDERED_ENTRIES = 96;
+    private const ulong MAX_RENDERED_BYTES = 24 * 1024 * 1024;
     private static PersonThumbnailService? instance = null;
-    private Workers workers = new Workers(1, false);
+    // Several workers so a page of key faces fills in parallel instead of one
+    // full-size photo decode at a time.
+    private Workers workers = new Workers(Workers.threads_per_cpu(1), false);
     private Gee.HashMap<string, PersonFaceFetch> pending =
         new Gee.HashMap<string, PersonFaceFetch>(str_hash, str_equal, direct_equal);
+    // Recently rendered tiles at their exact display size, so re-exposing an
+    // item paints immediately instead of re-reading and rescaling the file.
+    // Keys carry the source id (and therefore the photo's rendering revision),
+    // so a stale crop is never served.
+    private Gee.HashMap<string, Gdk.Pixbuf> rendered =
+        new Gee.HashMap<string, Gdk.Pixbuf>(str_hash, str_equal, direct_equal);
+    private Gee.ArrayList<string> rendered_order = new Gee.ArrayList<string>();
+    private ulong rendered_bytes = 0;
 
     public static PersonThumbnailService get_instance() {
         if (instance == null)
@@ -78,57 +153,91 @@ private class PersonThumbnailService : Object {
         return instance;
     }
 
+    /**
+     * Returns an already-rendered tile at this exact scale without touching the
+     * disk.  Only meaningful on the GTK loop.
+     */
+    public Gdk.Pixbuf? peek(PersonSource source, int scale) {
+        return rendered.get("%s|%d".printf(source.get_source_id(), scale));
+    }
+
     public void fetch_async(PersonSource source, int scale,
         owned PersonThumbnailCallback callback, Cancellable? cancellable = null) {
         if (cancellable != null && cancellable.is_cancelled())
             return;
 
-        Gdk.Pixbuf? cached = source.fetch_cached(scale);
-        if (cached != null) {
-            callback(cached, null);
+        Gdk.Pixbuf? ready = peek(source, scale);
+        if (ready != null) {
+            callback(ready, null);
+
             return;
         }
 
-        string key = source.get_source_id();
+        string source_id = source.get_source_id();
+        string key = "%s|%d".printf(source_id, scale);
         PersonFaceFetch? fetch = pending.get(key);
         if (fetch != null) {
             fetch.waiters.add(new PersonFetchWaiter(scale, (owned) callback,
                 cancellable));
+
             return;
         }
 
-        PersonFaceRequest? request = source.create_request();
-        if (request == null) {
-            callback(null, null);
-            return;
-        }
-
-        PersonFaceFetch new_fetch = new PersonFaceFetch(request);
+        PersonFaceFetch new_fetch = new PersonFaceFetch(source, source_id,
+            source.get_preferred_thumbnail_format(), scale);
         new_fetch.waiters.add(new PersonFetchWaiter(scale, (owned) callback,
             cancellable));
         pending.set(key, new_fetch);
 
-        PersonCropJob job = new PersonCropJob(this, request, on_job_completed);
-        new_fetch.job = job;
+        // A cheap existence probe on the GTK loop; every read, decode and
+        // rescale happens on a worker thread.
+        if (ThumbnailCache.exists(source))
+            start_read(new_fetch);
+        else
+            start_crop(new_fetch);
+    }
+
+    private void start_read(PersonFaceFetch fetch) {
+        PersonReadJob job = new PersonReadJob(this, fetch, on_read_completed);
+        fetch.job = job;
         workers.enqueue(job);
     }
 
-    private void on_job_completed(BackgroundJob background_job) {
-        PersonCropJob job = (PersonCropJob) background_job;
-        string key = job.request.source_id;
-        PersonFaceFetch? fetch = pending.get(key);
-        if (fetch != null && fetch.job == job)
-            pending.unset(key);
+    private void start_crop(PersonFaceFetch fetch) {
+        fetch.request = fetch.source.create_request(fetch.scale);
+        if (fetch.request == null) {
+            finish(fetch, null, null);
 
-        if (fetch == null || fetch.job != job)
             return;
+        }
 
-        if (job.thumbnails == null || job.request.face == null) {
-            foreach (PersonFetchWaiter waiter in fetch.waiters) {
-                if (waiter.cancellable != null && waiter.cancellable.is_cancelled())
-                    continue;
-                waiter.callback(null, job.err);
-            }
+        PersonCropJob job = new PersonCropJob(this, fetch, on_crop_completed);
+        fetch.job = job;
+        workers.enqueue(job);
+    }
+
+    private void on_read_completed(BackgroundJob background_job) {
+        PersonReadJob job = (PersonReadJob) background_job;
+        PersonFaceFetch fetch = job.fetch;
+
+        if (job.result == null && !job.is_cancelled()) {
+            // The cached file disappeared or is unreadable; rebuild the crop
+            // from the original photo.
+            start_crop(fetch);
+
+            return;
+        }
+
+        finish(fetch, job.result, null);
+    }
+
+    private void on_crop_completed(BackgroundJob background_job) {
+        PersonCropJob job = (PersonCropJob) background_job;
+        PersonFaceFetch fetch = job.fetch;
+        PersonFaceRequest? request = fetch.request;
+
+        if (job.thumbnails == null || request == null || request.face == null) {
+            finish(fetch, null, job.err);
 
             return;
         }
@@ -136,14 +245,9 @@ private class PersonThumbnailService : Object {
         // If the photo was edited while the job was in flight, its revision
         // (and therefore source id) changed.  Drop the stale result rather than
         // caching it under the old key.
-        PersonSource cache_source = new PersonSource(job.request.person_id,
-            job.request.face);
-        if (cache_source.get_source_id() != key) {
-            foreach (PersonFetchWaiter waiter in fetch.waiters) {
-                if (waiter.cancellable != null && waiter.cancellable.is_cancelled())
-                    continue;
-                waiter.callback(null, null);
-            }
+        PersonSource cache_source = new PersonSource(request.person_id, request.face);
+        if (cache_source.get_source_id() != fetch.source_id) {
+            finish(fetch, null, null);
 
             return;
         }
@@ -154,15 +258,53 @@ private class PersonThumbnailService : Object {
             warning("Unable to cache person thumbnail: %s", store_error.message);
         }
 
-        Gdk.Pixbuf? big = job.thumbnails.get(ThumbnailCache.Size.BIG);
-        Gdk.Pixbuf? medium = job.thumbnails.get(ThumbnailCache.Size.MEDIUM);
+        Gdk.Pixbuf? result = job.display_image;
+        if (result == null) {
+            result = (ThumbnailCache.Size.get_best_size(fetch.scale)
+                == ThumbnailCache.Size.BIG)
+                ? job.thumbnails.get(ThumbnailCache.Size.BIG)
+                : job.thumbnails.get(ThumbnailCache.Size.MEDIUM);
+        }
+
+        finish(fetch, result, null);
+    }
+
+    private void finish(PersonFaceFetch fetch, Gdk.Pixbuf? pixbuf, Error? err) {
+        string key = fetch.get_key();
+        PersonFaceFetch? stored = pending.get(key);
+        if (stored == fetch)
+            pending.unset(key);
+
+        if (pixbuf != null)
+            remember(key, pixbuf);
+
         foreach (PersonFetchWaiter waiter in fetch.waiters) {
             if (waiter.cancellable != null && waiter.cancellable.is_cancelled())
                 continue;
 
-            Gdk.Pixbuf? result = (ThumbnailCache.Size.get_best_size(waiter.scale)
-                == ThumbnailCache.Size.BIG) ? big : medium;
-            waiter.callback(result, null);
+            waiter.callback(pixbuf, err);
+        }
+    }
+
+    private void remember(string key, Gdk.Pixbuf pixbuf) {
+        Gdk.Pixbuf? existing = rendered.get(key);
+        if (existing != null) {
+            rendered_bytes -= (ulong) existing.get_rowstride() * (ulong) existing.get_height();
+            rendered_order.remove(key);
+        }
+
+        rendered.set(key, pixbuf);
+        rendered_order.add(key);
+        rendered_bytes += (ulong) pixbuf.get_rowstride() * (ulong) pixbuf.get_height();
+
+        while (rendered_order.size > MAX_RENDERED_ENTRIES
+            || (rendered_bytes > MAX_RENDERED_BYTES && rendered_order.size > 1)) {
+            string oldest = rendered_order[0];
+            rendered_order.remove_at(0);
+            Gdk.Pixbuf? evicted = rendered.get(oldest);
+            rendered_bytes -= (evicted != null)
+                ? (ulong) evicted.get_rowstride() * (ulong) evicted.get_height() : 0;
+            rendered.unset(oldest);
         }
     }
 }
@@ -246,6 +388,15 @@ public class PersonSource : ThumbnailSource {
         }
     }
 
+    /**
+     * Returns a tile that was already rendered at exactly this scale, without
+     * touching the disk.  Used by items that are exposed again after scrolling
+     * so they paint without a placeholder flash.  GTK-loop only.
+     */
+    public Gdk.Pixbuf? fetch_rendered(int scale) {
+        return PersonThumbnailService.get_instance().peek(this, scale);
+    }
+
     public void fetch_async(int scale, owned PersonThumbnailCallback callback,
         Cancellable? cancellable = null) {
         PersonThumbnailService.get_instance().fetch_async(this, scale,
@@ -288,10 +439,11 @@ public class PersonSource : ThumbnailSource {
 
     /**
      * Captures everything the worker needs on the GTK loop: mapped face box,
-     * crop plan, decode scaling and optional cached preview fallback.  The
-     * worker only decodes/crops and never touches SQLite or GTK.
+     * crop plan and decode scaling.  The worker only decodes/crops and never
+     * touches SQLite or GTK.  The cached photo thumbnail used as a fallback is
+     * located on the worker so no JPEG is decoded on the GTK loop here.
      */
-    internal PersonFaceRequest? create_request() {
+    internal PersonFaceRequest? create_request(int display_scale = 0) {
         if (face == null || face.id < 0 || face.photo_id < 0)
             return null;
 
@@ -340,14 +492,13 @@ public class PersonSource : ThumbnailSource {
         request.plan = plan;
         request.scaling = Scaling.for_best_fit(plan.decode_long_edge, false);
         request.source_id = source_id;
+        request.display_scale = display_scale;
 
         // Best-effort fallback if the source decode fails or the file is gone.
-        // This is read on the GTK loop; the worker only uses the captured copy.
-        try {
-            request.fallback_preview = photo.get_thumbnail(ThumbnailCache.Size.BIG);
-        } catch (Error err) {
-            request.fallback_preview = null;
-        }
+        // Only the identifiers are captured here; the worker reads the cached
+        // photo thumbnail from disk if it actually needs it.
+        request.fallback_source_id = photo.get_source_id();
+        request.fallback_format = photo.get_preferred_thumbnail_format();
 
         return request;
     }
@@ -366,8 +517,13 @@ public class PersonSource : ThumbnailSource {
         Gdk.Pixbuf? crop = null;
         if (decoded != null && decoded.width > 0 && decoded.height > 0)
             crop = crop_pixbuf(decoded, request.plan);
-        if (crop == null && request.fallback_preview != null)
-            crop = crop_pixbuf(request.fallback_preview, request.plan);
+        if (crop == null && request.fallback_source_id != "") {
+            Gdk.Pixbuf? preview = ThumbnailCache.read_cached_file(
+                request.fallback_source_id, request.fallback_format,
+                ThumbnailCache.Size.BIG);
+            if (preview != null)
+                crop = crop_pixbuf(preview, request.plan);
+        }
         if (crop == null)
             return null;
 
@@ -405,7 +561,16 @@ public class PersonSource : ThumbnailSource {
         return (scaled != null) ? scaled : pixbuf.copy();
     }
 
+    // Avatar placeholders are identical per scale; loading the themed icon for
+    // every exposed tile showed up while scrolling large People pages.
+    private static Gee.HashMap<int, Gdk.Pixbuf> placeholder_map =
+        new Gee.HashMap<int, Gdk.Pixbuf>();
+
     public static Gdk.Pixbuf create_placeholder_pixbuf(int scale) {
+        Gdk.Pixbuf? cached = placeholder_map.get(scale);
+        if (cached != null)
+            return cached;
+
         Gdk.Pixbuf pixbuf = new Gdk.Pixbuf(Gdk.Colorspace.RGB, true, 8, scale, scale);
         pixbuf.fill(0x404040ff);
 
@@ -419,6 +584,8 @@ public class PersonSource : ThumbnailSource {
         } catch (Error err) {
             // A plain circle is fine when the theme has no avatar icon.
         }
+
+        placeholder_map.set(scale, pixbuf);
 
         return pixbuf;
     }
