@@ -9,7 +9,7 @@ easiest way to prepare it is to run the binary once with an empty --import:
 
     ./shotbetter --datadir=/tmp/people/data --import=/tmp/people/empty
 
-The script then creates 20 photos, eleven people and the face detections that
+The script then creates 24 photos, thirteen people and the face detections that
 belong to them.  The scenario is deliberately small and deterministic so the
 distinct-photo counts used by Stages 4-5 can be checked by hand:
 
@@ -25,17 +25,21 @@ distinct-photo counts used by Stages 4-5 can be checked by hand:
     Trashed Only      named       1      1                0  (photo 17 is trashed)
     Raw Only          named       1      1                0  (photo 18 is RAW)
     Cover Fallback    named       2      2                1  (cover points at offline photo 20)
+    Rejected Only     named       2      2                2  (photos 21-22 rated rejected)
+    Rejected Mix      named       2      2                2  (photo 23 rejected, 24 normal)
 
 "available" follows the canonical People predicate: not trashed (flags 4),
 not offline (flags 8), not RAW (file_format 1), and the face is not rejected.
-Cover Fallback deliberately stores an explicit cover_face_id on its offline
-face (photo 20) while another usable face exists on photo 19; the cover query
-must fall back to photo 19.
+A photo's own rejected rating does not make it unavailable, so Rejected Only
+and Rejected Mix remain in People counts and must be visible on their person
+pages.  Cover Fallback deliberately stores an explicit cover_face_id on its
+offline face (photo 20) while another usable face exists on photo 19; the
+cover query must fall back to photo 19.
 
 Examples:
     make-people-library.py /tmp/people/data/data/photo.db
     make-people-library.py /tmp/people/data/data/photo.db --verify
-    make-people-library.py DB --photos 20 --image photo.png --photo-dir DIR
+    make-people-library.py DB --photos 24 --image photo.png --photo-dir DIR
 
 The script only writes catalogue rows and image files; it never downloads or
 decodes image content.
@@ -71,16 +75,22 @@ SCENARIO = [
     ("Trashed Only", 0, FACE_CONFIRMED, {17: 1}),
     ("Raw Only", 0, FACE_CONFIRMED, {18: 1}),
     ("Cover Fallback", 0, FACE_CONFIRMED, {19: 1, 20: 1}),
+    ("Rejected Only", 0, FACE_CONFIRMED, {21: 1, 22: 1}),
+    ("Rejected Mix", 0, FACE_CONFIRMED, {23: 1, 24: 1}),
 ]
 REQUIRED_PHOTOS = max(max(photos) for _, _, _, photos in SCENARIO)
 
 # Per-photo state overrides used by the availability/cover regressions.
-# flags 4 is FLAG_TRASH, flags 8 is FLAG_OFFLINE, file_format 1 is RAW.
+# flags 4 is FLAG_TRASH, flags 8 is FLAG_OFFLINE, file_format 1 is RAW,
+# and rating -1 is Rating.REJECTED (a rating, not an availability state).
 PHOTO_OVERRIDES = {
     16: {"flags": 8},
     17: {"flags": 4},
     18: {"file_format": 1},
     20: {"flags": 8},
+    21: {"rating": -1},
+    22: {"rating": -1},
+    23: {"rating": -1},
 }
 
 # Explicit cover_face_id -> photo index, for the people that have one.
@@ -256,7 +266,7 @@ def insert_photos(connection, args, width, height, first_path, photo_dir):
             "%032x" % (index + 0x20000001),
             base_time,
             override.get("flags", 0),  # flags: in library unless overridden
-            0,  # rating
+            override.get("rating", 0),  # rating
             override.get("file_format", 2),  # PhotoFileFormat.PNG unless overridden
             "People fixture photo %d" % index,
             None,  # backlinks
@@ -435,6 +445,29 @@ def verify_fixture(connection, summary):
         ).fetchone()[0]
         if count != 0:
             raise SystemExit("people-fixture verify: %s count is %d, expected 0" % (name, count))
+
+    # Rejected-rated photos are still available.  The person page must be able
+    # to show them even though the shared toolbar defaults to Unrated or Higher.
+    for name in ("Rejected Only", "Rejected Mix"):
+        row = connection.execute(
+            "SELECT id FROM PersonTable WHERE name=?", (name,)
+        ).fetchone()
+        if row is None:
+            raise SystemExit("people-fixture verify: %s is missing" % name)
+        entry = expected_by_id[row[0]]
+        if entry[7] != 2:
+            raise SystemExit(
+                "people-fixture verify: %s expected 2 available photos, got %d"
+                % (name, entry[7])
+            )
+    rejected_photos = connection.execute(
+        "SELECT COUNT(*) FROM PhotoTable WHERE rating=-1 "
+        "AND id IN (21, 22, 23)"
+    ).fetchone()[0]
+    if rejected_photos != 3:
+        raise SystemExit(
+            "people-fixture verify: rejected-rated fixture photos are missing"
+        )
 
     cover_person = connection.execute(
         "SELECT id, cover_face_id FROM PersonTable WHERE name='Cover Fallback'"

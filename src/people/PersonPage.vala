@@ -61,6 +61,10 @@ public class PersonPage : CollectionPage {
         return _("No available photos for this person. Their photos may be offline, in the trash, or unsupported RAW files.");
     }
     
+    protected override string get_filter_no_match_message() {
+        return _("No photos of this person match the current search or filter.");
+    }
+
     private void disconnect_signals() {
         if (!connected)
             return;

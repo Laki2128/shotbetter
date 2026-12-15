@@ -1260,6 +1260,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private bool content_searching = false;
     private bool content_failed = false;
     private Gee.ArrayList<int64?>? last_content_ids = null;
+    private bool updating_actions = false;
     
     public SearchFilterToolbar(SearchFilterActions actions) {
         this.actions = actions;
@@ -2240,8 +2241,59 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         set_view_filter(new DisabledViewFilter());
     }
     
+    /**
+     * Clears photo-browser filters and selects every rating, including
+     * rejected photos.  Used when opening a person page from the People
+     * overview so the gallery matches the tile's available-photo count instead
+     * of inheriting the default "Unrated or Higher" rating filter or a name
+     * search from the directory.
+     */
+    public void reset_to_all_photos() {
+        updating_actions = true;
+        cancel_content_search_timeout();
+        content_service.cancel_query();
+        content_service.reset_query_state();
+        content_serial++;
+        content_searching = false;
+        content_failed = false;
+        content_query = null;
+        last_content_ids = null;
+        scope_fallback_notice = null;
+        require_ocr_text_filter = false;
+
+        updating_ocr_text_toggle = true;
+        toolbtn_ocr_text.active = false;
+        updating_ocr_text_toggle = false;
+
+        actions.flagged.active = false;
+        actions.photos.active = false;
+        actions.videos.active = false;
+        actions.raw.active = false;
+        actions.rating.current_value = RatingFilter.REJECTED_OR_HIGHER;
+        actions.text.set_text(null);
+        updating_actions = false;
+
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        if (filter != null) {
+            filter.set_require_ocr_text(false);
+            filter.set_search_pending(false);
+            filter.clear_content_search_matches();
+        }
+
+        update_content_status();
+        if (search_filter != null)
+            update_from_actions();
+    }
+
     // Forces an update of the search filter.
     public void update() {
+        if (updating_actions)
+            return;
+
+        update_from_actions();
+    }
+
+    private void update_from_actions() {
         if (null == search_filter) {
             // Search bar isn't being shown, need to toggle it.
             LibraryWindow.get_app().show_search_bar(true);

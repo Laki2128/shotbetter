@@ -1331,6 +1331,11 @@ public class LibraryWindow : AppWindow {
             spin_event_loop();
         }
         
+        // Opening a person should show every available photo, not inherit the
+        // default rating filter or a People name search from the toolbar.
+        if (page != get_current_page())
+            search_toolbar.reset_to_all_photos();
+
         switch_to_page(page);
     }
     

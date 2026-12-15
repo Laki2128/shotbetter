@@ -513,9 +513,14 @@ repository only contains the host side and the SDK.  In short:
 - `PersonPage` is a `CollectionPage` of the person's photos with a circular key
   face and editable name header. Its photo context menu includes **This Is Not
   <name>** and **Set Key Photo**. All person actions go through the commands in
-  `PeopleCommands.vala`, so Undo/Redo works. `Page.get_page_header()` lets the
-  page put a fixed header above its scrollable checkerboard; use it for new
-  header UI rather than wrapping the ScrolledWindow child.
+  `PeopleCommands.vala`, so Undo/Redo works. Opening a person page resets the
+  shared photo filter toolbar to show all photos and ratings (including
+  rejected-rated photos) and clears the People directory's name search, so the
+  gallery matches the tile's canonical available-photo count; a filter the user
+  applies afterwards is still honoured and has its own no-match message.
+  `Page.get_page_header()` lets the page put a fixed header above its scrollable
+  checkerboard; use it for new header UI rather than wrapping the ScrolledWindow
+  child.
 - Hidden people are remembered in `/apps/shotbetter/people/show_hidden` through
   `Config.get_people_show_hidden()`. Empty unnamed people left behind by a
   forced rescan are cleaned up when clustering applies.
