@@ -41,11 +41,14 @@ public class FaceIndexer : Object {
     
     private static FaceIndexer? instance = null;
     
+    private const int MAX_PARALLEL_JOBS = 16;
+
     private Workers workers;
+    private int max_parallel_jobs = 1;
     private Gee.ArrayList<FaceQueueItem> pending = new Gee.ArrayList<FaceQueueItem>();
     private Gee.HashSet<int64?> queued = new Gee.HashSet<int64?>(Int64Keys.hash,
         Int64Keys.equal);
-    private FaceJob? current_job = null;
+    private Gee.ArrayList<FaceJob> active_jobs = new Gee.ArrayList<FaceJob>();
     private Gee.HashMap<int64?, FaceStatus> statuses =
         new Gee.HashMap<int64?, FaceStatus>(Int64Keys.hash, Int64Keys.equal);
     private int batch_total = 0;
@@ -57,9 +60,20 @@ public class FaceIndexer : Object {
     private string? batch_engine_key = null;
     
     private FaceIndexer() {
-        // Face inference runs out of process in the helper.  One worker keeps
-        // photo ordering predictable and leaves CPU for the UI.
-        workers = new Workers(1, false);
+        // Face inference runs out of process in a single-threaded helper.
+        // Run several photos concurrently, leaving a few CPUs for the UI and
+        // the rest of the desktop.  The helper's output is unchanged; only the
+        // scheduling is parallel.
+        int cpus = number_of_processors();
+        max_parallel_jobs = int.min(int.max(cpus - 4, 2), MAX_PARALLEL_JOBS);
+        string? override_count = Environment.get_variable(
+            "SHOTBETTER_FACE_WORKERS");
+        if (override_count != null && override_count.strip() != "") {
+            int parsed = int.parse(override_count.strip());
+            if (parsed > 0)
+                max_parallel_jobs = parsed.clamp(1, MAX_PARALLEL_JOBS);
+        }
+        workers = new Workers(max_parallel_jobs, false);
 
         Plugins.Notifier.get_instance().pluggable_activation.connect(
             on_pluggable_activation);
@@ -242,10 +256,12 @@ public class FaceIndexer : Object {
     }
     
     public void cancel_photo(int64 photo_id) {
-        if (current_job != null && current_job.photo.get_photo_id().id == photo_id) {
-            current_job.cancel();
-            
-            return;
+        foreach (FaceJob job in active_jobs) {
+            if (job.photo.get_photo_id().id == photo_id) {
+                job.cancel();
+                
+                return;
+            }
         }
         
         for (int ctr = 0; ctr < pending.size; ctr++) {
@@ -273,8 +289,9 @@ public class FaceIndexer : Object {
         batch_total -= pending.size;
         pending.clear();
         
-        if (current_job != null) {
-            current_job.cancel();
+        if (active_jobs.size > 0) {
+            foreach (FaceJob job in active_jobs)
+                job.cancel();
         } else {
             paused = false;
             paused_changed(false);
@@ -290,8 +307,9 @@ public class FaceIndexer : Object {
     public void delete_all_face_data() {
         generation++;
         
-        if (current_job != null)
-            current_job.cancel();
+        foreach (FaceJob job in active_jobs)
+            job.cancel();
+        active_jobs.clear();
         
         foreach (FaceQueueItem item in pending) {
             int64 id = item.photo.get_photo_id().id;
@@ -300,7 +318,6 @@ public class FaceIndexer : Object {
         }
         
         pending.clear();
-        current_job = null;
         active = false;
         paused = false;
         batch_total = 0;
@@ -320,8 +337,9 @@ public class FaceIndexer : Object {
     private void abort_batch(bool notify_finished) {
         generation++;
 
-        FaceJob? job = current_job;
-        current_job = null;
+        Gee.ArrayList<FaceJob> jobs = new Gee.ArrayList<FaceJob>();
+        jobs.add_all(active_jobs);
+        active_jobs.clear();
 
         foreach (FaceQueueItem item in pending) {
             int64 id = item.photo.get_photo_id().id;
@@ -338,7 +356,7 @@ public class FaceIndexer : Object {
         batch_descriptor = null;
         batch_engine_key = null;
 
-        if (job != null)
+        foreach (FaceJob job in jobs)
             job.cancel();
 
         paused_changed(false);
@@ -347,7 +365,7 @@ public class FaceIndexer : Object {
     }
 
     private void start_next() {
-        if (!active || current_job != null)
+        if (!active)
             return;
         
         if (!provider_is_current()) {
@@ -373,11 +391,13 @@ public class FaceIndexer : Object {
             return;
         }
 
-        FaceQueueItem item = pending.remove_at(0);
-        FaceJob job = new FaceJob(this, item.photo, descriptor, batch_engine_key,
-            item.thorough, item.automatic, generation);
-        current_job = job;
-        workers.enqueue(job);
+        while (active_jobs.size < max_parallel_jobs && pending.size > 0 && !paused) {
+            FaceQueueItem item = pending.remove_at(0);
+            FaceJob job = new FaceJob(this, item.photo, descriptor,
+                batch_engine_key, item.thorough, item.automatic, generation);
+            active_jobs.add(job);
+            workers.enqueue(job);
+        }
     }
     
     internal void mark_running(int64 photo_id) {
@@ -394,9 +414,7 @@ public class FaceIndexer : Object {
         int64 id = job.photo.get_photo_id().id;
         bool current_generation = job.generation == generation;
         
-        if (current_job == job)
-            current_job = null;
-        
+        remove_active_job(job);
         queued.remove(id);
         
         if (!current_generation) {
@@ -443,9 +461,7 @@ public class FaceIndexer : Object {
         FaceJob job = (FaceJob) background_job;
         int64 id = job.photo.get_photo_id().id;
         
-        if (current_job == job)
-            current_job = null;
-        
+        remove_active_job(job);
         queued.remove(id);
         set_status(id, FaceStatus.NONE);
         
@@ -459,9 +475,19 @@ public class FaceIndexer : Object {
         
         start_next();
     }
+
+    private void remove_active_job(FaceJob job) {
+        for (int ctr = 0; ctr < active_jobs.size; ctr++) {
+            if (active_jobs[ctr] == job) {
+                active_jobs.remove_at(ctr);
+                
+                return;
+            }
+        }
+    }
     
     private void finish_if_idle() {
-        if (!active || current_job != null || pending.size > 0)
+        if (!active || active_jobs.size > 0 || pending.size > 0)
             return;
         
         active = false;
@@ -533,6 +559,28 @@ private class FaceJob : BackgroundJob {
         return automatic ? JobPriority.LOW : JobPriority.NORMAL;
     }
     
+    private bool can_use_original(LibraryPhoto photo, Dimensions dimensions) {
+        // has_transformations() is true for non-destructive crops, colour
+        // adjustments and rotations that differ from the file's own EXIF
+        // orientation.  When it is false, OpenCV's JPEG reader applies the
+        // same EXIF orientation the catalogue records, so the helper sees the
+        // displayed image directly.
+        if (photo.has_transformations())
+            return false;
+        if (dimensions.width <= 0 || dimensions.height <= 0
+            || dimensions.width > FaceIndexer.PREPARE_MAX_EDGE
+            || dimensions.height > FaceIndexer.PREPARE_MAX_EDGE)
+            return false;
+
+        PhotoFileFormat format = photo.get_file_format();
+        if (format != PhotoFileFormat.JFIF && format != PhotoFileFormat.PNG)
+            return false;
+
+        string? path = photo.get_file().get_path();
+
+        return path != null && FileUtils.test(path, FileTest.IS_REGULAR);
+    }
+
     public override void execute() {
         if (is_cancelled())
             return;
@@ -541,28 +589,40 @@ private class FaceJob : BackgroundJob {
         
         string? prepared_path = null;
         try {
-            // Render a display-oriented, cropped copy through Shotbetter's
-            // format and transformation pipeline.  The helper therefore sees
-            // GdkPixbuf-only formats and non-destructive edits, and can align
-            // embeddings from a full-resolution image instead of a 1280 px
-            // detection buffer.
-            Gdk.Pixbuf input = photo.get_pixbuf(
-                Scaling.for_best_fit(FaceIndexer.PREPARE_MAX_EDGE, false));
-            string? tmp_dir = Environment.get_variable("TMPDIR");
-            if (tmp_dir == null || tmp_dir.strip() == "")
-                tmp_dir = "/tmp";
-            prepared_path = Path.build_filename(tmp_dir,
-                "shotbetter-face-%s-%s.png".printf(photo.get_photo_id().id.to_string(),
-                get_monotonic_time().to_string()));
-            if (!input.save(prepared_path, "png"))
-                throw new IOError.FAILED("unable to write prepared face image");
-
             Dimensions dimensions = photo.get_dimensions();
             Dimensions master = photo.get_master_dimensions();
             if (master.width <= 0 || master.height <= 0)
                 throw new IOError.FAILED("photo has invalid dimensions");
 
-            File prepared_file = File.new_for_path(prepared_path);
+            // Most photos are already upright, unedited JPEG/PNG files within
+            // the analysis size cap.  Let the helper decode the original
+            // directly instead of decoding, re-encoding and decoding a large
+            // temporary PNG.  Photos with edits, rotations, other formats or
+            // oversized originals still go through the full rendering
+            // pipeline below so the helper sees exactly their displayed pixels.
+            string analysis_path = "";
+            if (can_use_original(photo, dimensions)) {
+                string? original_path = photo.get_file().get_path();
+                if (original_path != null)
+                    analysis_path = original_path;
+            }
+            if (analysis_path == "") {
+                Gdk.Pixbuf input = photo.get_pixbuf(
+                    Scaling.for_best_fit(FaceIndexer.PREPARE_MAX_EDGE, false));
+                string? tmp_dir = Environment.get_variable("TMPDIR");
+                if (tmp_dir == null || tmp_dir.strip() == "")
+                    tmp_dir = "/tmp";
+                string path = Path.build_filename(tmp_dir,
+                    "shotbetter-face-%s-%s.png".printf(
+                    photo.get_photo_id().id.to_string(),
+                    get_monotonic_time().to_string()));
+                if (!input.save(path, "png", "compression", "1", null))
+                    throw new IOError.FAILED("unable to write prepared face image");
+                prepared_path = path;
+                analysis_path = path;
+            }
+
+            File prepared_file = File.new_for_path(analysis_path);
             Spit.MediaAnalysis.MediaItem item = new Spit.MediaAnalysis.MediaItem(
                 prepared_file, photo.get_photo_id().id, false, dimensions.width,
                 dimensions.height, photo.get_title(), 1, thorough);

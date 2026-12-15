@@ -399,9 +399,17 @@ repository only contains the host side and the SDK.  In short:
   `/usr/share/shotbetter/models/faces/` for YuNet (MIT) and SFace
   (Apache-2.0). Keep their license files with the models.
 - `src/analysis/FaceIndexer.vala` is the host-side queue and persistence
-  pipeline. It runs one worker, writes results on the GTK loop, and emits
-  `started`, `progress`, `finished`, `paused_changed`, `status_changed` and
-  `changed`. It supports pause/resume and can scan the existing library.
+  pipeline. It runs several photo jobs in parallel (default
+  `min(max(cpus - 4, 2), 16)`, overridable with `SHOTBETTER_FACE_WORKERS`)
+  because the helper is single-threaded per process; SQLite writes still happen
+  only in the GTK-loop completion callback. It emits `started`, `progress`,
+  `finished`, `paused_changed`, `status_changed` and `changed`. It supports
+  pause/resume and can scan the existing library. For unedited JPEG/PNG photos
+  within `PREPARE_MAX_EDGE` whose current orientation matches the file's EXIF
+  (`!photo.has_transformations()`), the original file goes straight to the
+  helper instead of being decoded and re-encoded as a temporary PNG; rotated,
+  cropped, colour-adjusted, oversized or other-format photos still use the
+  full `Photo.get_pixbuf` pipeline (PNG written with compression level 1).
   The scan ledger uses `Analysis.get_scan_key()` (the plugin implements
   `ScanKey`, including the helper model/preprocessing revision), resolves one
   FACES descriptor per batch, and never marks a failed or unavailable helper
