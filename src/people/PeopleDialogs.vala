@@ -234,7 +234,7 @@ public class SuggestionReviewDialog : Object {
 
 public class PersonNameDialog : TextEntryDialogMediator {
     public PersonNameDialog(string? initial_name = null) {
-        base (_("Name Person"), _("_Name:"), initial_name);
+        base (_("Name Person"), _("Name:"), initial_name);
     }
     
     public string? execute() {

@@ -115,7 +115,7 @@ implemented.  The Categories view is archived for now in
 auto-tagging into user tags, smart albums driven by content, and multilingual
 model packs.
 
-- [ ] **Face detection and People view** *(L)* — local YuNet/SFace face
+- [x] **Face detection and People view** *(L)* — local YuNet/SFace face
       detection and embeddings through the `shotbetter-faced` helper, clustered
       into people with naming, merging, hidden people, per-person pages,
       suggestions, search integration, face overlays and undoable corrections.
@@ -134,7 +134,7 @@ model packs.
       events and tags, and shown in a per-photo Text panel and selectable image
       overlay.  *Remaining: a left-hand Text in Photos sidebar, richer search
       operators and optional orientation retries.*
-- [ ] **Natural-language-ish search UI** *(M)* — one search box that suggests
+- [x] **Natural-language-ish search UI** *(M)* — one search box that suggests
       people, places, labels, and dates as you type, with chips for active
       filters.
 - [ ] **Memories / "On this day"** *(M)* — deterministic first: same date in
@@ -155,6 +155,7 @@ model packs.
       here", and geotagged timeline scrubbing.
 - [x] **People page** *(L)* — face clusters with circular cover thumbnails,
       merge, hide-from-surfacing, suggestions and per-person photo counts.
+- [ ] **Categories page** - This was tried before but failed because the categories were predetermined. Instead, the categories should be auto generated based on images that pop up often, e.g. of pets. The categories also can't be too niche, like "insects" would be too niche. Also the design of it should match the Albums page design.
 - [ ] **Pets pages** *(M)* — extend the People data model to animals; body
       matching and model tiers remain future work.
 - [ ] **Albums with sharing semantics** *(M)* — albums, shared albums,
