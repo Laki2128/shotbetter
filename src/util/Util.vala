@@ -43,6 +43,35 @@ public class Int64Keys {
 }
 
 /**
+ * Shared coordinate validation for GPS metadata and map views.
+ */
+public class GeoCoords : Object {
+    public const double MAX_MERCATOR_LATITUDE = 85.05112878;
+
+    public static bool normalize(double latitude, double longitude, out double normalized_lat,
+        out double normalized_lon) {
+        normalized_lat = latitude;
+        normalized_lon = longitude;
+
+        if (latitude.is_nan() || longitude.is_nan()
+            || latitude.is_infinity() != 0 || longitude.is_infinity() != 0)
+            return false;
+
+        if (latitude < -90.0 || latitude > 90.0 || longitude < -180.0 || longitude > 180.0)
+            return false;
+
+        if (latitude == 0.0 && longitude == 0.0)
+            return false;
+
+        return true;
+    }
+
+    public static double clamp_mercator_latitude(double latitude) {
+        return double.max(-MAX_MERCATOR_LATITUDE, double.min(MAX_MERCATOR_LATITUDE, latitude));
+    }
+}
+
+/**
  * Pure SQL fragment builder for excluding blocked folders from photo queries.
  * Kept in Util so the escaping and path-boundary rules can be unit tested
  * without GTK or the configuration store.

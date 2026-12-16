@@ -278,6 +278,52 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
         return undated.to_array();
     }
     
+    private bool is_row_available(PhotoRow row) {
+        if (LibraryPhoto.is_trashed_flags(row.flags) || LibraryPhoto.is_offline_flags(row.flags))
+            return false;
+        if (row.master.file_format == PhotoFileFormat.RAW)
+            return false;
+        if (row.master.filepath == null
+            || Config.get_instance().is_file_blocked(File.new_for_path(row.master.filepath)))
+            return false;
+
+        return true;
+    }
+
+    public Spit.Views.GeoPhoto[] get_geotagged_photos() {
+        Gee.ArrayList<Spit.Views.GeoPhoto> result =
+            new Gee.ArrayList<Spit.Views.GeoPhoto>();
+
+        foreach (PhotoRow? row in PhotoTable.get_instance().get_all()) {
+            if (row == null || !is_row_available(row) || !row.has_gps())
+                continue;
+
+            result.add(new Spit.Views.GeoPhoto(row.photo_id.id, row.gps_latitude,
+                row.gps_longitude, (int64) row.exposure_time,
+                is_string_empty(row.title) ? null : row.title));
+        }
+
+        return result.to_array();
+    }
+
+    public void start_location_scan() {
+        LocationIndexer.get_instance().start();
+    }
+
+    public int get_location_scan_remaining() {
+        return LocationIndexer.get_instance().get_remaining();
+    }
+
+    public int get_available_photo_count() {
+        int count = 0;
+        foreach (PhotoRow? row in PhotoTable.get_instance().get_all()) {
+            if (row != null && is_row_available(row))
+                count++;
+        }
+
+        return count;
+    }
+
     public void set_photo_dates(int64[] photo_ids, int64[] timestamps) {
         if (photo_ids.length == 0 || photo_ids.length != timestamps.length)
             return;
@@ -309,9 +355,17 @@ public class PluginViewPage : Page, SearchablePage {
         
         set_border_width(0);
         set_shadow_type(Gtk.ShadowType.NONE);
-        set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
-        
-        add_with_viewport(descriptor.create_view_widget(new LibraryViewHost(descriptor)));
+
+        Gtk.Widget widget = descriptor.create_view_widget(new LibraryViewHost(descriptor));
+        if (descriptor is Spit.Views.FillView) {
+            // Maps and other full-canvas views own their drags and wheel
+            // events; a viewport would turn them into page scrolling.
+            set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER);
+            add_with_viewport(widget);
+        } else {
+            set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
+            add_with_viewport(widget);
+        }
     }
     
     private static uint map_search_capabilities(Spit.Views.SearchCapabilities capabilities) {

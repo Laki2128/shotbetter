@@ -719,6 +719,9 @@ public abstract class Photo : PhotoSource, Dateable {
         time_t exposure_time = 0;
         string title = "";
         Rating rating = Rating.UNRATED;
+        double gps_latitude = 0.0;
+        double gps_longitude = 0.0;
+        bool has_gps = false;
         
 #if TRACE_MD5
         debug("importing MD5 %s: exif=%s preview=%s full=%s", file.get_path(), detected.exif_md5,
@@ -734,6 +737,8 @@ public abstract class Photo : PhotoSource, Dateable {
             title = detected.metadata.get_title();
             params.keywords = detected.metadata.get_keywords();
             rating = detected.metadata.get_rating();
+            has_gps = detected.metadata.get_gps_coordinates(out gps_latitude,
+                out gps_longitude);
         }
         
         // verify basic mechanics of photo: RGB 8-bit encoding
@@ -767,6 +772,9 @@ public abstract class Photo : PhotoSource, Dateable {
         params.row.master.file_format = detected.file_format;
         params.row.title = title;
         params.row.rating = rating;
+        params.row.gps_scanned = true;
+        params.row.gps_latitude = has_gps ? gps_latitude : 0.0;
+        params.row.gps_longitude = has_gps ? gps_longitude : 0.0;
         
         if (params.thumbnails != null) {
             PhotoFileReader reader = params.row.master.file_format.create_reader(
@@ -806,6 +814,9 @@ public abstract class Photo : PhotoSource, Dateable {
         params.row.master.file_format = PhotoFileFormat.JFIF;
         params.row.title = null;
         params.row.rating = Rating.UNRATED;
+        params.row.gps_scanned = false;
+        params.row.gps_latitude = 0.0;
+        params.row.gps_longitude = 0.0;
     }
     
     protected bool query_backing_photo_state(File file, PhotoFileSniffer.Options options,
@@ -933,6 +944,9 @@ public abstract class Photo : PhotoSource, Dateable {
         updated_row.thumbnail_md5 = detected.thumbnail_md5;
         
         PhotoMetadata? metadata = null;
+        updated_row.gps_scanned = true;
+        updated_row.gps_latitude = 0.0;
+        updated_row.gps_longitude = 0.0;
         if (detected.metadata != null) {
             metadata = detected.metadata;
             
@@ -942,6 +956,11 @@ public abstract class Photo : PhotoSource, Dateable {
             
             updated_row.title = detected.metadata.get_title();
             updated_row.rating = detected.metadata.get_rating();
+            double gps_latitude, gps_longitude;
+            if (detected.metadata.get_gps_coordinates(out gps_latitude, out gps_longitude)) {
+                updated_row.gps_latitude = gps_latitude;
+                updated_row.gps_longitude = gps_longitude;
+            }
         }
         
         reimport_state = new ReimportMasterStateImpl(updated_row, metadata, list);
@@ -4164,6 +4183,10 @@ public class LibraryPhoto : Photo, Flaggable, Monitorable {
     // without fetching each LibraryPhoto object.
     public static bool is_trashed_flags(uint64 flags) {
         return (flags & FLAG_TRASH) != 0;
+    }
+
+    public static bool is_offline_flags(uint64 flags) {
+        return (flags & FLAG_OFFLINE) != 0;
     }
     
     public override void trash() {

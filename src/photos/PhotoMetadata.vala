@@ -875,6 +875,40 @@ public class PhotoMetadata : MediaMetadata {
         return true;
     }
     
+    // Returns signed, validated WGS84 coordinates.  GExiv2 reports unsigned
+    // magnitudes plus hemisphere refs, so apply the signs here.
+    public bool get_gps_coordinates(out double latitude, out double longitude) {
+        double raw_longitude, raw_latitude, altitude;
+        string long_ref, lat_ref;
+        latitude = 0.0;
+        longitude = 0.0;
+
+        if (!get_gps(out raw_longitude, out long_ref, out raw_latitude, out lat_ref, out altitude))
+            return false;
+
+        double signed_latitude = raw_latitude;
+        double abs_latitude = raw_latitude < 0.0 ? -raw_latitude : raw_latitude;
+        if (lat_ref != null && (lat_ref == "S" || lat_ref == "s"))
+            signed_latitude = -abs_latitude;
+        else
+            signed_latitude = abs_latitude;
+
+        double signed_longitude = raw_longitude;
+        double abs_longitude = raw_longitude < 0.0 ? -raw_longitude : raw_longitude;
+        if (long_ref != null && (long_ref == "W" || long_ref == "w"))
+            signed_longitude = -abs_longitude;
+        else
+            signed_longitude = abs_longitude;
+
+        double checked_lat, checked_lon;
+        if (!GeoCoords.normalize(signed_latitude, signed_longitude, out checked_lat, out checked_lon))
+            return false;
+
+        latitude = checked_lat;
+        longitude = checked_lon;
+        return true;
+    }
+
     public bool get_exposure(out MetadataRational exposure) {
         return get_rational("Exif.Photo.ExposureTime", out exposure);
     }

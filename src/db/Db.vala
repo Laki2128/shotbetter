@@ -344,6 +344,29 @@ private VerifyResult upgrade_database(int version) {
 
     version = 19;
 
+    //
+    // Version 20:
+    // * PhotoTable stores validated GPS coordinates and a per-photo scanned
+    //   flag so the Places map can index a library without rereading EXIF.
+    //
+
+    if (!DatabaseTable.ensure_column("PhotoTable", "gps_latitude",
+        "REAL", "upgrade_database: adding gps_latitude column to PhotoTable")) {
+        return VerifyResult.UPGRADE_ERROR;
+    }
+
+    if (!DatabaseTable.ensure_column("PhotoTable", "gps_longitude",
+        "REAL", "upgrade_database: adding gps_longitude column to PhotoTable")) {
+        return VerifyResult.UPGRADE_ERROR;
+    }
+
+    if (!DatabaseTable.ensure_column("PhotoTable", "gps_scanned",
+        "INTEGER DEFAULT 0", "upgrade_database: adding gps_scanned column to PhotoTable")) {
+        return VerifyResult.UPGRADE_ERROR;
+    }
+
+    version = 20;
+
     assert(version == DatabaseTable.SCHEMA_VERSION);
     VersionTable.get_instance().update_version(version, Resources.APP_VERSION);
     

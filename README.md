@@ -326,6 +326,20 @@ the pixels; use **File > Export** if you need a file with the edits applied.
 To rotate or enhance several photos at once, select them in the thumbnail view
 and use the toolbar.
 
+## Browsing photos on a map
+
+The optional **Places** plugin adds a **Map** entry to the sidebar. It shows
+geotagged photos as thumbnail clusters over a built-in world outline; clicking
+a cluster zooms in and lists its photos on the right. GPS coordinates from
+imports are stored in the catalogue, and older photos are scanned for location
+metadata in the background the first time the view is opened.
+
+Online OpenStreetMap tiles are off by default. Enable **Online map tiles** to
+fetch only the visible area, or use **Download Maps…** with a map-pack catalogue
+URL to download a global overview and regional offline maps. Offline packs are
+standard MBTiles files stored in `~/.local/share/shotbetter/places/maps/`;
+place names, reverse geocoding and vector maps are planned later.
+
 ## Playing videos
 
 Double-click a video, press Enter on it, or use **Photos > Play Video**

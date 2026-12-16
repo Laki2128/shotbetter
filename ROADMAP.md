@@ -54,11 +54,11 @@ Mostly plumbing and UI, high visible impact.
 - [x] **Favorites** *(S)* — promoted the existing flag to a first-class
       Favorites view with a heart icon, sidebar section, toolbar action, and
       filter labels. The database flag is retained for compatibility.
-- [ ] **Places and map view** *(L)* — extract GPS from EXIF on import (today
-      it is only shown in Properties), store lat/lon on `PhotoTable`,
-      reverse-geocode city/country once, and add a `Places` branch plus a
-      clustered map page. The largest visual "Google Photos" win for the
-      effort.
+- [~] **Places and map view** *(L)* — basic Map view implemented: GPS is
+      stored on `PhotoTable` and backfilled, and the optional Places plugin
+      adds clustered photo thumbnails, opt-in OSM tiles and downloadable
+      offline MBTiles packs. Still open: reverse-geocoded place names, Grid
+      view, Trips and maps scoped to albums or searches.
 - [ ] **Unified search with qualifiers** *(M)* — extend `SearchFilter` beyond
       substring matching to `person:`, `place:`, `tag:`, `date:`, `camera:`,
       `type:`, and `rating:`, plus date ranges and "this day/month/year".

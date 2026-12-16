@@ -120,6 +120,20 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling geo coordinate tests with $("$VALAC" --version | awk '{print $2}') ..."
+GEO_COMPILE_LOG="$BUILD_DIR/geo-coords-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    --pkg "$GEE_PKG" \
+    $GEE_DEFINE \
+    -o "$BUILD_DIR/geo-coords-test" \
+    "$ROOT/tests/geo-coords-test.vala" \
+    "$ROOT/src/util/Util.vala" >"$GEO_COMPILE_LOG" 2>&1; then
+    cat "$GEO_COMPILE_LOG" >&2
+    echo "Geo coordinate test compilation failed." >&2
+    exit 1
+fi
+
 run_test() {
     if [ -n "$RUNTIME_LIBS" ]; then
         LD_LIBRARY_PATH="$RUNTIME_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$1"
@@ -134,3 +148,4 @@ run_test "$BUILD_DIR/plugin-store-test"
 run_test "$BUILD_DIR/ocr-naming-test"
 run_test "$BUILD_DIR/people-crop-test"
 run_test "$BUILD_DIR/people-clustering-test"
+run_test "$BUILD_DIR/geo-coords-test"

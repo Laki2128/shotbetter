@@ -19,7 +19,7 @@
  */
 namespace Spit.Views {
 
-public const int CURRENT_INTERFACE = 3;
+public const int CURRENT_INTERFACE = 4;
 
 /**
  * A lightweight person record for views.  The host owns the database and
@@ -99,6 +99,34 @@ public class DuplicateGroup : Object {
 }
 
 /**
+ * A photo with a validated geographic location, for map views.
+ */
+public class GeoPhoto : Object {
+    public int64 id { get; private set; }
+    public double latitude { get; private set; }
+    public double longitude { get; private set; }
+    public int64 exposure_time { get; private set; }
+    public string? title { get; private set; }
+
+    public GeoPhoto(int64 id, double latitude, double longitude,
+        int64 exposure_time, string? title) {
+        this.id = id;
+        this.latitude = latitude;
+        this.longitude = longitude;
+        this.exposure_time = exposure_time;
+        this.title = title;
+    }
+}
+
+/**
+ * Optional marker for a view descriptor whose widget wants the whole page
+ * rather than a scrolling viewport.  Map views implement this so drags and
+ * wheel events belong to the map.
+ */
+public interface FillView : Object {
+}
+
+/**
  * Host services offered to library views that present library data.
  */
 public interface HostInterface : Spit.HostInterface {
@@ -125,6 +153,28 @@ public interface HostInterface : Spit.HostInterface {
      * attaches photos that had no event to a suitable event.
      */
     public abstract void set_photo_dates(int64[] photo_ids, int64[] timestamps);
+
+    /**
+     * Returns available photos with a stored location.  Trashed, offline and
+     * blocked-folder photos are excluded.
+     */
+    public abstract GeoPhoto[] get_geotagged_photos();
+
+    /**
+     * Starts a background metadata pass for photos not yet inspected for GPS.
+     * Calling it repeatedly while a pass is running is harmless.
+     */
+    public abstract void start_location_scan();
+
+    /**
+     * Number of photos still waiting to be inspected for GPS.
+     */
+    public abstract int get_location_scan_remaining();
+
+    /**
+     * Number of available photos in the library, for empty-state context.
+     */
+    public abstract int get_available_photo_count();
     
     //
     // For future expansion.

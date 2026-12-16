@@ -569,6 +569,40 @@ repository only contains the host side and the SDK.  In short:
   indexing opt-in, and provide the delete-all action. Do not upload images or
   embeddings.
 
+## Current Places and map integration
+
+- GPS coordinates are stored on `PhotoTable` in schema version 20:
+  `gps_latitude`, `gps_longitude` (nullable, validated WGS84 values; `(0,0)`,
+  NaN and out-of-range values are rejected) and `gps_scanned`. `PhotoRow` loads
+  and copies them, import/reimport fills them, and duplicate copies preserve
+  them. `LocationIndexer` (`src/library/LocationIndexer.vala`) backfills old
+  photos on a worker; database writes return to the GTK loop via `Idle`.
+- `Spit.Views.HostInterface` (interface version 4) exposes
+  `get_geotagged_photos()` (available photos only: not trashed/offline/RAW or
+  in a blocked folder), `start_location_scan()`,
+  `get_location_scan_remaining()` and `get_available_photo_count()`. A view
+  descriptor implementing the optional `Spit.Views.FillView` interface receives
+  the full page without scrollbars; the map plugin uses it so drags and wheel
+  events belong to the canvas.
+- The **Map** sidebar view comes from the optional `shotbetter-places` plugin
+  in `../shotbetter-plugins/plugins/shotbetter-places` (ID
+  `org.laki.shotbetter.places`, a core view ID so it is enabled when installed).
+  It draws a GTK2/Cairo Web Mercator map with a public-domain Natural Earth
+  world outline, thumbnail clusters with counts, a photo side panel, and
+  opt-in OpenStreetMap raster tiles. Only visible tiles are requested, at most
+  two concurrent requests, failures are not retried until settings/tiles
+  reload, and the HTTP cache honours cache headers with a seven-day fallback.
+- Offline maps are standard raster MBTiles archives in
+  `~/.local/share/shotbetter/places/maps/`, read before the HTTP cache or live
+  tiles. The plugin's **Download Maps…** dialog loads a JSON catalogue URL
+  (saved in plugin config), suggests regional packs containing photo
+  locations, and downloads over HTTPS/localhost with progress, SHA-256
+  verification and atomic replacement. No catalogue endpoint is bundled and
+  the built-in map is not populated by bulk-downloading OSM tiles.
+- Place names, reverse geocoding, Grid view, Trips, vector packs and scoped
+  maps for individual albums/searches are deliberately not part of this first
+  version.
+
 ## Current video playback integration
 
 - **Play Video** (double-click, Enter or Ctrl+Y on a video) opens an in-window

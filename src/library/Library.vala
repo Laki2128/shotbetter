@@ -9,6 +9,7 @@ namespace Library {
 // Bundled views are enabled by default.  The People view is still only added
 // to the sidebar while an analyzer with FACES capability is enabled.
 private const string PEOPLE_VIEW_PLUGIN_ID = "org.laki.shotbetter.people.view";
+private const string PLACES_VIEW_PLUGIN_ID = "org.laki.shotbetter.places";
 
 // The bundled libmpv player is enabled by default so Play Video works inside
 // the window.  The provider reports itself unavailable when libmpv is missing,
@@ -16,7 +17,7 @@ private const string PEOPLE_VIEW_PLUGIN_ID = "org.laki.shotbetter.people.view";
 private const string MPV_PLAYER_PLUGIN_ID = "org.laki.shotbetter.video.mpv";
 
 public void init() throws Error {
-    string[] view_core_ids = { PEOPLE_VIEW_PLUGIN_ID };
+    string[] view_core_ids = { PEOPLE_VIEW_PLUGIN_ID, PLACES_VIEW_PLUGIN_ID };
     Plugins.register_extension_point(typeof(Spit.Views.Descriptor), _("Library Views"),
         "view-list", view_core_ids,
         _("Optional sidebar views supplied by plugins, such as People or Labels"),

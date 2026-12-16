@@ -122,12 +122,23 @@ public struct PhotoRow {
     public time_t time_reimported;
     public BackingPhotoID editable_id;
     public bool metadata_dirty;
+    // Location metadata is stored separately from the file so the map does
+    // not re-read EXIF for every pan.  gps_scanned distinguishes "no GPS"
+    // from "not inspected yet".
+    public double gps_latitude;
+    public double gps_longitude;
+    public bool gps_scanned;
     // Set by the bulk loader when transformations were left out of the row.
     // Photo loads them from the database on first use.
     public bool payload_deferred;
     
     public PhotoRow() {
         editable_id = BackingPhotoID();
+    }
+
+    public bool has_gps() {
+        double lat, lon;
+        return gps_scanned && GeoCoords.normalize(gps_latitude, gps_longitude, out lat, out lon);
     }
 }
 
@@ -160,7 +171,10 @@ public class PhotoTable : DatabaseTable {
             + "backlinks TEXT, "
             + "time_reimported INTEGER, "
             + "editable_id INTEGER DEFAULT -1, "
-            + "metadata_dirty INTEGER DEFAULT 0"
+            + "metadata_dirty INTEGER DEFAULT 0, "
+            + "gps_latitude REAL, "
+            + "gps_longitude REAL, "
+            + "gps_scanned INTEGER DEFAULT 0"
             + ")", -1, out stmt);
         assert(res == Sqlite.OK);
 
@@ -200,8 +214,9 @@ public class PhotoTable : DatabaseTable {
         int res = db.prepare_v2(
             "INSERT INTO PhotoTable (filename, width, height, filesize, timestamp, exposure_time, "
             + "orientation, original_orientation, import_id, event_id, md5, thumbnail_md5, "
-            + "exif_md5, time_created, file_format, title, rating, editable_id) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            + "exif_md5, time_created, file_format, title, rating, editable_id, "
+            + "gps_latitude, gps_longitude, gps_scanned) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             -1, out stmt);
         assert(res == Sqlite.OK);
         
@@ -243,6 +258,9 @@ public class PhotoTable : DatabaseTable {
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(18, BackingPhotoID.INVALID);
         assert(res == Sqlite.OK);
+        bind_gps(stmt, 19, photo_row);
+        res = stmt.bind_int(21, photo_row.gps_scanned ? 1 : 0);
+        assert(res == Sqlite.OK);
         
         res = stmt.step();
         if (res != Sqlite.DONE) {
@@ -261,6 +279,16 @@ public class PhotoTable : DatabaseTable {
         
         return photo_row.photo_id;
     }
+
+    private static void bind_gps(Sqlite.Statement stmt, int first_index, PhotoRow row) {
+        if (row.has_gps()) {
+            assert(stmt.bind_double(first_index, row.gps_latitude) == Sqlite.OK);
+            assert(stmt.bind_double(first_index + 1, row.gps_longitude) == Sqlite.OK);
+        } else {
+            assert(stmt.bind_null(first_index) == Sqlite.OK);
+            assert(stmt.bind_null(first_index + 1) == Sqlite.OK);
+        }
+    }
     
     // The only fields recognized in the PhotoRow are photo_id, dimensions,
     // filesize, timestamp, exposure_time, original_orientation, file_format,
@@ -272,7 +300,8 @@ public class PhotoTable : DatabaseTable {
         int res = db.prepare_v2(
             "UPDATE PhotoTable SET width = ?, height = ?, filesize = ?, timestamp = ?, "
             + "exposure_time = ?, orientation = ?, original_orientation = ?, md5 = ?, " 
-            + "exif_md5 = ?, thumbnail_md5 = ?, file_format = ?, title = ?, time_reimported = ? "
+            + "exif_md5 = ?, thumbnail_md5 = ?, file_format = ?, title = ?, time_reimported = ?, "
+            + "gps_latitude = ?, gps_longitude = ?, gps_scanned = ? "
             + "WHERE id = ?", -1, out stmt);
         assert(res == Sqlite.OK);
         
@@ -304,7 +333,10 @@ public class PhotoTable : DatabaseTable {
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(13, time_reimported);
         assert(res == Sqlite.OK);
-        res = stmt.bind_int64(14, row.photo_id.id);
+        bind_gps(stmt, 14, row);
+        res = stmt.bind_int(16, row.gps_scanned ? 1 : 0);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(17, row.photo_id.id);
         assert(res == Sqlite.OK);
         
         res = stmt.step();
@@ -390,7 +422,7 @@ public class PhotoTable : DatabaseTable {
             "SELECT filename, width, height, filesize, timestamp, exposure_time, orientation, "
             + "original_orientation, import_id, event_id, transformations, md5, thumbnail_md5, "
             + "exif_md5, time_created, flags, rating, file_format, title, backlinks, "
-            + "time_reimported, editable_id, metadata_dirty "
+            + "time_reimported, editable_id, metadata_dirty, gps_latitude, gps_longitude, gps_scanned "
             + "FROM PhotoTable WHERE id=?", 
             -1, out stmt);
         assert(res == Sqlite.OK);
@@ -425,8 +457,20 @@ public class PhotoTable : DatabaseTable {
         row.time_reimported = (time_t) stmt.column_int64(20);
         row.editable_id = BackingPhotoID(stmt.column_int64(21));
         row.metadata_dirty = stmt.column_int(22) != 0;
+        read_gps(stmt, 23, ref row);
         
         return row;
+    }
+
+    private static void read_gps(Sqlite.Statement stmt, int first_index, ref PhotoRow row) {
+        row.gps_scanned = stmt.column_int(first_index + 2) != 0;
+        row.gps_latitude = 0.0;
+        row.gps_longitude = 0.0;
+        if (stmt.column_type(first_index) != Sqlite.NULL
+            && stmt.column_type(first_index + 1) != Sqlite.NULL) {
+            row.gps_latitude = stmt.column_double(first_index);
+            row.gps_longitude = stmt.column_double(first_index + 1);
+        }
     }
     
     public Gee.ArrayList<PhotoRow?> get_all() {
@@ -437,6 +481,32 @@ public class PhotoTable : DatabaseTable {
     // a large library.  Trash filtering is applied by the caller from flags.
     public Gee.ArrayList<PhotoRow?> get_undated() {
         return get_all_with_clause("exposure_time = 0");
+    }
+
+    public Gee.ArrayList<PhotoRow?> get_unscanned_locations() {
+        return get_all_with_clause("gps_scanned = 0");
+    }
+
+    public bool set_location(PhotoID photo_id, bool scanned, double latitude, double longitude) {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2(
+            "UPDATE PhotoTable SET gps_scanned = ?, gps_latitude = ?, gps_longitude = ? WHERE id = ?",
+            -1, out stmt);
+        if (res != Sqlite.OK)
+            return false;
+
+        assert(stmt.bind_int(1, scanned ? 1 : 0) == Sqlite.OK);
+        double checked_lat = 0.0, checked_lon = 0.0;
+        if (scanned && GeoCoords.normalize(latitude, longitude, out checked_lat, out checked_lon)) {
+            assert(stmt.bind_double(2, checked_lat) == Sqlite.OK);
+            assert(stmt.bind_double(3, checked_lon) == Sqlite.OK);
+        } else {
+            assert(stmt.bind_null(2) == Sqlite.OK);
+            assert(stmt.bind_null(3) == Sqlite.OK);
+        }
+        assert(stmt.bind_int64(4, photo_id.id) == Sqlite.OK);
+
+        return stmt.step() == Sqlite.DONE;
     }
     
     private Gee.ArrayList<PhotoRow?> get_all_with_clause(string? where_clause) {
@@ -449,7 +519,8 @@ public class PhotoTable : DatabaseTable {
             "SELECT id, filename, width, height, filesize, timestamp, exposure_time, orientation, "
             + "original_orientation, import_id, event_id, md5, thumbnail_md5, "
             + "exif_md5, time_created, flags, rating, file_format, title, backlinks, time_reimported, "
-            + "editable_id, metadata_dirty FROM PhotoTable";
+            + "editable_id, metadata_dirty, gps_latitude, gps_longitude, gps_scanned "
+            + "FROM PhotoTable";
         if (where_clause != null)
             sql += " WHERE " + where_clause;
         
@@ -483,6 +554,7 @@ public class PhotoTable : DatabaseTable {
             row.time_reimported = (time_t) stmt.column_int64(20);
             row.editable_id = BackingPhotoID(stmt.column_int64(21));
             row.metadata_dirty = stmt.column_int(22) != 0;
+            read_gps(stmt, 23, ref row);
             
             all.add(row);
         }
@@ -500,8 +572,8 @@ public class PhotoTable : DatabaseTable {
         int res = db.prepare_v2("INSERT INTO PhotoTable (filename, width, height, filesize, "
             + "timestamp, exposure_time, orientation, original_orientation, import_id, event_id, "
             + "transformations, md5, thumbnail_md5, exif_md5, time_created, flags, rating, "
-            + "file_format, title, editable_id) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            + "file_format, title, editable_id, gps_latitude, gps_longitude, gps_scanned) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             -1, out stmt);
         assert(res == Sqlite.OK);
         
@@ -544,6 +616,9 @@ public class PhotoTable : DatabaseTable {
         res = stmt.bind_text(19, original.title);
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(20, editable_id.id);
+        assert(res == Sqlite.OK);
+        bind_gps(stmt, 21, original);
+        res = stmt.bind_int(23, original.gps_scanned ? 1 : 0);
         assert(res == Sqlite.OK);
         
         res = stmt.step();
