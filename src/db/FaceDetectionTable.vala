@@ -245,14 +245,20 @@ public class FaceDetectionTable : DatabaseTable {
     public Gee.ArrayList<FaceDetectionRow> get_suggestions() {
         Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
         
-        string query = "SELECT %s FROM FaceDetectionTable f "
+        // Never pass a runtime SQL fragment through printf: blocked-folder
+        // patterns contain LIKE "%" wildcards, which printf would consume as
+        // format directives.
+        string query = "SELECT " + FACE_COLUMNS_F + " FROM FaceDetectionTable f "
             + "JOIN PhotoTable ph ON ph.id=f.photo_id "
             + "WHERE f.suggested_person_id >= 0 AND f.person_id IS NULL AND "
             + PersonTable.photo_available_condition()
             + " ORDER BY f.suggested_person_id, f.suggestion_score DESC, f.id";
         Sqlite.Statement stmt;
-        int res = db.prepare_v2(query.printf(FACE_COLUMNS_F), -1, out stmt);
-        assert(res == Sqlite.OK);
+        int res = db.prepare_v2(query, -1, out stmt);
+        if (res != Sqlite.OK) {
+            GLib.warning("FaceDetectionTable.get_suggestions: %d (%s)", res, db.errmsg());
+            return rows;
+        }
         
         while ((res = stmt.step()) == Sqlite.ROW)
             rows.add(row_from_statement(stmt));
@@ -263,14 +269,18 @@ public class FaceDetectionTable : DatabaseTable {
     public Gee.ArrayList<FaceDetectionRow> get_suggestions_for_person(int64 person_id) {
         Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
         
-        string query = "SELECT %s FROM FaceDetectionTable f "
+        string query = "SELECT " + FACE_COLUMNS_F + " FROM FaceDetectionTable f "
             + "JOIN PhotoTable ph ON ph.id=f.photo_id "
             + "WHERE f.suggested_person_id=? AND f.person_id IS NULL AND "
             + PersonTable.photo_available_condition()
             + " ORDER BY f.suggestion_score DESC, f.id";
         Sqlite.Statement stmt;
-        int res = db.prepare_v2(query.printf(FACE_COLUMNS_F), -1, out stmt);
-        assert(res == Sqlite.OK);
+        int res = db.prepare_v2(query, -1, out stmt);
+        if (res != Sqlite.OK) {
+            GLib.warning("FaceDetectionTable.get_suggestions_for_person: %d (%s)", res,
+                db.errmsg());
+            return rows;
+        }
         res = stmt.bind_int64(1, person_id);
         assert(res == Sqlite.OK);
         
@@ -309,13 +319,17 @@ public class FaceDetectionTable : DatabaseTable {
     public Gee.ArrayList<FaceDetectionRow> get_available_for_person(int64 person_id) {
         Gee.ArrayList<FaceDetectionRow> rows = new Gee.ArrayList<FaceDetectionRow>();
 
-        string query = "SELECT %s FROM FaceDetectionTable f "
+        string query = "SELECT " + FACE_COLUMNS_F + " FROM FaceDetectionTable f "
             + "JOIN PhotoTable ph ON ph.id=f.photo_id "
             + "WHERE f.person_id=? AND " + PersonTable.photo_available_condition()
             + " ORDER BY f.id";
         Sqlite.Statement stmt;
-        int res = db.prepare_v2(query.printf(FACE_COLUMNS_F), -1, out stmt);
-        assert(res == Sqlite.OK);
+        int res = db.prepare_v2(query, -1, out stmt);
+        if (res != Sqlite.OK) {
+            GLib.warning("FaceDetectionTable.get_available_for_person: %d (%s)", res,
+                db.errmsg());
+            return rows;
+        }
         res = stmt.bind_int64(1, person_id);
         assert(res == Sqlite.OK);
 
@@ -323,6 +337,32 @@ public class FaceDetectionTable : DatabaseTable {
             rows.add(row_from_statement(stmt));
 
         return rows;
+    }
+
+    /**
+     * Distinct photo ids for a person that pass the same availability
+     * predicate as get_available_for_person(), ordered by photo id.
+     */
+    public int64[] get_available_photo_ids_for_person(int64 person_id) {
+        int64[] ids = new int64[0];
+        string query = "SELECT DISTINCT f.photo_id FROM FaceDetectionTable f "
+            + "JOIN PhotoTable ph ON ph.id=f.photo_id "
+            + "WHERE f.person_id=? AND " + PersonTable.photo_available_condition()
+            + " ORDER BY f.photo_id";
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2(query, -1, out stmt);
+        if (res != Sqlite.OK) {
+            GLib.warning("FaceDetectionTable.get_available_photo_ids_for_person: %d (%s)",
+                res, db.errmsg());
+            return ids;
+        }
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+
+        while ((res = stmt.step()) == Sqlite.ROW)
+            ids += stmt.column_int64(0);
+
+        return ids;
     }
 
     /**
@@ -393,8 +433,8 @@ public class FaceDetectionTable : DatabaseTable {
             new Gee.HashMap<int64?, FaceDetectionRow>(Int64Keys.hash,
                 Int64Keys.equal);
 
-        string query = "SELECT %s FROM ("
-            + "SELECT %s, ROW_NUMBER() OVER (PARTITION BY f.person_id "
+        string query = "SELECT " + FACE_COLUMNS + " FROM ("
+            + "SELECT " + FACE_COLUMNS_F + ", ROW_NUMBER() OVER (PARTITION BY f.person_id "
             + "ORDER BY (CASE WHEN f.id=p.cover_face_id THEN 0 ELSE 1 END), "
             + "f.quality DESC, f.confidence DESC, f.id) AS cover_rank "
             + "FROM FaceDetectionTable f "
@@ -404,10 +444,9 @@ public class FaceDetectionTable : DatabaseTable {
             + PersonTable.photo_available_condition()
             + ") WHERE cover_rank=1";
         Sqlite.Statement stmt;
-        int res = db.prepare_v2(query.printf(FACE_COLUMNS, FACE_COLUMNS_F), -1,
-            out stmt);
+        int res = db.prepare_v2(query, -1, out stmt);
         if (res != Sqlite.OK) {
-            GLib.warning("FaceDetectionTable.get_cover_faces: %d", res);
+            GLib.warning("FaceDetectionTable.get_cover_faces: %d (%s)", res, db.errmsg());
 
             return covers;
         }

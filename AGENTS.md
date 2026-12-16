@@ -229,6 +229,10 @@ entry units.
 - Database writes normally happen on the GTK main thread. Background jobs
   should return data and persist it from their completion callback, not from
   the worker thread.
+- Never pass a runtime SQL fragment to Vala's `.printf()` as the format
+  string: blocked-folder predicates contain LIKE `%` wildcards, which printf
+  consumes as format directives (this once broke People covers and crashed
+  person pages).  Concatenate fragments or printf only static templates.
 - Never destroy a user's library to work around a schema mistake. Add a
   migration or an `ensure_column` call.
 - The catalogue runs in SQLite WAL mode with `synchronous=NORMAL`
@@ -576,7 +580,9 @@ repository only contains the host side and the SDK.  In short:
   NaN and out-of-range values are rejected) and `gps_scanned`. `PhotoRow` loads
   and copies them, import/reimport fills them, and duplicate copies preserve
   them. `LocationIndexer` (`src/library/LocationIndexer.vala`) backfills old
-  photos on a worker; database writes return to the GTK loop via `Idle`.
+  photos on a worker; results are written on low-priority GTK idles in small
+  batched transactions with bounded queue backpressure, and the scan stops
+  when the plugin view is destroyed or the app shuts down.
 - `Spit.Views.HostInterface` (interface version 4) exposes
   `get_geotagged_photos()` (available photos only: not trashed/offline/RAW or
   in a blocked folder), `start_location_scan()`,

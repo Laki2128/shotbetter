@@ -39,36 +39,35 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
         Gee.ArrayList<Spit.Views.PersonSummary> people =
             new Gee.ArrayList<Spit.Views.PersonSummary>();
         
-        // Process any leftovers from an interrupted scan or a previous
-        // version.  This is a no-op when every face is already settled.
-        try {
-            Analysis.FaceClusterer.recluster();
-        } catch (DatabaseError err) {
-            warning("Unable to cluster faces: %s", err.message);
-        }
-        
-        foreach (PersonRow person in PersonTable.get_instance().get_all()) {
+        Gee.HashMap<int64?, FaceDetectionRow> covers =
+            FaceDetectionTable.get_instance().get_cover_faces();
+        foreach (PersonRow person in PersonTable.get_instance().get_people()) {
             if (person.face_count <= 0)
                 continue;
             
+            FaceDetectionRow? cover = covers.has_key(person.id)
+                ? covers.get(person.id) : null;
+            int64 cover_face_id = (cover != null) ? cover.id : -1;
             people.add(new Spit.Views.PersonSummary(person.id, person.name,
-                person.cover_face_id, person.face_count));
+                cover_face_id, person.face_count));
         }
         
         return people.to_array();
     }
     
     public int64[] get_person_photo_ids(int64 person_id) {
-        return FaceTable.get_instance().get_photo_ids_for_person(person_id);
+        return FaceDetectionTable.get_instance().get_available_photo_ids_for_person(
+            person_id);
     }
     
     public Gdk.Pixbuf? get_face_thumbnail(int64 face_id, int size) {
-        FaceRow? face = FaceTable.get_instance().get(face_id);
-        if (face == null)
+        FaceDetectionRow? face = FaceDetectionTable.get_instance().get(face_id);
+        if (face == null || face.state == FaceState.REJECTED)
             return null;
         
-        LibraryPhoto photo = LibraryPhoto.global.fetch(PhotoID(face.photo_id));
-        if (photo == null)
+        LibraryPhoto? photo = LibraryPhoto.global.fetch(PhotoID(face.photo_id));
+        if (photo == null || photo.is_trashed() || photo.is_offline()
+            || photo.get_file_format() == PhotoFileFormat.RAW)
             return null;
         
         try {
@@ -130,32 +129,27 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
     
     public void rename_person(int64 person_id, string? name) {
         try {
-            PersonTable.get_instance().rename(person_id, name);
+            string? cleaned = (name != null && name.strip() != "")
+                ? name.strip() : null;
+            PersonTable.get_instance().set_name(person_id, cleaned);
             Analysis.FaceIndexer.get_instance().changed();
+            People.Notifier.get_instance().changed();
         } catch (DatabaseError err) {
             warning("Unable to rename person: %s", err.message);
         }
     }
     
     public void merge_people(int64 target_person_id, int64 source_person_id) {
-        try {
-            PersonTable.get_instance().merge(target_person_id, source_person_id);
-            Analysis.FaceIndexer.get_instance().changed();
-        } catch (DatabaseError err) {
-            warning("Unable to merge people: %s", err.message);
-        }
+        AppWindow.get_command_manager().execute(new People.MergePeopleCommand(
+            target_person_id, source_person_id));
     }
     
     public void delete_person(int64 person_id) {
-        try {
-            // Forget only removes the named/generated person from the list.
-            // Its faces stay in FaceTable, unassigned, and the photos remain
-            // untouched in the library.
-            PersonTable.get_instance().delete_person(person_id, false);
-            Analysis.FaceIndexer.get_instance().changed();
-        } catch (DatabaseError err) {
-            warning("Unable to forget person: %s", err.message);
-        }
+        // Unassign the person's faces and remove the person row; the photos
+        // remain untouched in the library.  The command is undoable and
+        // updates the new FaceDetectionTable-based pipeline.
+        AppWindow.get_command_manager().execute(new People.DeletePersonCommand(
+            person_id));
     }
     
     public void open_photo(int64 photo_id) {
@@ -385,6 +379,13 @@ public class PluginViewPage : Page, SearchablePage {
     
     public override SearchViewFilter get_search_view_filter() {
         return search_filter;
+    }
+
+    public override void destroy() {
+        // Map views can start the background location indexer; stop it when
+        // the page goes away so a destroyed view cannot receive stale writes.
+        LocationIndexer.get_instance().stop();
+        base.destroy();
     }
     
     protected override void init_collect_ui_filenames(Gee.List<string> ui_filenames) {

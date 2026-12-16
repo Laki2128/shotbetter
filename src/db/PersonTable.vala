@@ -97,42 +97,17 @@ public class PersonTable : DatabaseTable {
         return instance;
     }
     
+    /**
+     * People against the current FaceDetectionTable/photo-availability view.
+     * Kept as the legacy entry point for plugin hosts and older callers; new
+     * code should prefer get_people()/get_person().
+     */
     public Gee.ArrayList<PersonRow> get_all(bool include_hidden = false) {
-        Gee.ArrayList<PersonRow> people = new Gee.ArrayList<PersonRow>();
-        
-        string query = "SELECT p.id, p.name, p.face_count, p.centroid, "
-            + "p.time_created, p.time_updated, "
-            + "(SELECT COUNT(*) FROM FaceTable f WHERE f.person_id=p.id), "
-            + "(SELECT f.id FROM FaceTable f WHERE f.person_id=p.id "
-            + " ORDER BY f.quality DESC, f.confidence DESC, f.id LIMIT 1), "
-            + "p.hidden FROM PersonTable p";
-        if (!include_hidden)
-            query += " WHERE p.hidden=0";
-        query += " ORDER BY p.name IS NULL, p.name COLLATE NOCASE, p.id";
-        
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2(query, -1, out stmt);
-        assert(res == Sqlite.OK);
-        
-        while ((res = stmt.step()) == Sqlite.ROW)
-            people.add(row_from_statement(stmt));
-        
-        return people;
+        return get_people(include_hidden);
     }
     
     public PersonRow? get(int64 person_id) {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT p.id, p.name, p.face_count, p.centroid, "
-            + "p.time_created, p.time_updated, "
-            + "(SELECT COUNT(*) FROM FaceTable f WHERE f.person_id=p.id), "
-            + "(SELECT f.id FROM FaceTable f WHERE f.person_id=p.id "
-            + " ORDER BY f.quality DESC, f.confidence DESC, f.id LIMIT 1), "
-            + "p.hidden FROM PersonTable p WHERE p.id=?", -1, out stmt);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(1, person_id);
-        assert(res == Sqlite.OK);
-        
-        return (stmt.step() == Sqlite.ROW) ? row_from_statement(stmt) : null;
+        return get_person(person_id);
     }
     
     /**
@@ -146,7 +121,7 @@ public class PersonTable : DatabaseTable {
         
         PersonRow? best = null;
         double best_score = -2.0;
-        foreach (PersonRow person in get_all(true)) {
+        foreach (PersonRow person in get_stored_all(true)) {
             if (person.centroid.length != embedding.length || person.face_count <= 0)
                 continue;
             
@@ -237,7 +212,7 @@ public class PersonTable : DatabaseTable {
      */
     public void add_existing_face(int64 person_id, double[] embedding)
         throws DatabaseError {
-        PersonRow? person = get(person_id);
+        PersonRow? person = get_stored(person_id);
         if (person == null)
             return;
         
@@ -254,7 +229,7 @@ public class PersonTable : DatabaseTable {
     
     public void unassign_face(int64 person_id, double[] embedding) throws DatabaseError {
         invalidate_names_cache();
-        PersonRow? person = get(person_id);
+        PersonRow? person = get_stored(person_id);
         if (person == null)
             return;
         
@@ -306,8 +281,8 @@ public class PersonTable : DatabaseTable {
             return;
         
         invalidate_names_cache();
-        PersonRow? target = get(target_id);
-        PersonRow? source = get(source_id);
+        PersonRow? target = get_stored(target_id);
+        PersonRow? source = get_stored(source_id);
         if (target == null || source == null)
             return;
         
@@ -414,7 +389,8 @@ public class PersonTable : DatabaseTable {
             + "(SELECT COUNT(*) FROM FaceDetectionTable f WHERE f.person_id=p.id), "
             + "(SELECT COUNT(DISTINCT f.photo_id) FROM FaceDetectionTable f "
             + "JOIN PhotoTable ph ON ph.id=f.photo_id "
-            + "WHERE f.person_id=p.id AND " + photo_available_condition() + ")";
+            + "WHERE f.person_id=p.id AND " + photo_available_condition() + "), "
+            + "p.centroid, p.time_updated";
     }
     
     public Gee.ArrayList<PersonRow> get_people(bool include_hidden = false) {
@@ -668,6 +644,8 @@ public class PersonTable : DatabaseTable {
         person.time_created = person.created_at;
         person.face_count = stmt.column_int(5);
         person.photo_count = stmt.column_int(6);
+        person.centroid = FaceTable.decode_embedding(stmt.column_text(7));
+        person.time_updated = (time_t) stmt.column_int64(8);
         
         return person;
     }
@@ -691,17 +669,53 @@ public class PersonTable : DatabaseTable {
             throw_error("PersonTable.update_centroid", res);
     }
     
-    private static PersonRow row_from_statement(Sqlite.Statement stmt) {
+    // Legacy FaceTable/centroid helpers still use the centroid and count
+    // columns stored on PersonTable itself; those rows are not the canonical
+    // photo-availability view used by the People UI.
+    private const string STORED_PERSON_COLUMNS = "p.id, p.name, p.hidden, "
+        + "p.cover_face_id, COALESCE(p.created_at, p.time_created), "
+        + "p.face_count, p.centroid, p.time_updated";
+
+    private Gee.ArrayList<PersonRow> get_stored_all(bool include_hidden = false) {
+        Gee.ArrayList<PersonRow> people = new Gee.ArrayList<PersonRow>();
+        string query = "SELECT " + STORED_PERSON_COLUMNS + " FROM PersonTable p";
+        if (!include_hidden)
+            query += " WHERE p.hidden=0";
+        query += " ORDER BY p.name IS NULL, p.name COLLATE NOCASE, p.id";
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2(query, -1, out stmt);
+        if (res != Sqlite.OK) {
+            GLib.warning("PersonTable.get_stored_all: %d (%s)", res, db.errmsg());
+            return people;
+        }
+        while ((res = stmt.step()) == Sqlite.ROW)
+            people.add(stored_row_from_statement(stmt));
+        return people;
+    }
+
+    private PersonRow? get_stored(int64 person_id) {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT " + STORED_PERSON_COLUMNS
+            + " FROM PersonTable p WHERE p.id=?", -1, out stmt);
+        if (res != Sqlite.OK)
+            return null;
+        res = stmt.bind_int64(1, person_id);
+        assert(res == Sqlite.OK);
+        return (stmt.step() == Sqlite.ROW) ? stored_row_from_statement(stmt) : null;
+    }
+
+    private static PersonRow stored_row_from_statement(Sqlite.Statement stmt) {
         PersonRow person = new PersonRow();
         person.id = stmt.column_int64(0);
         person.name = stmt.column_text(1);
-        person.face_count = stmt.column_int(6);
-        person.cover_face_id = stmt.column_int64(7);
-        person.hidden = stmt.column_int(8) != 0;
-        person.centroid = FaceTable.decode_embedding(stmt.column_text(3));
-        person.time_created = (time_t) stmt.column_int64(4);
-        person.time_updated = (time_t) stmt.column_int64(5);
-        
+        person.hidden = stmt.column_int(2) != 0;
+        person.cover_face_id = stmt.column_type(3) == Sqlite.NULL
+            ? -1 : stmt.column_int64(3);
+        person.created_at = (time_t) stmt.column_int64(4);
+        person.time_created = person.created_at;
+        person.face_count = stmt.column_int(5);
+        person.centroid = FaceTable.decode_embedding(stmt.column_text(6));
+        person.time_updated = (time_t) stmt.column_int64(7);
         return person;
     }
     

@@ -33,6 +33,7 @@ public void init() throws Error {
 }
 
 public void terminate() {
+    LocationIndexer.get_instance().stop();
     Library.TrashSidebarEntry.terminate();
 }
 

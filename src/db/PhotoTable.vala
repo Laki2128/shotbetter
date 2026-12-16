@@ -142,6 +142,22 @@ public struct PhotoRow {
     }
 }
 
+/**
+ * One location result from a background metadata scan.  The indexer queues
+ * these and applies them on the GTK loop in batches.
+ */
+public class LocationUpdate : Object {
+    public PhotoID photo_id;
+    public double latitude;
+    public double longitude;
+
+    public LocationUpdate(PhotoID photo_id, double latitude, double longitude) {
+        this.photo_id = photo_id;
+        this.latitude = latitude;
+        this.longitude = longitude;
+    }
+}
+
 public class PhotoTable : DatabaseTable {
     private static PhotoTable instance = null;
     
@@ -507,6 +523,50 @@ public class PhotoTable : DatabaseTable {
         assert(stmt.bind_int64(4, photo_id.id) == Sqlite.OK);
 
         return stmt.step() == Sqlite.DONE;
+    }
+
+    /**
+     * Applies a batch of location results in one transaction.  Must run on the
+     * GTK loop like every other catalogue write.
+     */
+    public bool set_locations(LocationUpdate[] updates) {
+        if (updates.length == 0)
+            return true;
+
+        DatabaseTable.begin_transaction();
+        bool ok = true;
+        foreach (LocationUpdate update in updates) {
+            if (!set_location(update.photo_id, true, update.latitude,
+                    update.longitude)) {
+                ok = false;
+                break;
+            }
+        }
+
+        if (!ok) {
+            try {
+                DatabaseTable.rollback_transaction();
+            } catch (DatabaseError err) {
+                GLib.warning("Unable to roll back photo location update: %s",
+                    err.message);
+            }
+            return false;
+        }
+
+        try {
+            DatabaseTable.commit_transaction();
+        } catch (DatabaseError err) {
+            GLib.warning("Unable to store photo locations: %s", err.message);
+            try {
+                DatabaseTable.rollback_transaction();
+            } catch (DatabaseError rollback_err) {
+                GLib.warning("Unable to roll back photo location update: %s",
+                    rollback_err.message);
+            }
+            return false;
+        }
+
+        return true;
     }
     
     private Gee.ArrayList<PhotoRow?> get_all_with_clause(string? where_clause) {

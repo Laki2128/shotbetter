@@ -4,15 +4,40 @@
  * (version 2.1 or later).  See the COPYING file in this distribution.
  */
 
+private class LocationScanTask : Object {
+    public PhotoID photo_id;
+    public string filepath;
+
+    public LocationScanTask(PhotoID photo_id, string filepath) {
+        this.photo_id = photo_id;
+        this.filepath = filepath;
+    }
+}
+
+private class LocationScanState : Object {
+    public GLib.Mutex mutex = new GLib.Mutex();
+    public GLib.Cond cond = new GLib.Cond();
+    public bool cancelled = false;
+    public bool worker_finished = false;
+    public bool dispatch_scheduled = false;
+    public Gee.ArrayList<LocationUpdate> queue =
+        new Gee.ArrayList<LocationUpdate>();
+}
+
 /**
  * One-shot background scan for photos whose GPS metadata has not been read
- * yet.  Metadata is read on a worker; every catalogue write is scheduled back
- * onto the GTK loop.
+ * yet.  Metadata is read on a worker; catalogue writes are coalesced into
+ * small transactions on the low-priority GTK idle loop.  The worker throttles
+ * itself when the pending queue is full, so opening the map cannot flood the
+ * main loop or run ahead of the UI by the whole library.
  */
 public class LocationIndexer : Object {
+    private const int WRITE_BATCH_SIZE = 64;
+    private const int MAX_QUEUED_UPDATES = 256;
+
     private static LocationIndexer? instance = null;
 
-    private bool running = false;
+    private LocationScanState? active_scan = null;
     private int remaining = 0;
 
     private LocationIndexer() {
@@ -26,7 +51,7 @@ public class LocationIndexer : Object {
     }
 
     public bool is_running() {
-        return running;
+        return active_scan != null;
     }
 
     public int get_remaining() {
@@ -34,7 +59,7 @@ public class LocationIndexer : Object {
     }
 
     public void start() {
-        if (running)
+        if (active_scan != null)
             return;
 
         Gee.ArrayList<PhotoRow?> rows = PhotoTable.get_instance().get_unscanned_locations();
@@ -43,81 +68,194 @@ public class LocationIndexer : Object {
             return;
         }
 
-        // Keep only available, non-RAW rows and mark the rest as settled so
-        // the scan does not return to them on every page visit.
-        PhotoRow[] pending = new PhotoRow[0];
+        // Keep only available, non-RAW rows and settle the rest in one batch
+        // so the scan does not return to them on every page visit.
+        Gee.ArrayList<LocationScanTask> tasks = new Gee.ArrayList<LocationScanTask>();
+        Gee.ArrayList<LocationUpdate> skipped = new Gee.ArrayList<LocationUpdate>();
         Config config = Config.get_instance();
         foreach (PhotoRow? row in rows) {
             if (row == null)
                 continue;
 
+            string path = row.master.filepath ?? "";
             bool skip = row.master.file_format == PhotoFileFormat.RAW
                 || LibraryPhoto.is_trashed_flags(row.flags)
                 || LibraryPhoto.is_offline_flags(row.flags)
-                || config.is_file_blocked(File.new_for_path(row.master.filepath));
+                || is_string_empty(path)
+                || config.is_file_blocked(File.new_for_path(path));
 
             if (skip) {
-                PhotoTable.get_instance().set_location(row.photo_id, true, 0.0, 0.0);
+                skipped.add(new LocationUpdate(row.photo_id, 0.0, 0.0));
                 continue;
             }
 
-            pending += row;
+            tasks.add(new LocationScanTask(row.photo_id, path));
         }
 
-        remaining = pending.length;
-        if (pending.length == 0)
+        if (skipped.size > 0
+            && !PhotoTable.get_instance().set_locations(skipped.to_array()))
+            warning("Unable to mark %d skipped photos as location-scanned", skipped.size);
+
+        remaining = tasks.size;
+        if (tasks.size == 0)
             return;
 
-        running = true;
-        int total = pending.length;
+        LocationScanState scan = new LocationScanState();
+        active_scan = scan;
+        LocationScanTask[] task_array = tasks.to_array();
+        int total = task_array.length;
 
         new Thread<void*>("shotbetter-location-scan", () => {
-            for (int i = 0; i < pending.length; i++) {
-                PhotoRow row = pending[i];
-                bool has_location = false;
-                bool scanned = true;
-                double latitude = 0.0;
-                double longitude = 0.0;
-
-                try {
-                    File file = File.new_for_path(row.master.filepath);
-                    PhotoFileInterrogator interrogator = new PhotoFileInterrogator(
-                        file, PhotoFileSniffer.Options.NO_MD5);
-                    interrogator.interrogate();
-                    DetectedPhotoInformation? detected =
-                        interrogator.get_detected_photo_information();
-                    if (detected != null && detected.metadata != null) {
-                        has_location = detected.metadata.get_gps_coordinates(
-                            out latitude, out longitude);
-                    }
-                } catch (Error err) {
-                    // Do not retry unreadable files on every map visit.  A
-                    // reimport fills the location fields again.
-                    scanned = true;
-                }
-
-                PhotoID photo_id = row.photo_id;
-                bool apply = scanned;
-                bool location = has_location;
-                double lat = latitude;
-                double lon = longitude;
-
-                Idle.add(() => {
-                    if (apply)
-                        PhotoTable.get_instance().set_location(photo_id, true,
-                            location ? lat : 0.0, location ? lon : 0.0);
-
-                    remaining = int.max(0, remaining - 1);
-                    if (remaining == 0)
-                        running = false;
-
-                    return false;
-                });
-            }
-
+            scan_worker(scan, task_array);
             return null;
         });
 
         debug("Location scan started for %d photos", total);
+    }
+
+    /**
+     * Stops the active scan.  In-flight results and queued idle callbacks are
+     * discarded; the worker wakes if it was throttled and exits on its own.
+     */
+    public void stop() {
+        LocationScanState? scan = active_scan;
+        active_scan = null;
+        remaining = 0;
+        if (scan == null)
+            return;
+
+        scan.mutex.lock();
+        scan.cancelled = true;
+        scan.queue.clear();
+        scan.dispatch_scheduled = false;
+        scan.cond.broadcast();
+        scan.mutex.unlock();
+    }
+
+    private void scan_worker(LocationScanState scan, LocationScanTask[] tasks) {
+        for (int i = 0; i < tasks.length; i++) {
+            if (is_cancelled(scan)) {
+                finish_scan(scan);
+                return;
+            }
+
+            LocationScanTask task = tasks[i];
+            bool has_location = false;
+            double latitude = 0.0;
+            double longitude = 0.0;
+
+            try {
+                File file = File.new_for_path(task.filepath);
+                PhotoFileInterrogator interrogator = new PhotoFileInterrogator(
+                    file, PhotoFileSniffer.Options.NO_MD5);
+                interrogator.interrogate();
+                DetectedPhotoInformation? detected =
+                    interrogator.get_detected_photo_information();
+                if (detected != null && detected.metadata != null) {
+                    has_location = detected.metadata.get_gps_coordinates(
+                        out latitude, out longitude);
+                }
+            } catch (Error err) {
+                // Unreadable files are marked scanned with no location so a
+                // later map visit does not retry them forever.  A reimport
+                // clears and refills the location fields.
+                has_location = false;
+            }
+
+            if (is_cancelled(scan)) {
+                finish_scan(scan);
+                return;
+            }
+
+            enqueue_update(scan, new LocationUpdate(task.photo_id,
+                has_location ? latitude : 0.0, has_location ? longitude : 0.0));
+        }
+
+        finish_scan(scan);
+    }
+
+    private bool is_cancelled(LocationScanState scan) {
+        scan.mutex.lock();
+        bool cancelled = scan.cancelled;
+        scan.mutex.unlock();
+
+        return cancelled;
+    }
+
+    private void enqueue_update(LocationScanState scan, LocationUpdate update) {
+        bool schedule = false;
+        scan.mutex.lock();
+        while (!scan.cancelled && scan.queue.size >= MAX_QUEUED_UPDATES)
+            scan.cond.wait(scan.mutex);
+        if (!scan.cancelled) {
+            scan.queue.add(update);
+            if (!scan.dispatch_scheduled) {
+                scan.dispatch_scheduled = true;
+                schedule = true;
+            }
+        }
+        scan.mutex.unlock();
+
+        if (schedule)
+            Idle.add_full(Priority.LOW, () => on_flush_batch(scan));
+    }
+
+    private void finish_scan(LocationScanState scan) {
+        bool schedule = false;
+        scan.mutex.lock();
+        scan.worker_finished = true;
+        if (!scan.cancelled && !scan.dispatch_scheduled) {
+            scan.dispatch_scheduled = true;
+            schedule = true;
+        }
+        scan.cond.broadcast();
+        scan.mutex.unlock();
+
+        if (schedule)
+            Idle.add_full(Priority.LOW, () => on_flush_batch(scan));
+    }
+
+    private bool on_flush_batch(LocationScanState scan) {
+        // Runs on the GTK loop.
+        if (active_scan != scan)
+            return false;
+
+        LocationUpdate[] batch = new LocationUpdate[0];
+        bool schedule_next = false;
+        bool finished = false;
+        scan.mutex.lock();
+        if (scan.cancelled) {
+            scan.mutex.unlock();
+            return false;
+        }
+
+        scan.dispatch_scheduled = false;
+        int take = int.min(scan.queue.size, WRITE_BATCH_SIZE);
+        for (int i = 0; i < take; i++)
+            batch += scan.queue.get(i);
+        for (int i = 0; i < take; i++)
+            scan.queue.remove_at(0);
+
+        if (scan.queue.size > 0) {
+            scan.dispatch_scheduled = true;
+            schedule_next = true;
+        }
+        finished = scan.worker_finished && scan.queue.size == 0;
+        scan.cond.broadcast();
+        scan.mutex.unlock();
+
+        if (batch.length > 0) {
+            PhotoTable.get_instance().set_locations(batch);
+            remaining = int.max(0, remaining - batch.length);
+        }
+
+        if (finished) {
+            active_scan = null;
+            remaining = 0;
+        } else if (schedule_next) {
+            Idle.add_full(Priority.LOW, () => on_flush_batch(scan));
+        }
+
+        return false;
     }
 }
