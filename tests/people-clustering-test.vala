@@ -117,12 +117,30 @@ private void test_photo_and_face_membership() {
     check(cluster.face_ids.size == 2, "membership: face ids are retained");
 }
 
+private void test_blocked_folder_sql_escaping() {
+    Gee.ArrayList<string> folders = new Gee.ArrayList<string>();
+    folders.add("/home/user/Pictures/Tax 100%_stuff/");
+    folders.add("/home/user/O'Brien's photos");
+    string condition = BlockedFolderPaths.sql_condition("ph.filename", folders);
+    check(condition.contains("!= '/home/user/Pictures/Tax 100%_stuff'"),
+        "blocked folders: trailing slash is stripped");
+    check(condition.contains(
+        "NOT LIKE '/home/user/Pictures/Tax 100\\%\\_stuff/%' ESCAPE '\\'"),
+        "blocked folders: LIKE wildcards and slash boundary are escaped");
+    check(condition.contains("!= '/home/user/O''Brien''s photos'"),
+        "blocked folders: single quotes are SQL escaped");
+    check(condition.contains(
+        "NOT LIKE '/home/user/O''Brien''s photos/%' ESCAPE '\\'"),
+        "blocked folders: directory prefix pattern is generated");
+}
+
 private int main(string[] args) {
     test_diffuse_centroid_is_not_enough();
     test_bridge_chain_is_not_chained();
     test_weighted_sum();
     test_cross_cluster_similarity();
     test_photo_and_face_membership();
+    test_blocked_folder_sql_escaping();
 
     stdout.printf("\n%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

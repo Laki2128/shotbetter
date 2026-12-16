@@ -41,3 +41,39 @@ public class Int64Keys {
     }
 #endif
 }
+
+/**
+ * Pure SQL fragment builder for excluding blocked folders from photo queries.
+ * Kept in Util so the escaping and path-boundary rules can be unit tested
+ * without GTK or the configuration store.
+ */
+public class BlockedFolderPaths : Object {
+    private static string sql_quote_literal(string value) {
+        return "'" + value.replace("'", "''") + "'";
+    }
+
+    private static string sql_escape_like(string value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    public static string sql_condition(string filename_expression,
+        Gee.List<string> folders) {
+        StringBuilder condition = new StringBuilder();
+        foreach (string folder in folders) {
+            string path = folder.strip();
+            while (path.length > 1 && path.has_suffix("/"))
+                path = path.substring(0, path.length - 1);
+            if (path == "")
+                continue;
+
+            string quoted_path = sql_quote_literal(path);
+            string pattern = sql_quote_literal(sql_escape_like(path) + "/%");
+            condition.append_printf(" AND COALESCE(%s, '') != %s",
+                filename_expression, quoted_path);
+            condition.append_printf(" AND COALESCE(%s, '') NOT LIKE %s ESCAPE '\\'",
+                filename_expression, pattern);
+        }
+
+        return condition.str;
+    }
+}

@@ -222,7 +222,7 @@ public class FaceDetectionTable : DatabaseTable {
             + "WHERE f.suggested_person_id >= 0 AND f.person_id IS NULL AND ";
         if (!include_hidden)
             query += "p.hidden=0 AND ";
-        query += PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION
+        query += PersonTable.photo_available_condition()
             + " GROUP BY f.suggested_person_id";
 
         Sqlite.Statement stmt;
@@ -248,7 +248,7 @@ public class FaceDetectionTable : DatabaseTable {
         string query = "SELECT %s FROM FaceDetectionTable f "
             + "JOIN PhotoTable ph ON ph.id=f.photo_id "
             + "WHERE f.suggested_person_id >= 0 AND f.person_id IS NULL AND "
-            + PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION
+            + PersonTable.photo_available_condition()
             + " ORDER BY f.suggested_person_id, f.suggestion_score DESC, f.id";
         Sqlite.Statement stmt;
         int res = db.prepare_v2(query.printf(FACE_COLUMNS_F), -1, out stmt);
@@ -266,7 +266,7 @@ public class FaceDetectionTable : DatabaseTable {
         string query = "SELECT %s FROM FaceDetectionTable f "
             + "JOIN PhotoTable ph ON ph.id=f.photo_id "
             + "WHERE f.suggested_person_id=? AND f.person_id IS NULL AND "
-            + PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION
+            + PersonTable.photo_available_condition()
             + " ORDER BY f.suggestion_score DESC, f.id";
         Sqlite.Statement stmt;
         int res = db.prepare_v2(query.printf(FACE_COLUMNS_F), -1, out stmt);
@@ -311,7 +311,7 @@ public class FaceDetectionTable : DatabaseTable {
 
         string query = "SELECT %s FROM FaceDetectionTable f "
             + "JOIN PhotoTable ph ON ph.id=f.photo_id "
-            + "WHERE f.person_id=? AND " + PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION
+            + "WHERE f.person_id=? AND " + PersonTable.photo_available_condition()
             + " ORDER BY f.id";
         Sqlite.Statement stmt;
         int res = db.prepare_v2(query.printf(FACE_COLUMNS_F), -1, out stmt);
@@ -401,7 +401,7 @@ public class FaceDetectionTable : DatabaseTable {
             + "JOIN PersonTable p ON p.id=f.person_id "
             + "JOIN PhotoTable ph ON ph.id=f.photo_id "
             + "WHERE f.person_id IS NOT NULL AND "
-            + PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION
+            + PersonTable.photo_available_condition()
             + ") WHERE cover_rank=1";
         Sqlite.Statement stmt;
         int res = db.prepare_v2(query.printf(FACE_COLUMNS, FACE_COLUMNS_F), -1,

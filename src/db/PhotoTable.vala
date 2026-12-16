@@ -659,6 +659,30 @@ public class PhotoTable : DatabaseTable {
         delete_by_id(photo_id.id);
     }
     
+    /**
+     * Photo rows whose files live inside a blocked folder.  Views hide these
+     * photos, so analyses and People grouping must skip them too.
+     */
+    public Gee.HashSet<int64?> get_blocked_photo_ids() {
+        Gee.HashSet<int64?> ids = new Gee.HashSet<int64?>(Int64Keys.hash,
+            Int64Keys.equal);
+        string condition = Config.get_instance().blocked_folder_sql_condition(
+            "filename");
+        if (condition == "")
+            return ids;
+
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT id FROM PhotoTable WHERE 1=1" + condition,
+            -1, out stmt);
+        if (res != Sqlite.OK)
+            return ids;
+
+        while (stmt.step() == Sqlite.ROW)
+            ids.add(stmt.column_int64(0));
+
+        return ids;
+    }
+
     public Gee.ArrayList<PhotoID?> get_photos() {
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT id FROM PhotoTable", -1, out stmt);

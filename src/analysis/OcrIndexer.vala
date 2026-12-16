@@ -215,7 +215,7 @@ public class OcrIndexer : Object {
         Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
         foreach (DataObject object in LibraryPhoto.global.get_all()) {
             LibraryPhoto? photo = object as LibraryPhoto;
-            if (photo != null)
+            if (photo != null && !Config.get_instance().is_file_blocked(photo.get_file()))
                 photos.add(photo);
         }
 
@@ -249,6 +249,8 @@ public class OcrIndexer : Object {
         int added = 0;
 
         foreach (LibraryPhoto photo in photos) {
+            if (Config.get_instance().is_file_blocked(photo.get_file()))
+                continue;
             int64 id = photo.get_photo_id().id;
             if (queued.contains(id))
                 continue;
@@ -410,7 +412,7 @@ public class OcrIndexer : Object {
         Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
         foreach (DataObject object in LibraryPhoto.global.get_all()) {
             LibraryPhoto? photo = object as LibraryPhoto;
-            if (photo != null)
+            if (photo != null && !Config.get_instance().is_file_blocked(photo.get_file()))
                 photos.add(photo);
         }
         

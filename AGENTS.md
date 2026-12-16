@@ -449,6 +449,11 @@ repository only contains the host side and the SDK.  In short:
   loop and passed to the worker: `/apps/shotbetter/people/min_new_person_photos`
   (default 4 distinct photos for a new automatic person),
   `.../assign_threshold` and `.../unnamed_merge_threshold` (default 0.55).
+  Faces whose photos are in configured blocked folders are skipped by
+  `FaceIndexer`/`LabelIndexer`/`OcrIndexer` scans and by `Clustering`, so
+  hidden photos cannot create phantom people. Blocked-folder SQL escaping lives
+  in `BlockedFolderPaths.sql_condition()` (`src/util/Util.vala`) and is unit
+  tested.
   Consolidation compares average cross-similarity between clusters, not the
   normalised centroid dot; it never touches named people, people with confirmed
   faces, different `model_id`s, same-photo conflicts or pairs blocked by a
@@ -463,12 +468,13 @@ repository only contains the host side and the SDK.  In short:
   what the People tiles, person header, sort order and merge dialog display;
   `face_count` stays the number of face detections for centroid logic.
   "Available" is the single canonical predicate in
-  `PersonTable.PERSON_PHOTO_AVAILABLE_CONDITION`: the `PhotoTable` row exists,
-  is not trashed (`flags & 4 = 0`), is not offline (`flags & 8 = 0`), is not a
-  skipped RAW row (`file_format != 1`), and the face is not rejected. Person
-  counts, `FaceDetectionTable.get_cover_faces()` /
-  `get_available_for_person()`, `PersonPage.load_photos()`, the key-photo
-  chooser and suggestion review all use this same set. Offline photos stay in
+  `PersonTable.photo_available_condition()`: the `PhotoTable` row exists, is not
+  trashed (`flags & 4 = 0`), is not offline (`flags & 8 = 0`), is not a skipped
+  RAW row (`file_format != 1`), is not under a configured blocked folder, and
+  the face is not rejected. Person counts,
+  `FaceDetectionTable.get_cover_faces()` / `get_available_for_person()`, the
+  key-photo chooser and suggestion review all use this same set, matching
+  `BlockedFoldersFilter` in the person gallery. Offline photos stay in
   the Missing Files view and are intentionally excluded here. Raw
   `get_for_person()` remains for undo/merge/cleanup logic. A named person whose
   photos are all unavailable stays visible with a "No available photos" tile

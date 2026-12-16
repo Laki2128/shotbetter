@@ -35,11 +35,14 @@ public class PersonTable : DatabaseTable {
     // FaceDetectionTable is aliased as f and PhotoTable as ph.  It matches the
     // main LibraryPhoto.global collection: the row exists, is online
     // ((flags & 8) == 0), not trashed ((flags & 4) == 0), not a skipped RAW row
-    // (file_format 1), and the face itself is not rejected.  Offline photos stay
-    // in the Missing Files view instead of appearing in People counts/galleries.
-    public const string PERSON_PHOTO_AVAILABLE_CONDITION =
-        "(COALESCE(ph.flags, 0) & 4) = 0 AND (COALESCE(ph.flags, 0) & 8) = 0 "
-        + "AND ph.file_format != 1 AND f.state != 2";
+    // (file_format 1), not inside a blocked folder, and the face itself is not
+    // rejected.  Offline photos stay in the Missing Files view instead of
+    // appearing in People counts/galleries.
+    public static string photo_available_condition() {
+        return "(COALESCE(ph.flags, 0) & 4) = 0 AND (COALESCE(ph.flags, 0) & 8) = 0 "
+            + "AND ph.file_format != 1 AND f.state != 2"
+            + Config.get_instance().blocked_folder_sql_condition("ph.filename");
+    }
 
     // Photo -> space-separated named people, built lazily and invalidated by
     // person/face changes.  See get_names_for_photo().
@@ -403,18 +406,21 @@ public class PersonTable : DatabaseTable {
     
     // photo_count uses the canonical available-photo predicate so it matches
     // PersonPage.load_photos(), cover selection and the key-photo chooser.
-    // That excludes trash (4), offline (8), skipped RAW rows and rejected faces.
-    private const string PEOPLE_COLUMNS = "p.id, p.name, p.hidden, "
-        + "p.cover_face_id, COALESCE(p.created_at, p.time_created), "
-        + "(SELECT COUNT(*) FROM FaceDetectionTable f WHERE f.person_id=p.id), "
-        + "(SELECT COUNT(DISTINCT f.photo_id) FROM FaceDetectionTable f "
-        + "JOIN PhotoTable ph ON ph.id=f.photo_id "
-        + "WHERE f.person_id=p.id AND " + PERSON_PHOTO_AVAILABLE_CONDITION + ")";
+    // That excludes trash (4), offline (8), skipped RAW rows, blocked folders
+    // and rejected faces.
+    private static string people_columns() {
+        return "p.id, p.name, p.hidden, "
+            + "p.cover_face_id, COALESCE(p.created_at, p.time_created), "
+            + "(SELECT COUNT(*) FROM FaceDetectionTable f WHERE f.person_id=p.id), "
+            + "(SELECT COUNT(DISTINCT f.photo_id) FROM FaceDetectionTable f "
+            + "JOIN PhotoTable ph ON ph.id=f.photo_id "
+            + "WHERE f.person_id=p.id AND " + photo_available_condition() + ")";
+    }
     
     public Gee.ArrayList<PersonRow> get_people(bool include_hidden = false) {
         Gee.ArrayList<PersonRow> people = new Gee.ArrayList<PersonRow>();
         
-        string query = "SELECT %s FROM PersonTable p".printf(PEOPLE_COLUMNS);
+        string query = "SELECT %s FROM PersonTable p".printf(people_columns());
         if (!include_hidden)
             query += " WHERE p.hidden=0";
         query += " ORDER BY p.name IS NULL, p.name COLLATE NOCASE, p.id";
@@ -432,7 +438,7 @@ public class PersonTable : DatabaseTable {
     public PersonRow? get_person(int64 person_id) {
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT %s FROM PersonTable p WHERE p.id=?".printf(
-            PEOPLE_COLUMNS), -1, out stmt);
+            people_columns()), -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(1, person_id);
         assert(res == Sqlite.OK);

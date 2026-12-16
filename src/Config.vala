@@ -259,6 +259,7 @@ public class Config {
     private GSettingsAdapter gsettings;
     private Gee.Map<string, bool> bool_defaults = new Gee.HashMap<string, bool>();
     private Gee.ArrayList<string>? blocked_folder_cache = null;
+    private GLib.Mutex blocked_folder_mutex = GLib.Mutex();
 
     // Read inside per-item date helpers and comparators; cached so sorting does
     // not take the SettingsStore mutex or parse the key file per comparison.
@@ -652,21 +653,25 @@ public class Config {
         return get_bool(BOOL_SEARCH_BAR_VISIBLE, true);
     }
     
-    public unowned Gee.List<string> get_blocked_folders() {
-        if (blocked_folder_cache == null) {
-            blocked_folder_cache = new Gee.ArrayList<string>();
-            
-            string? stored = get_string(STRING_BLOCKED_FOLDERS);
-            if (stored != null) {
-                foreach (string line in stored.split("\n")) {
-                    string path = line.strip();
-                    if (!is_string_empty(path))
-                        blocked_folder_cache.add(path);
+    public Gee.List<string> get_blocked_folders() {
+        Gee.ArrayList<string> result = new Gee.ArrayList<string>();
+        lock (blocked_folder_mutex) {
+            if (blocked_folder_cache == null) {
+                blocked_folder_cache = new Gee.ArrayList<string>();
+                
+                string? stored = get_string(STRING_BLOCKED_FOLDERS);
+                if (stored != null) {
+                    foreach (string line in stored.split("\n")) {
+                        string path = line.strip();
+                        if (!is_string_empty(path))
+                            blocked_folder_cache.add(path);
+                    }
                 }
             }
+            result.add_all(blocked_folder_cache);
         }
         
-        return blocked_folder_cache;
+        return result;
     }
     
     public bool set_blocked_folders(Gee.Collection<string> folders) {
@@ -687,7 +692,8 @@ public class Config {
         if (!set_string(STRING_BLOCKED_FOLDERS, text.str))
             return false;
         
-        blocked_folder_cache = paths;
+        lock (blocked_folder_mutex)
+            blocked_folder_cache = paths;
         BlockedFoldersFilter.get_instance().refresh();
         
         return true;
@@ -801,6 +807,18 @@ public class Config {
         }
         
         return false;
+    }
+
+    /**
+     * SQL fragment excluding photos under configured blocked folders for a
+     * query that exposes the photo filename expression (for example
+     * "ph.filename").  Uses the same prefix semantics as is_file_blocked() and
+     * is safe to build from a worker thread because the folder list is cached
+     * under a mutex.
+     */
+    public string blocked_folder_sql_condition(string filename_expression) {
+        return BlockedFolderPaths.sql_condition(filename_expression,
+            get_blocked_folders());
     }
 
     public bool set_display_extended_properties(bool display) {

@@ -189,6 +189,8 @@ public class Clustering : Object {
         Gee.ArrayList<FaceDetectionRow> all_faces =
             FaceDetectionTable.get_instance().get_all();
         Gee.ArrayList<PersonRow> people = PersonTable.get_instance().get_people(true);
+        Gee.HashSet<int64?> blocked_photo_ids =
+            PhotoTable.get_instance().get_blocked_photo_ids();
 
         Gee.HashMap<int64?, PersonRow> people_by_id =
             new Gee.HashMap<int64?, PersonRow>(Int64Keys.hash, Int64Keys.equal);
@@ -214,6 +216,8 @@ public class Clustering : Object {
         }
 
         foreach (FaceDetectionRow face in all_faces) {
+            if (blocked_photo_ids.contains(face.photo_id))
+                continue;
             if (regroup) {
                 if (face.person_id >= 0 && face.state == FaceState.CONFIRMED) {
                     Gee.ArrayList<FaceDetectionRow>? list =
