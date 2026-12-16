@@ -588,10 +588,14 @@ repository only contains the host side and the SDK.  In short:
   in `../shotbetter-plugins/plugins/shotbetter-places` (ID
   `org.laki.shotbetter.places`, a core view ID so it is enabled when installed).
   It draws a GTK2/Cairo Web Mercator map with a public-domain Natural Earth
-  world outline, thumbnail clusters with counts, a photo side panel, and
-  opt-in OpenStreetMap raster tiles. Only visible tiles are requested, at most
-  two concurrent requests, failures are not retried until settings/tiles
-  reload, and the HTTP cache honours cache headers with a seven-day fallback.
+  world outline, pins whose thumbnail frame, outline, dot and count badge use
+  the GTK2 selected-state theme colour, a photo side panel, and opt-in
+  OpenStreetMap raster tiles. Tiles load progressively: coarse overview tiles
+  are preferred on a cold view and cached lower-zoom ancestors are scaled under
+  missing high-resolution tiles until the sharp tiles arrive. Only visible
+  tiles are requested, at most two concurrent requests, failures are not
+  retried until settings/tiles reload, and the HTTP cache honours cache headers
+  with a seven-day fallback.
 - Offline maps are standard raster MBTiles archives in
   `~/.local/share/shotbetter/places/maps/`, read before the HTTP cache or live
   tiles. The plugin's **Download Maps…** dialog loads a JSON catalogue URL
@@ -599,6 +603,11 @@ repository only contains the host side and the SDK.  In short:
   locations, and downloads over HTTPS/localhost with progress, SHA-256
   verification and atomic replacement. No catalogue endpoint is bundled and
   the built-in map is not populated by bulk-downloading OSM tiles.
+- Plugin views open photos through `HostInterface.open_photo()` /
+  `LibraryWindow.open_photo_by_id()`. If the library's current search/filter
+  hides that photo, `open_photo_by_id` displays it using a one-photo
+  `ViewCollection`, because the library page's filtered view would otherwise
+  not contain a matching view and `PhotoPage.set_photo` would assert.
 - Place names, reverse geocoding, Grid view, Trips, vector packs and scoped
   maps for individual albums/searches are deliberately not part of this first
   version.

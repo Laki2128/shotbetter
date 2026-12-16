@@ -1346,8 +1346,9 @@ public class LibraryWindow : AppWindow {
     }
     
     public void switch_to_photo_page(CollectionPage controller, Photo current,
-        Page? return_override = null) {
-        assert(controller.get_view().get_view_for_source(current) != null);
+        Page? return_override = null, ViewCollection? view = null) {
+        if (view == null)
+            assert(controller.get_view().get_view_for_source(current) != null);
         if (photo_page == null) {
             photo_page = new LibraryPhotoPage();
             add_to_notebook(photo_page);
@@ -1357,7 +1358,7 @@ public class LibraryWindow : AppWindow {
             spin_event_loop();
         }
         
-        photo_page.display_for_collection(controller, current, null, return_override);
+        photo_page.display_for_collection(controller, current, view, return_override);
         switch_to_page(photo_page);
     }
     
@@ -1443,7 +1444,17 @@ public class LibraryWindow : AppWindow {
         Page? origin = get_current_page();
         Library.MainPage page = library_branch.get_main_page();
         switch_to_page(page);
-        switch_to_photo_page(page, photo, origin);
+
+        // The photo may not pass the library's current search/filter (for
+        // example a map view can show a photo while the toolbar filters to
+        // videos).  In that case display it from a one-photo view instead of
+        // asserting that a filtered-out photo exists in the photo page copy.
+        ViewCollection? direct_view = null;
+        if (page.get_view().get_view_for_source_filtered(photo) == null) {
+            direct_view = new ViewCollection("Photo");
+            direct_view.add(new PhotoView(photo));
+        }
+        switch_to_photo_page(page, photo, origin, direct_view);
         
         if (show_text && photo_page != null)
             photo_page.set_photo_text_visible(true);
