@@ -16,6 +16,7 @@ UNIT_FILES := \
 	OcrTextBranch.vala \
 	OcrTextPage.vala \
 	LocationIndexer.vala \
+	CameraIndexer.vala \
 	PluginViewPage.vala \
 	VideoPlayerPage.vala \
 	TrashBranch.vala \

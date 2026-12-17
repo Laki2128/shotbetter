@@ -181,6 +181,14 @@ you show only favorite photos, photos at a certain rating, or photos and videos
 of a particular type. Saved searches in the sidebar keep a filter around for
 later.
 
+The search box also has a menu for **Camera** and **Date** searches. Camera
+choices come from the camera make and model stored in photo metadata; date
+choices include a specific day or range, Today, Yesterday, Last 7 or 30 days,
+and This month or This year. Chosen criteria appear as removable gray capsules
+and combine with typed search text and the current view. The same menu lists
+recent searches, which can be recalled or cleared. Recent searches store the
+search criteria, not a copy of the results, and stay with that library.
+
 Shotbetter can also find faces and group photos by person.  Install **Face
 Analysis** from **Edit > Preferences > Plugins > Get More Plugins**, enable it,
 then use **Photos > Detect Faces** or the **Settings** button for Face

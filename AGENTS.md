@@ -294,6 +294,43 @@ Free-text search is an in-memory `DataView` predicate in
 basename, and any extra text supplied by subclasses. After changing such text,
 refresh the cache and emit an `indexable:keywords` alteration.
 
+## Camera, date, and recent searches
+
+- The search field is a composite widget (`SearchQueryBox` in
+  `src/SearchWidgets.vala`): removable camera/date capsules plus a frameless
+  entry and an explicit menu button. Native `Gtk.Menu` owns the keyboard grab,
+  so the menu is opened by that button (or Down in the entry), not by focus or
+  typing; keeping it open while typing would require a custom popup window.
+  Menu rows are ordinary `Gtk.MenuItem`s whose child draws a gray capsule.
+- Camera and date tokens are structured `SearchCamera`/`SearchDate` objects,
+  not text syntax. They live in `src/SearchQuery.vala` (pure logic, unit
+  tested) and are copied from the shared toolbar into each page filter. They
+  only apply when the page's `SearchFilterCriteria` includes `TOKENS`
+  (Library/collection, Favorites, Trash, Offline pages). Name-only directory
+  pages and plugin views hide them. Camera and date filters apply within the
+  current page collection.
+- Camera tokens match the exact canonical EXIF make/model key; several camera
+  tokens are ORed, while date tokens all have to match and structured filters
+  AND with the text search. Camera search is model-level and currently matches
+  photos with indexed make/model. Dates use the stored exposure time only
+  (never the effective file-date fallback), with local calendar days and
+  half-open bounds. Relative tokens ("Today", "Last 30 days", "This month",
+  "This year") resolve at evaluation time.
+- `PhotoTable` schema version 21 stores `camera_make`, `camera_model`,
+  `camera_key`, and `camera_scanned`. Import and reimport fill them from
+  metadata already parsed for the photo. `CameraIndexer` lazily backfills old
+  rows when the camera menu is first opened: metadata parsing runs on a worker,
+  writes are batched on the GTK loop, and `changed` refreshes an active camera
+  filter. RAW, offline, and blocked-folder rows are skipped and marked scanned.
+- Recent searches are stored per library in `recent_searches.json` beside the
+  catalogue (not inside `photo.db` and not part of backups), written
+  atomically with mode 0600 by `RecentSearchStore`. Each entry stores criteria
+  (text, scope, Has text, cameras, dates), never photo IDs or results. The list
+  is bounded to 10, deduplicated by criteria, records only committed searches
+  (Enter or a menu selection), and can be cleared from the menu. Recalling one
+  applies it to the current page. Saved searches/Smart Albums are intentionally
+  not part of this feature.
+
 ## Plugin rules
 
 Read `../shotbetter-plugins/GUIDE.md` before touching plugin code.  This

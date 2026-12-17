@@ -22,7 +22,7 @@ public class FavoritesPage : CollectionPage {
     private class FavoritesSearchViewFilter : CollectionPage.CollectionSearchViewFilter {
         public override uint get_criteria() {
             return SearchFilterCriteria.TEXT | SearchFilterCriteria.MEDIA | 
-                SearchFilterCriteria.RATING;
+                SearchFilterCriteria.RATING | SearchFilterCriteria.TOKENS;
         }
     }
     

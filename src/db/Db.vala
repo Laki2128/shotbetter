@@ -367,6 +367,38 @@ private VerifyResult upgrade_database(int version) {
 
     version = 20;
 
+    //
+    // Version 21:
+    // * PhotoTable stores EXIF camera make/model, a normalized camera key and
+    //   a per-photo scanned flag for camera search.  Existing photos are
+    //   filled in by CameraIndexer on first use.
+    //
+
+    if (!DatabaseTable.ensure_column("PhotoTable", "camera_make", "TEXT",
+        "upgrade_database: adding camera_make column to PhotoTable")) {
+        return VerifyResult.UPGRADE_ERROR;
+    }
+
+    if (!DatabaseTable.ensure_column("PhotoTable", "camera_model", "TEXT",
+        "upgrade_database: adding camera_model column to PhotoTable")) {
+        return VerifyResult.UPGRADE_ERROR;
+    }
+
+    if (!DatabaseTable.ensure_column("PhotoTable", "camera_key", "TEXT",
+        "upgrade_database: adding camera_key column to PhotoTable")) {
+        return VerifyResult.UPGRADE_ERROR;
+    }
+
+    if (!DatabaseTable.ensure_column("PhotoTable", "camera_scanned",
+        "INTEGER DEFAULT 0", "upgrade_database: adding camera_scanned column to PhotoTable")) {
+        return VerifyResult.UPGRADE_ERROR;
+    }
+
+    // Constructor creates the camera_key index on the upgraded table.
+    PhotoTable.get_instance();
+
+    version = 21;
+
     assert(version == DatabaseTable.SCHEMA_VERSION);
     VersionTable.get_instance().update_version(version, Resources.APP_VERSION);
     

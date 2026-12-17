@@ -722,6 +722,8 @@ public abstract class Photo : PhotoSource, Dateable {
         double gps_latitude = 0.0;
         double gps_longitude = 0.0;
         bool has_gps = false;
+        string? camera_make = null;
+        string? camera_model = null;
         
 #if TRACE_MD5
         debug("importing MD5 %s: exif=%s preview=%s full=%s", file.get_path(), detected.exif_md5,
@@ -739,6 +741,8 @@ public abstract class Photo : PhotoSource, Dateable {
             rating = detected.metadata.get_rating();
             has_gps = detected.metadata.get_gps_coordinates(out gps_latitude,
                 out gps_longitude);
+            camera_make = detected.metadata.get_camera_make();
+            camera_model = detected.metadata.get_camera_model();
         }
         
         // verify basic mechanics of photo: RGB 8-bit encoding
@@ -775,6 +779,10 @@ public abstract class Photo : PhotoSource, Dateable {
         params.row.gps_scanned = true;
         params.row.gps_latitude = has_gps ? gps_latitude : 0.0;
         params.row.gps_longitude = has_gps ? gps_longitude : 0.0;
+        params.row.camera_make = camera_make;
+        params.row.camera_model = camera_model;
+        params.row.camera_key = CameraInfo.get_key(camera_make, camera_model);
+        params.row.camera_scanned = true;
         
         if (params.thumbnails != null) {
             PhotoFileReader reader = params.row.master.file_format.create_reader(
@@ -817,6 +825,10 @@ public abstract class Photo : PhotoSource, Dateable {
         params.row.gps_scanned = false;
         params.row.gps_latitude = 0.0;
         params.row.gps_longitude = 0.0;
+        params.row.camera_make = null;
+        params.row.camera_model = null;
+        params.row.camera_key = null;
+        params.row.camera_scanned = false;
     }
     
     protected bool query_backing_photo_state(File file, PhotoFileSniffer.Options options,
@@ -947,6 +959,10 @@ public abstract class Photo : PhotoSource, Dateable {
         updated_row.gps_scanned = true;
         updated_row.gps_latitude = 0.0;
         updated_row.gps_longitude = 0.0;
+        updated_row.camera_scanned = true;
+        updated_row.camera_make = null;
+        updated_row.camera_model = null;
+        updated_row.camera_key = null;
         if (detected.metadata != null) {
             metadata = detected.metadata;
             
@@ -961,6 +977,10 @@ public abstract class Photo : PhotoSource, Dateable {
                 updated_row.gps_latitude = gps_latitude;
                 updated_row.gps_longitude = gps_longitude;
             }
+            updated_row.camera_make = detected.metadata.get_camera_make();
+            updated_row.camera_model = detected.metadata.get_camera_model();
+            updated_row.camera_key = CameraInfo.get_key(updated_row.camera_make,
+                updated_row.camera_model);
         }
         
         reimport_state = new ReimportMasterStateImpl(updated_row, metadata, list);
@@ -1714,6 +1734,29 @@ public abstract class Photo : PhotoSource, Dateable {
         }
     }
     
+    public string? get_camera_key() {
+        lock (row) {
+            return row.camera_key;
+        }
+    }
+
+    // Called on the GTK loop after CameraIndexer has committed a batch, so
+    // already-loaded Photo objects see the new metadata without a restart.
+    public void apply_indexed_camera_metadata(string? make, string? model, string? key) {
+        lock (row) {
+            row.camera_make = make;
+            row.camera_model = model;
+            row.camera_key = key;
+            row.camera_scanned = true;
+        }
+    }
+
+    public string? get_camera_label() {
+        lock (row) {
+            return CameraInfo.get_display_label(row.camera_make, row.camera_model);
+        }
+    }
+
     public override string get_basename() {
         lock (row) {
             return file_title;

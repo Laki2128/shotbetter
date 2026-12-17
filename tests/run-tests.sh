@@ -134,6 +134,23 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling search query tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+SEARCH_QUERY_LOG="$BUILD_DIR/search-query-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    --pkg "$GEE_PKG" \
+    --pkg json-glib-1.0 \
+    $GEE_DEFINE \
+    -X '-DGETTEXT_PACKAGE="shotbetter"' \
+    -o "$BUILD_DIR/search-query-test" \
+    "$ROOT/tests/search-query-test.vala" \
+    "$ROOT/src/SearchQuery.vala" \
+    "$ROOT/src/util/CameraInfo.vala" >"$SEARCH_QUERY_LOG" 2>&1; then
+    cat "$SEARCH_QUERY_LOG" >&2
+    echo "Search query test compilation failed."
+    exit 1
+fi
+
 run_test() {
     if [ -n "$RUNTIME_LIBS" ]; then
         LD_LIBRARY_PATH="$RUNTIME_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$1"
@@ -149,3 +166,4 @@ run_test "$BUILD_DIR/ocr-naming-test"
 run_test "$BUILD_DIR/people-crop-test"
 run_test "$BUILD_DIR/people-clustering-test"
 run_test "$BUILD_DIR/geo-coords-test"
+run_test "$BUILD_DIR/search-query-test"

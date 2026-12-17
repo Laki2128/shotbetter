@@ -13,6 +13,8 @@ public enum SearchFilterCriteria {
     FLAG,
     MEDIA,
     RATING,
+    // Camera/date token search from the search menu.
+    TOKENS,
     // Plain name search (people, albums, events).  The text box stays visible
     // but content-scope, sensitivity and media/rating controls are hidden.
     NAME,
@@ -87,6 +89,16 @@ public abstract class SearchViewFilter : ViewFilter {
     
     // Search scope selected by the toolbar.
     private SearchScope search_scope = SearchScope.EVERYTHING;
+
+    // Structured camera/date tokens.  Text and these conditions are ANDed.
+    private Gee.ArrayList<SearchCamera> camera_tokens = new Gee.ArrayList<SearchCamera>();
+    private Gee.ArrayList<SearchDate> date_tokens = new Gee.ArrayList<SearchDate>();
+    // Interval bounds for the date tokens, recomputed at most once a minute
+    // instead of constructing GLib.DateTime objects for every photo.
+    private Gee.ArrayList<SearchDateBounds> date_bounds =
+        new Gee.ArrayList<SearchDateBounds>();
+    private int date_bounds_day = -1;
+    private int64 date_bounds_checked_at = 0;
     
     // OCR keyword cache.  Row lookups are per word for the active engine, so the
     // same set can serve every photo in the view.
@@ -243,6 +255,96 @@ public abstract class SearchViewFilter : ViewFilter {
         
         search_scope = scope;
         ocr_word_cache = null;
+    }
+
+    public void set_camera_tokens(Gee.List<SearchCamera> tokens) {
+        camera_tokens.clear();
+        foreach (SearchCamera token in tokens)
+            camera_tokens.add(token.copy());
+    }
+
+    public void set_date_tokens(Gee.List<SearchDate> tokens) {
+        date_tokens.clear();
+        foreach (SearchDate token in tokens)
+            date_tokens.add(token.copy());
+        date_bounds_day = -1;
+        date_bounds_checked_at = 0;
+    }
+
+    private void ensure_date_bounds() {
+        time_t now_seconds = time_t();
+        int64 now_value = (int64) now_seconds;
+        if (date_bounds_day >= 0 && now_value >= date_bounds_checked_at
+            && now_value - date_bounds_checked_at < 60) {
+            return;
+        }
+
+        GLib.DateTime now = new GLib.DateTime.now_local();
+        int day_key = now.get_year() * 10000 + now.get_month() * 100 + now.get_day_of_month();
+        date_bounds_checked_at = now_value;
+        if (date_bounds_day == day_key)
+            return;
+
+        date_bounds_day = day_key;
+        date_bounds.clear();
+        int64 now_unix = now.to_unix();
+        foreach (SearchDate token in date_tokens) {
+            int64 start_unix, end_unix;
+            SearchDateBounds bounds = new SearchDateBounds();
+            bounds.valid = token.get_bounds(now_unix, out start_unix, out end_unix);
+            bounds.start = start_unix;
+            bounds.end = end_unix;
+            date_bounds.add(bounds);
+        }
+    }
+
+    public bool has_structured_filter() {
+        return camera_tokens.size > 0 || date_tokens.size > 0;
+    }
+
+    /**
+     * Camera tokens match a Photo by exact canonical camera key; photos without
+     * camera metadata (and videos) do not match.  Date tokens use the stored
+     * exposure time, never the display-only file-date fallback.  All clauses
+     * must hold; several camera tokens are alternatives (OR) because a photo
+     * has one camera.
+     */
+    protected bool matches_structured(MediaSource source) {
+        if (camera_tokens.size > 0) {
+            if (!(source is Photo))
+                return false;
+
+            Photo photo = (Photo) source;
+            string? key = photo.get_camera_key();
+            if (key == null)
+                return false;
+
+            bool camera_match = false;
+            foreach (SearchCamera token in camera_tokens) {
+                if (token.key == key) {
+                    camera_match = true;
+                    break;
+                }
+            }
+
+            if (!camera_match)
+                return false;
+        }
+
+        if (date_tokens.size > 0) {
+            time_t timestamp = source.get_exposure_time();
+            if (timestamp <= 0)
+                return false;
+
+            ensure_date_bounds();
+            int64 value = (int64) timestamp;
+            foreach (SearchDateBounds bounds in date_bounds) {
+                if (!bounds.valid || value < bounds.start || value >= bounds.end)
+                    return false;
+            }
+        }
+
+        return true;
     }
     
     public SearchScope get_search_scope() {
@@ -458,6 +560,11 @@ public abstract class DefaultSearchViewFilter : SearchViewFilter {
             }
         }
         
+        if ((SearchFilterCriteria.TOKENS & criteria) != 0
+            && !matches_structured(source)) {
+            return false;
+        }
+
         if (require_ocr_text && !matches_ocr_text_filter(source))
             return false;
         
@@ -1006,6 +1113,24 @@ public class SearchFilterActions {
     }
 }
 
+private class SearchDateBounds : Object {
+    public int64 start = 0;
+    public int64 end = 0;
+    public bool valid = false;
+}
+
+private class SearchCameraChoice : Object {
+    public string key;
+    public string label;
+    public int count;
+
+    public SearchCameraChoice(string key, string label, int count) {
+        this.key = key;
+        this.label = label;
+        this.count = count;
+    }
+}
+
 public class SearchFilterToolbar : Gtk.Toolbar {
     private const int FILTER_BUTTON_MARGIN = 12; // the distance between icon and edge of button
     private const float FILTER_ICON_STAR_SCALE = 0.65f; // changes the size of the filter icon
@@ -1061,73 +1186,6 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private Gtk.Menu close_menu = new Gtk.Menu();
     private Gtk.ImageMenuItem close_item = new Gtk.ImageMenuItem.from_stock(Gtk.Stock.CLOSE, null);
    
-    // Text search box.
-    protected class SearchBox : Gtk.ToolItem {
-        public signal void focused();
-        
-        private TextActionEntry entry;
-        
-        public SearchBox(TextAction action) {
-            entry = new TextActionEntry(action);
-            
-            entry.primary_icon_stock = Resources.SEARCHBOX_FIND;
-            entry.primary_icon_activatable = false;
-            entry.secondary_icon_stock = Resources.SEARCHBOX_CLEAR;
-            entry.secondary_icon_activatable = true;
-            entry.width_chars = 25;
-            entry.icon_release.connect(on_icon_release);
-            entry.key_press_event.connect(on_escape_key);
-            entry.focus_in_event.connect(on_focus_in);
-            
-            // Give the text entry some breathing room inside the toolbar.
-            Gtk.Alignment alignment = new Gtk.Alignment(0, 0.5f, 1, 0);
-            alignment.left_padding = 10;
-            alignment.right_padding = 10;
-            alignment.add(entry);
-            add(alignment);
-        }
-        
-        ~SearchBox() {
-            entry.icon_release.disconnect(on_icon_release);
-            entry.key_press_event.disconnect(on_escape_key);
-            entry.focus_in_event.disconnect(on_focus_in);
-        }
-        
-        private void on_icon_release(Gtk.EntryIconPosition pos, Gdk.Event event) {
-            if (Gtk.EntryIconPosition.SECONDARY == pos)
-                entry.get_text_action().clear();
-        }
-        
-        private bool on_focus_in(Gdk.EventFocus event) {
-            focused();
-            
-            return false;
-        }
-        
-        public void get_focus() {
-            entry.has_focus = true;
-        }
-        
-        // Ticket #3124 - user should be able to clear 
-        // the search textbox by typing 'Esc'. 
-        private bool on_escape_key(Gdk.EventKey e) { 
-            if(Gdk.keyval_name(e.keyval) == "Escape")
-                entry.get_text_action().clear(); 
-            
-            // Continue processing this event, since the 
-            // text entry functionality needs to see it too. 
-            return false; 
-        }
-        
-        public void set_bg_color(Gtk.StateType state, Gdk.Color? color) {
-            entry.modify_bg(state, color);
-        }
-        
-        public void set_search_tooltip(string? text) {
-            entry.set_tooltip_text(text);
-        }
-    }
-    
     // Star buttons for exact rating filters (1 star only, 2 stars only, etc.).
     private class RatingStarToolButton : Gtk.ToolItem {
         public signal void selected();
@@ -1214,7 +1272,12 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     public Gtk.UIManager ui = new Gtk.UIManager();
     
     private SearchFilterActions actions;
-    private SearchBox search_box;
+    private SearchQueryBox search_box;
+    private Gee.ArrayList<SearchCamera> camera_tokens = new Gee.ArrayList<SearchCamera>();
+    private Gee.ArrayList<SearchDate> date_tokens = new Gee.ArrayList<SearchDate>();
+    private Gtk.Menu? open_search_menu = null;
+    private bool search_menu_choose_pending = false;
+    private bool applying_query_state = false;
     private Gtk.SizeGroup search_height_group;
     private Gee.ArrayList<Gtk.ToolItem> extra_items = new Gee.ArrayList<Gtk.ToolItem>();
     private Gtk.SeparatorToolItem? extra_separator = null;
@@ -1264,9 +1327,13 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     
     public SearchFilterToolbar(SearchFilterActions actions) {
         this.actions = actions;
-        search_box = new SearchBox(actions.text);
+        search_box = new SearchQueryBox(actions.text);
         content_service = ContentSearch.SearchService.get_instance();
         search_box.focused.connect(on_search_box_focused);
+        search_box.activated.connect(on_search_box_activated);
+        search_box.clear_requested.connect(on_clear_requested);
+        search_box.menu_requested.connect(show_search_menu);
+        search_box.token_remove_requested.connect(on_token_remove_requested);
         
         set_name("search-filter-toolbar");
         set_icon_size(Gtk.IconSize.SMALL_TOOLBAR);
@@ -1423,6 +1490,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         Analysis.LabelIndexer.get_instance().progress.connect(on_content_index_progress);
         Analysis.LabelIndexer.get_instance().finished.connect(on_content_index_finished);
         Analysis.OcrIndexer.get_instance().changed.connect(on_ocr_index_changed);
+        CameraIndexer.get_instance().changed.connect(on_camera_index_changed);
         
         // #3260 part II Hook up close menu.
         popup_context_menu.connect(on_context_menu_requested);        
@@ -1445,6 +1513,10 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         toolbtn_ocr_text.toggled.disconnect(on_ocr_text_toggled);
         
         search_box.focused.disconnect(on_search_box_focused);
+        search_box.activated.disconnect(on_search_box_activated);
+        search_box.clear_requested.disconnect(on_clear_requested);
+        search_box.menu_requested.disconnect(show_search_menu);
+        search_box.token_remove_requested.disconnect(on_token_remove_requested);
 
         actions.flagged_toggled.disconnect(on_flagged_toggled);actions.photos_toggled.disconnect(on_photos_toggled);
         actions.videos_toggled.disconnect(on_videos_toggled);
@@ -1463,6 +1535,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         Analysis.LabelIndexer.get_instance().progress.disconnect(on_content_index_progress);
         Analysis.LabelIndexer.get_instance().finished.disconnect(on_content_index_finished);
         Analysis.OcrIndexer.get_instance().changed.disconnect(on_ocr_index_changed);
+        CameraIndexer.get_instance().changed.disconnect(on_camera_index_changed);
         
         popup_context_menu.disconnect(on_context_menu_requested); 
     }
@@ -1572,6 +1645,9 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     }
     
     private void on_search_text_changed() {
+        if (applying_query_state)
+            return;
+
         cancel_content_search_timeout();
         content_failed = false;
         scope_fallback_notice = null;
@@ -1842,6 +1918,445 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         if (content_search_applies() && content_search_available())
             content_service.prepare();
     }
+
+    // ---------------------------------------------------------------------
+    // Camera/date tokens and recent searches
+
+    private void refresh_query_box_tokens() {
+        Gee.ArrayList<SearchTokenDisplay> displays =
+            new Gee.ArrayList<SearchTokenDisplay>();
+        foreach (SearchCamera camera in camera_tokens) {
+            displays.add(new SearchTokenDisplay(QueryTokenKind.CAMERA, camera.key,
+                camera.label, SearchChipIcon.CAMERA));
+        }
+        foreach (SearchDate date in date_tokens) {
+            displays.add(new SearchTokenDisplay(QueryTokenKind.DATE, date.get_key(),
+                date.get_label(), SearchChipIcon.CALENDAR));
+        }
+
+        search_box.set_tokens(displays);
+    }
+
+    private SearchQuerySnapshot create_query_snapshot() {
+        SearchQuerySnapshot snapshot = new SearchQuerySnapshot();
+        snapshot.text = actions.text.value;
+        snapshot.scope = scope_to_config(get_effective_search_scope());
+        snapshot.has_ocr_text = require_ocr_text_filter;
+        foreach (SearchCamera camera in camera_tokens)
+            snapshot.cameras.add(camera.copy());
+        foreach (SearchDate date in date_tokens)
+            snapshot.dates.add(date.copy());
+
+        return snapshot;
+    }
+
+    private void commit_recent_search() {
+        if (applying_query_state)
+            return;
+
+        SearchQuerySnapshot snapshot = create_query_snapshot();
+        if (!snapshot.is_empty())
+            RecentSearchStore.get_instance().record(snapshot);
+    }
+
+    private void on_search_box_activated() {
+        commit_recent_search();
+    }
+
+    private void on_clear_requested(bool include_tokens) {
+        if (applying_query_state)
+            return;
+
+        applying_query_state = true;
+        actions.text.set_text(null);
+        if (include_tokens) {
+            camera_tokens.clear();
+            date_tokens.clear();
+            refresh_query_box_tokens();
+        }
+        applying_query_state = false;
+        on_search_text_changed();
+    }
+
+    private void apply_token_change() {
+        refresh_query_box_tokens();
+        update();
+    }
+
+    private void add_camera_token(SearchCamera camera) {
+        foreach (SearchCamera existing in camera_tokens) {
+            if (existing.key == camera.key) {
+                refocus_search_box();
+                return;
+            }
+        }
+
+        camera_tokens.add(camera.copy());
+        apply_token_change();
+        commit_recent_search();
+        refocus_search_box();
+    }
+
+    private void add_date_token(SearchDate date) {
+        string key = date.get_key();
+        foreach (SearchDate existing in date_tokens) {
+            if (existing.get_key() == key) {
+                refocus_search_box();
+                return;
+            }
+        }
+
+        date_tokens.add(date.copy());
+        apply_token_change();
+        commit_recent_search();
+        refocus_search_box();
+    }
+
+    private void on_token_remove_requested(QueryTokenKind kind, string key) {
+        bool changed = false;
+        if (kind == QueryTokenKind.CAMERA) {
+            for (int i = camera_tokens.size - 1; i >= 0; i--) {
+                if (camera_tokens[i].key == key) {
+                    camera_tokens.remove_at(i);
+                    changed = true;
+                    break;
+                }
+            }
+        } else {
+            for (int i = date_tokens.size - 1; i >= 0; i--) {
+                if (date_tokens[i].get_key() == key) {
+                    date_tokens.remove_at(i);
+                    changed = true;
+                    break;
+                }
+            }
+        }
+
+        if (changed)
+            apply_token_change();
+    }
+
+    private void on_camera_index_changed() {
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        if (filter == null || camera_tokens.size == 0)
+            return;
+
+        // A content query pending keeps its previous result set until it
+        // completes; the structured predicate is re-evaluated then.
+        if (!filter.is_search_pending())
+            filter.refresh();
+    }
+
+    private void refocus_search_box() {
+        Idle.add(() => {
+            LibraryWindow? window = LibraryWindow.get_app() as LibraryWindow;
+            if (window != null && window.get_current_page() is MediaPage)
+                search_box.get_focus();
+
+            return false;
+        });
+    }
+
+    private void apply_recent_search(SearchQuerySnapshot source) {
+        SearchQuerySnapshot snapshot = source.copy();
+
+        applying_query_state = true;
+        Config.get_instance().set_search_scope(snapshot.scope);
+        actions.text.set_text(snapshot.text != null && snapshot.text.strip() != ""
+            ? snapshot.text : null);
+
+        bool apply_has_text = snapshot.has_ocr_text && ocr_search_available();
+        require_ocr_text_filter = apply_has_text;
+        updating_ocr_text_toggle = true;
+        toolbtn_ocr_text.active = apply_has_text;
+        updating_ocr_text_toggle = false;
+
+        camera_tokens.clear();
+        foreach (SearchCamera camera in snapshot.cameras)
+            camera_tokens.add(camera.copy());
+        date_tokens.clear();
+        foreach (SearchDate date in snapshot.dates)
+            date_tokens.add(date.copy());
+
+        refresh_query_box_tokens();
+        rebuild_search_scope_control();
+        applying_query_state = false;
+
+        on_search_text_changed();
+        RecentSearchStore.get_instance().record(snapshot);
+        refocus_search_box();
+    }
+
+    private static Gtk.MenuItem create_menu_heading(string text) {
+        Gtk.MenuItem item = new Gtk.MenuItem();
+        item.set_sensitive(false);
+
+        Gtk.Label label = new Gtk.Label(null);
+        label.set_markup("<small><b>%s</b></small>".printf(
+            GLib.Markup.escape_text(text)));
+        label.set_alignment(0.0f, 0.5f);
+
+        Gtk.Alignment alignment = new Gtk.Alignment(0.0f, 0.5f, 0.0f, 0.0f);
+        alignment.set_padding(5, 4, 12, 12);
+        alignment.add(label);
+        item.add(alignment);
+
+        return item;
+    }
+
+    private static Gtk.MenuItem create_menu_note(string text, bool italic = false) {
+        Gtk.MenuItem item = new Gtk.MenuItem();
+        item.set_sensitive(false);
+
+        Gtk.Label label = new Gtk.Label(null);
+        string escaped = GLib.Markup.escape_text(text);
+        label.set_markup(italic
+            ? "<small><i>%s</i></small>".printf(escaped)
+            : "<small>%s</small>".printf(escaped));
+        label.set_alignment(0.0f, 0.5f);
+        label.set_line_wrap(true);
+        label.set_max_width_chars(48);
+
+        Gtk.Alignment alignment = new Gtk.Alignment(0.0f, 0.5f, 0.0f, 0.0f);
+        alignment.set_padding(4, 5, 12, 12);
+        alignment.add(label);
+        item.add(alignment);
+
+        return item;
+    }
+
+    private static Gtk.MenuItem create_menu_action(string text) {
+        Gtk.MenuItem item = new Gtk.MenuItem();
+
+        Gtk.Label label = new Gtk.Label(text);
+        label.set_alignment(0.0f, 0.5f);
+
+        Gtk.Alignment alignment = new Gtk.Alignment(0.0f, 0.5f, 0.0f, 0.0f);
+        alignment.set_padding(5, 5, 15, 12);
+        alignment.add(label);
+        item.add(alignment);
+
+        return item;
+    }
+
+    private Gee.ArrayList<SearchCameraChoice> get_camera_choices() {
+        Gee.HashMap<string, SearchCameraChoice> by_key =
+            new Gee.HashMap<string, SearchCameraChoice>();
+        Gee.ArrayList<SearchCameraChoice> choices =
+            new Gee.ArrayList<SearchCameraChoice>();
+
+        Page? page = LibraryWindow.get_app().get_current_page();
+        MediaPage? media_page = page as MediaPage;
+        if (media_page == null)
+            return choices;
+
+        Gee.Collection<DataSource> sources = media_page.get_view().get_sources();
+        foreach (DataSource source in sources) {
+            if (!(source is Photo))
+                continue;
+
+            Photo photo = (Photo) source;
+            string? key = photo.get_camera_key();
+            if (key == null)
+                continue;
+
+            SearchCameraChoice? choice = by_key.get(key);
+            if (choice != null) {
+                choice.count++;
+            } else {
+                string? label = photo.get_camera_label();
+                if (label == null)
+                    label = key;
+
+                choice = new SearchCameraChoice(key, label, 1);
+                by_key.set(key, choice);
+                choices.add(choice);
+            }
+        }
+
+        choices.sort(compare_camera_choices);
+
+        return choices;
+    }
+
+#if GEE_0_8
+    private static int compare_camera_choices(SearchCameraChoice a, SearchCameraChoice b) {
+#else
+    private static int compare_camera_choices(void *a, void *b) {
+        SearchCameraChoice left = (SearchCameraChoice) a;
+        SearchCameraChoice right = (SearchCameraChoice) b;
+#endif
+#if GEE_0_8
+        SearchCameraChoice left = a;
+        SearchCameraChoice right = b;
+#endif
+        int by_label = left.label.casefold().collate(right.label.casefold());
+        return by_label != 0 ? by_label : strcmp(left.key, right.key);
+    }
+
+    private Gtk.Menu build_camera_submenu() {
+        Gtk.Menu submenu = new Gtk.Menu();
+        Gee.ArrayList<SearchCameraChoice> choices = get_camera_choices();
+        CameraIndexer indexer = CameraIndexer.get_instance();
+        bool indexing = indexer.is_running();
+        int remaining = indexer.get_remaining();
+
+        if (choices.size == 0 && !indexing) {
+            submenu.append(create_menu_note(_("No camera information in this view")));
+        } else {
+            foreach (SearchCameraChoice choice in choices) {
+                Gtk.MenuItem item = create_search_chip_menu_item(choice.label,
+                    SearchChipIcon.CAMERA, choice.count.to_string(), 260,
+                    _("%s — %d photo(s)").printf(choice.label, choice.count));
+                SearchCamera camera = new SearchCamera(choice.key, choice.label);
+                item.activate.connect(() => add_camera_token(camera));
+                submenu.append(item);
+            }
+        }
+
+        if (indexing) {
+            if (choices.size > 0)
+                submenu.append(new Gtk.SeparatorMenuItem());
+            submenu.append(create_menu_note(
+                _("Indexing camera metadata… %d photos left").printf(remaining)));
+        }
+
+        submenu.show_all();
+        return submenu;
+    }
+
+    private Gtk.Menu build_date_submenu() {
+        Gtk.Menu submenu = new Gtk.Menu();
+        SearchDate[] presets = {
+            SearchDate.today(),
+            SearchDate.yesterday(),
+            SearchDate.last_days(7),
+            SearchDate.last_days(30),
+            SearchDate.this_month(),
+            SearchDate.this_year()
+        };
+
+        foreach (SearchDate preset in presets) {
+            bool calendar_icon = preset.kind == SearchDate.Kind.THIS_MONTH
+                || preset.kind == SearchDate.Kind.THIS_YEAR;
+            string label = preset.get_label();
+            Gtk.MenuItem item = create_search_chip_menu_item(label,
+                calendar_icon ? SearchChipIcon.CALENDAR : SearchChipIcon.CLOCK,
+                null, 0, label);
+            SearchDate captured = preset;
+            item.activate.connect(() => add_date_token(captured));
+            submenu.append(item);
+        }
+
+        submenu.append(new Gtk.SeparatorMenuItem());
+
+        Gtk.MenuItem choose_item = create_search_chip_menu_item(_("Choose Date…"),
+            SearchChipIcon.CALENDAR, null, 0,
+            _("Pick a single day or an inclusive date range"));
+        choose_item.activate.connect(() => {
+            search_menu_choose_pending = true;
+            Idle.add(() => {
+                SearchDate? picked = SearchDateDialog.run_dialog(LibraryWindow.get_app());
+                search_menu_choose_pending = false;
+                if (picked != null)
+                    add_date_token(picked);
+                else
+                    refocus_search_box();
+
+                return false;
+            });
+        });
+        submenu.append(choose_item);
+        submenu.show_all();
+
+        return submenu;
+    }
+
+    private Gtk.Menu build_search_menu() {
+        Gtk.Menu menu = new Gtk.Menu();
+        RecentSearchStore store = RecentSearchStore.get_instance();
+        Gee.ArrayList<SearchQuerySnapshot> entries = store.get_entries();
+
+        menu.append(create_menu_heading(_("RECENT SEARCHES")));
+        if (entries.size == 0) {
+            menu.append(create_menu_note(_("No recent searches yet")));
+        } else {
+            for (int i = 0; i < entries.size; i++) {
+                SearchQuerySnapshot entry = entries[i];
+                string summary = entry.get_summary();
+                Gtk.MenuItem item = create_search_chip_menu_item(summary,
+                    SearchChipIcon.CLOCK, null, 360, summary);
+                SearchQuerySnapshot captured = entry.copy();
+                item.activate.connect(() => apply_recent_search(captured));
+                menu.append(item);
+            }
+
+            Gtk.MenuItem clear_item = create_menu_action(_("Clear Recent Searches"));
+            clear_item.activate.connect(() => store.clear());
+            menu.append(clear_item);
+        }
+
+        menu.append(new Gtk.SeparatorMenuItem());
+        menu.append(create_menu_heading(_("SEARCH BY")));
+
+        Gtk.MenuItem camera_item = create_search_chip_menu_item(_("Camera"),
+            SearchChipIcon.CAMERA, null, 0, _("Find photos by camera model"));
+        camera_item.set_submenu(build_camera_submenu());
+        menu.append(camera_item);
+
+        Gtk.MenuItem date_item = create_search_chip_menu_item(_("Date"),
+            SearchChipIcon.CALENDAR, null, 0, _("Find photos by date or date range"));
+        date_item.set_submenu(build_date_submenu());
+        menu.append(date_item);
+
+        menu.append(new Gtk.SeparatorMenuItem());
+        menu.append(create_menu_note(_("Camera and date apply to the view you are in."),
+            true));
+
+        menu.show_all();
+        return menu;
+    }
+
+    private void position_search_menu(Gtk.Menu menu, ref int x, ref int y,
+        out bool push_in) {
+        push_in = false;
+        Gtk.Widget anchor = search_box.get_anchor_widget();
+        Gdk.Window? window = anchor.get_window();
+        if (window == null)
+            return;
+
+        int origin_x, origin_y;
+        window.get_origin(out origin_x, out origin_y);
+        Gtk.Allocation allocation;
+        anchor.get_allocation(out allocation);
+        x = origin_x;
+        y = origin_y + allocation.height + 2;
+    }
+
+    private void show_search_menu() {
+        if (open_search_menu != null) {
+            Gtk.Menu old_menu = open_search_menu;
+            open_search_menu = null;
+            old_menu.popdown();
+        }
+
+        // Lazy, like the map's location scan: only pay for the metadata pass
+        // once the user actually opens the camera chooser.
+        CameraIndexer.get_instance().start();
+
+        Gtk.Menu menu = build_search_menu();
+        open_search_menu = menu;
+        menu.attach_to_widget(search_box, null);
+        menu.deactivate.connect(() => {
+            if (open_search_menu == menu) {
+                open_search_menu = null;
+                menu.detach();
+                if (!search_menu_choose_pending)
+                    refocus_search_box();
+            }
+        });
+        menu.popup(null, null, position_search_menu, 0, Gtk.get_current_event_time());
+    }
     
     private void cancel_content_search_timeout() {
         if (content_debounce_id != 0) {
@@ -1973,8 +2488,11 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         DefaultSearchViewFilter? filter = get_default_search_filter();
         if (filter != null) {
             filter.invalidate_ocr_cache();
-            if (!filter.is_search_pending() && filter.has_search_filter())
+            if (!filter.is_search_pending()
+                && (filter.has_search_filter() || filter.has_structured_filter()
+                    || require_ocr_text_filter)) {
                 filter.refresh();
+            }
         }
         
         update_content_status();
@@ -2271,6 +2789,9 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         actions.raw.active = false;
         actions.rating.current_value = RatingFilter.REJECTED_OR_HIGHER;
         actions.text.set_text(null);
+        camera_tokens.clear();
+        date_tokens.clear();
+        refresh_query_box_tokens();
         updating_actions = false;
 
         DefaultSearchViewFilter? filter = get_default_search_filter();
@@ -2311,6 +2832,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         search_filter.set_rating_filter(filter);
         update_rating_stars(filter);
         search_filter.set_search_scope(get_effective_search_scope());
+        search_filter.set_camera_tokens(camera_tokens);
+        search_filter.set_date_tokens(date_tokens);
         
         // Ticket #3290, part III - check the current criteria
         // and show or hide widgets as needed.
@@ -2319,7 +2842,10 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         bool allow_ratings = (criteria & SearchFilterCriteria.RATING) != 0;
         bool allow_flag = (criteria & SearchFilterCriteria.FLAG) != 0;
         bool allow_media = (criteria & SearchFilterCriteria.MEDIA) != 0;
+        bool token_supported = (criteria & SearchFilterCriteria.TOKENS) != 0;
         
+        search_box.set_options_visible(token_supported);
+        refresh_query_box_tokens();
         search_box.visible = ((criteria & (SearchFilterCriteria.TEXT
             | SearchFilterCriteria.NAME)) != 0);
         
