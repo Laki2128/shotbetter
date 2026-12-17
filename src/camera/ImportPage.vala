@@ -549,6 +549,7 @@ public class ImportPage : CheckerboardPage {
     private ImportPageSearchViewFilter search_filter = new ImportPageSearchViewFilter();
     private HideImportedViewFilter hide_imported_filter = new HideImportedViewFilter();
     private CameraViewTracker tracker;
+    private static uint preview_temp_counter = 0;
     
     public enum RefreshResult {
         OK,
@@ -826,7 +827,173 @@ public class ImportPage : CheckerboardPage {
         try_refreshing_camera(false);
         hide_imported_filter.refresh();
     }
-
+    
+    protected override void on_item_activated(CheckerboardItem item, CheckerboardPage.Activator activator,
+        CheckerboardPage.KeyboardModifiers modifiers) {
+        ImportPreview? preview = item as ImportPreview;
+        if (preview == null || busy || !refreshed)
+            return;
+        
+        ImportSource source = preview.get_import_source();
+        if (source is PhotoImportSource)
+            open_photo_preview(source);
+        else if (source is VideoImportSource)
+            open_video_preview(source);
+    }
+    
+    private void begin_preview_load(string text) {
+        update_status(true, refreshed);
+        progress_bar.set_ellipsize(Pango.EllipsizeMode.MIDDLE);
+        progress_bar.set_text(text);
+        progress_bar.set_fraction(0.0);
+        progress_bar.set_pulse_step(0.01);
+        progress_bar.visible = true;
+        on_view_changed();
+    }
+    
+    private void end_preview_load() {
+        progress_bar.visible = false;
+        progress_bar.set_ellipsize(Pango.EllipsizeMode.NONE);
+        progress_bar.set_text("");
+        progress_bar.set_fraction(0.0);
+        update_status(false, refreshed);
+        on_view_changed();
+    }
+    
+    private static void remove_preview_file(File? file) {
+        if (file == null)
+            return;
+        
+        try {
+            file.delete(null);
+        } catch (Error err) {
+            message("Unable to delete temporary camera preview file %s: %s",
+                file.get_path(), err.message);
+        }
+    }
+    
+    private File create_preview_temp_file(string filename) throws Error {
+        string basename = File.new_for_path(filename).get_basename();
+        if (is_string_empty(basename))
+            basename = "video";
+        
+        File dir = AppDirs.get_temp_dir();
+        while (true) {
+            preview_temp_counter++;
+            File candidate = dir.get_child("camera-preview-%u-%s".printf(
+                preview_temp_counter, basename));
+            if (!candidate.query_exists(null))
+                return candidate;
+        }
+    }
+    
+    private void open_photo_preview(ImportSource source) {
+        string? fulldir = source.get_fulldir();
+        if (fulldir == null) {
+            AppWindow.error_message(_("Unable to open %s: invalid camera folder.").printf(
+                source.get_name()));
+            
+            return;
+        }
+        
+        string filename = source.get_filename();
+        begin_preview_load(_("Opening %s").printf(source.get_name()));
+        
+        GPhoto.Result res = camera.init(spin_idle_context.context);
+        if (res != GPhoto.Result.OK) {
+            end_preview_load();
+            AppWindow.error_message(_("Unable to open %s:\n%s").printf(source.get_name(),
+                res.to_full_string()));
+            
+            return;
+        }
+        
+        Gdk.Pixbuf? pixbuf = null;
+        string? open_error = null;
+        try {
+            pixbuf = GPhoto.load_image(spin_idle_context.context, camera, fulldir, filename);
+        } catch (Error err) {
+            open_error = err.message;
+        }
+        
+        res = camera.exit(spin_idle_context.context);
+        if (res != GPhoto.Result.OK)
+            warning("Unable to unlock camera: %s", res.to_full_string());
+        
+        end_preview_load();
+        
+        if (pixbuf == null) {
+            string message = (open_error != null) ? open_error : _("Unknown error");
+            AppWindow.error_message(_("Unable to open %s:\n%s").printf(source.get_name(),
+                message));
+            
+            return;
+        }
+        
+        PhotoImportSource? photo_source = source as PhotoImportSource;
+        if (photo_source != null && photo_source.get_metadata() != null)
+            pixbuf = photo_source.get_metadata().get_orientation().rotate_pixbuf(pixbuf);
+        
+        Camera.PreviewPage page = new Camera.PreviewPage(this, source.get_name(), pixbuf);
+        LibraryWindow.get_app().show_transient_page(page);
+    }
+    
+    private void open_video_preview(ImportSource source) {
+        string? fulldir = source.get_fulldir();
+        if (fulldir == null) {
+            AppWindow.error_message(_("Unable to open %s: invalid camera folder.").printf(
+                source.get_name()));
+            
+            return;
+        }
+        
+        File temp_file;
+        try {
+            temp_file = create_preview_temp_file(source.get_filename());
+        } catch (Error err) {
+            AppWindow.error_message(_("Unable to prepare a temporary file for %s:\n%s").printf(
+                source.get_name(), err.message));
+            
+            return;
+        }
+        
+        string filename = source.get_filename();
+        begin_preview_load(_("Downloading %s").printf(source.get_name()));
+        
+        GPhoto.Result res = camera.init(spin_idle_context.context);
+        if (res != GPhoto.Result.OK) {
+            end_preview_load();
+            remove_preview_file(temp_file);
+            AppWindow.error_message(_("Unable to open %s:\n%s").printf(source.get_name(),
+                res.to_full_string()));
+            
+            return;
+        }
+        
+        string? save_error = null;
+        try {
+            GPhoto.save_image(spin_idle_context.context, camera, fulldir, filename, temp_file);
+        } catch (Error err) {
+            save_error = err.message;
+        }
+        
+        res = camera.exit(spin_idle_context.context);
+        if (res != GPhoto.Result.OK)
+            warning("Unable to unlock camera: %s", res.to_full_string());
+        
+        end_preview_load();
+        
+        if (save_error != null) {
+            remove_preview_file(temp_file);
+            AppWindow.error_message(_("Unable to download %s:\n%s").printf(source.get_name(),
+                save_error));
+            
+            return;
+        }
+        
+        LibraryWindow.get_app().play_video_file(temp_file, source.get_name(), this);
+    }
+    
     private void try_refreshing_camera(bool fail_on_locked) {
         // if camera has been refreshed or is in the process of refreshing, go no further
         if (refreshed || busy)

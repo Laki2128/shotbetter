@@ -14,7 +14,8 @@ UNIT_FILES := \
 	Branch.vala \
 	CameraTable.vala \
 	GPhoto.vala \
-	ImportPage.vala
+	ImportPage.vala \
+	PreviewPage.vala
 
 # Any unit this unit relies upon (and should be initialized before it's initialized) should
 # be listed here using its Vala namespace.

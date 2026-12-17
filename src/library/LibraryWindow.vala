@@ -167,6 +167,8 @@ public class LibraryWindow : AppWindow {
     private Gee.HashMap<Page, PageLayout> page_layouts = new Gee.HashMap<Page, PageLayout>();
     private LibraryPhotoPage photo_page = null;
     private Library.VideoPlayerPage? video_page = null;
+    private Page? video_return_page = null;
+    private File? video_temp_file = null;
     
     // this is to keep track of cameras which initiate the app
     private static Gee.HashSet<string> initial_camera_uris = new Gee.HashSet<string>();
@@ -1382,11 +1384,60 @@ public class LibraryWindow : AppWindow {
         switch_to_page(page);
     }
     
-    public void close_transient_page(Page page) {
-        if (get_current_page() == page)
-            switch_to_page(library_branch.get_main_page());
+    public void close_transient_page(Page page, Page? return_page = null) {
+        if (get_current_page() == page) {
+            Page target = (return_page != null && page_layouts.has_key(return_page))
+                ? return_page : library_branch.get_main_page();
+            switch_to_page(target);
+        }
         
         remove_from_notebook(page);
+    }
+    
+    public void close_camera_preview(Page page, Page return_page) {
+        close_transient_page(page, return_page);
+    }
+    
+    private static void delete_temp_file(File? file) {
+        if (file == null)
+            return;
+        
+        try {
+            file.delete(null);
+        } catch (Error err) {
+            message("Unable to delete temporary camera preview file %s: %s",
+                file.get_path(), err.message);
+        }
+    }
+    
+    private bool open_video_page(string path, string? title, Page? return_page, File? temp_file) {
+        if (video_page != null) {
+            File? old_temp = video_temp_file;
+            video_return_page = return_page;
+            video_temp_file = temp_file;
+            switch_to_page(video_page);
+            video_page.open_path(path, title);
+            delete_temp_file(old_temp);
+            
+            return true;
+        }
+        
+        Spit.VideoPlayback.Descriptor? descriptor = find_video_playback_descriptor();
+        if (descriptor == null)
+            return false;
+        
+        Spit.VideoPlayback.Player? player = descriptor.create_player(
+            new Plugins.StandardHostInterface(descriptor, "video"));
+        if (player == null)
+            return false;
+        
+        video_page = new Library.VideoPlayerPage(player);
+        video_return_page = return_page;
+        video_temp_file = temp_file;
+        show_transient_page(video_page);
+        video_page.open_path(path, title);
+        
+        return true;
     }
     
     /**
@@ -1394,34 +1445,60 @@ public class LibraryWindow : AppWindow {
      * available, and falls back to the system default player otherwise.
      */
     public void play_video(Video video) {
-        if (video_page != null) {
-            switch_to_page(video_page);
-            video_page.open_video(video);
+        File file = video.get_file();
+        string? path = file.get_path();
+        if (path == null) {
+            play_video_externally(video);
 
             return;
         }
 
-        Spit.VideoPlayback.Descriptor? descriptor = find_video_playback_descriptor();
-        if (descriptor != null) {
-            Spit.VideoPlayback.Player? player = descriptor.create_player(
-                new Plugins.StandardHostInterface(descriptor, "video"));
-            if (player != null) {
-                video_page = new Library.VideoPlayerPage(player);
-                show_transient_page(video_page);
-                video_page.open_video(video);
+        string title = video.get_title();
+        if (is_string_empty(title))
+            title = file.get_basename();
 
-                return;
-            }
+        if (!open_video_page(path, title, null, null))
+            play_video_externally(video);
+    }
+
+    /**
+     * Plays a temporary local video file and optionally returns to the page
+     * that requested playback when the player is closed.
+     */
+    public void play_video_file(File file, string? title, Page return_page) {
+        string? path = file.get_path();
+        if (path == null) {
+            AppWindow.error_message(_("Shotbetter was unable to play the selected video."));
+            delete_temp_file(file);
+
+            return;
         }
 
-        play_video_externally(video);
+        if (open_video_page(path, title, return_page, file))
+            return;
+
+        try {
+            AppInfo.launch_default_for_uri(file.get_uri(), null);
+        } catch (Error e) {
+            AppWindow.error_message(_("Shotbetter was unable to play the selected video:\n%s").printf(
+                e.message));
+            delete_temp_file(file);
+        }
     }
 
     public void close_video_page(Library.VideoPlayerPage page) {
-        if (video_page == page)
+        Page? return_page = null;
+        File? temp_file = null;
+        if (video_page == page) {
             video_page = null;
+            return_page = video_return_page;
+            temp_file = video_temp_file;
+            video_return_page = null;
+            video_temp_file = null;
+        }
 
-        close_transient_page(page);
+        close_transient_page(page, return_page);
+        delete_temp_file(temp_file);
     }
 
     private static Spit.VideoPlayback.Descriptor? find_video_playback_descriptor() {

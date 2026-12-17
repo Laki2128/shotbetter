@@ -111,6 +111,7 @@ VAPI_FILES = \
 	libraw.vapi
 
 RESOURCE_FILES = \
+	camera_preview.ui \
 	collection.ui \
 	direct.ui \
 	events_directory.ui \

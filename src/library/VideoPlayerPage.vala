@@ -70,9 +70,17 @@ public class VideoPlayerPage : Page {
             title = file.get_basename();
         }
 
-        set_page_name(_("Video: %s").printf(title));
-        title_label.set_text(title);
-        player.open(video.get_file().get_path(), title);
+        open_path(video.get_file().get_path(), title);
+    }
+
+    public void open_path(string path, string? title) {
+        string display_title = title;
+        if (display_title == null || is_string_empty(display_title))
+            display_title = File.new_for_path(path).get_basename();
+
+        set_page_name(_("Video: %s").printf(display_title));
+        title_label.set_text(display_title);
+        player.open(path, display_title);
     }
 
     public override void switching_from() {
