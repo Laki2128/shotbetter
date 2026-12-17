@@ -25,16 +25,16 @@ namespace GPhoto {
         public virtual void idle() {
         }
         
-        public virtual void error(string format, void *va_list) {
+        public virtual void error(string text) {
         }
         
-        public virtual void status(string format, void *va_list) {
+        public virtual void status(string text) {
         }
         
-        public virtual void message(string format, void *va_list) {
+        public virtual void message(string text) {
         }
         
-        public virtual void progress_start(float target, string format, void *va_list) {
+        public virtual void progress_start(float target, string text) {
         }
         
         public virtual void progress_update(float current) {
@@ -47,20 +47,20 @@ namespace GPhoto {
             idle();
         }
 
-        private void on_error(Context context, string format, void *va_list) {
-            error(format, va_list);
+        private void on_error(Context context, string text) {
+            error(text);
         }
         
-        private void on_status(Context context, string format, void *va_list) {
-            status(format, va_list);
+        private void on_status(Context context, string text) {
+            status(text);
         }
         
-        private void on_message(Context context, string format, void *va_list) {
-            message(format, va_list);
+        private void on_message(Context context, string text) {
+            message(text);
         }
         
-        private uint on_progress_start(Context context, float target, string format, void *va_list) {
-            progress_start(target, format, va_list);
+        private uint on_progress_start(Context context, float target, string text) {
+            progress_start(target, text);
             
             return 0;
         }

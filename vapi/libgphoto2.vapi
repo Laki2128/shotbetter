@@ -341,14 +341,15 @@ namespace GPhoto {
     
     public delegate void ContextIdleFunc(Context context);
     
-    public delegate void ContextErrorFunc(Context context, string format, void *va_list);
+    // libgphoto2 passes preformatted text and the user-data pointer, not the
+    // old (format, va_list, data) callback signature.
+    public delegate void ContextErrorFunc(Context context, string text);
     
-    public delegate void ContextStatusFunc(Context context, string format, void *va_list);
+    public delegate void ContextStatusFunc(Context context, string text);
     
-    public delegate void ContextMessageFunc(Context context, string format, void *va_list);
+    public delegate void ContextMessageFunc(Context context, string text);
     
-    // TODO: Support for va_args in Vala, esp. for delegates?
-    public delegate uint ContextProgressStartFunc(Context context, float target, string format, void *va_list);
+    public delegate uint ContextProgressStartFunc(Context context, float target, string text);
     
     public delegate void ContextProgressUpdateFunc(Context context, uint id, float current);
     
