@@ -296,19 +296,26 @@ refresh the cache and emit an `indexable:keywords` alteration.
 
 ## Camera, date, and recent searches
 
-- The search field is a composite widget (`SearchQueryBox` in
-  `src/SearchWidgets.vala`): removable camera/date capsules plus a frameless
-  entry and an explicit menu button. Native `Gtk.Menu` owns the keyboard grab,
-  so the menu is opened by that button (or Down in the entry), not by focus or
-  typing; keeping it open while typing would require a custom popup window.
-  Menu rows are ordinary `Gtk.MenuItem`s whose child draws a gray capsule.
-- Camera and date tokens are structured `SearchCamera`/`SearchDate` objects,
+- The search field is the original themed `Gtk.Entry` (`SearchBox` in
+  `src/SearchFilter.vala`). Camera and date selection lives in a separate
+  native `Gtk.ToggleToolButton` immediately to its right, with a themed
+  `view-filter` icon and `icons/filter-search.png` as the fallback. The button
+  is pressed while any camera/date filter is active and its tooltip lists
+  them. The menu uses only stock `Gtk.Menu`/`Gtk.MenuItem`/`Gtk.CheckMenuItem`
+  widgets: Camera and Date submenus show checked active filters (including
+  active cameras absent from the current view and custom date ranges),
+  recent searches are ordinary top-level items, and Clear Filters clears
+  camera/date conditions. Do not reintroduce custom-drawn capsules or
+  hardcoded colors; the menu and field must follow the GTK theme. The search
+  box's clear icon/Escape and Backspace affect typed text only, not the
+  separate filter conditions.
+- Camera and date filters are structured `SearchCamera`/`SearchDate` objects,
   not text syntax. They live in `src/SearchQuery.vala` (pure logic, unit
   tested) and are copied from the shared toolbar into each page filter. They
   only apply when the page's `SearchFilterCriteria` includes `TOKENS`
   (Library/collection, Favorites, Trash, Offline pages). Name-only directory
-  pages and plugin views hide them. Camera and date filters apply within the
-  current page collection.
+  pages and plugin views hide the filter button. Camera and date filters apply
+  within the current page collection.
 - Camera tokens match the exact canonical EXIF make/model key; several camera
   tokens are ORed, while date tokens all have to match and structured filters
   AND with the text search. Camera search is model-level and currently matches
@@ -327,9 +334,9 @@ refresh the cache and emit an `indexable:keywords` alteration.
   atomically with mode 0600 by `RecentSearchStore`. Each entry stores criteria
   (text, scope, Has text, cameras, dates), never photo IDs or results. The list
   is bounded to 10, deduplicated by criteria, records only committed searches
-  (Enter or a menu selection), and can be cleared from the menu. Recalling one
-  applies it to the current page. Saved searches/Smart Albums are intentionally
-  not part of this feature.
+  (Enter or a filter-menu selection/toggle), and can be cleared from the menu.
+  Recalling one applies it to the current page. Saved searches/Smart Albums are
+  intentionally not part of this feature.
 
 ## Plugin rules
 

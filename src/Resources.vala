@@ -119,6 +119,7 @@ along with Shotbetter; if not, write to the Free Software Foundation, Inc.,
     public const string ICON_FILTER_RAW_DISABLED = "filter-raw-disabled";
     public const string ICON_FILTER_FAVORITE = "favorite";
     public const string ICON_FILTER_FAVORITE_DISABLED = "favorite-disabled";
+    public const string ICON_FILTER_SEARCH = "filter-search.png";
     public const string ICON_TRASH_EMPTY = "user-trash";
     public const string ICON_TRASH_FULL = "user-trash-full";
     public const string ICON_VIDEOS_PAGE = "videos-page";

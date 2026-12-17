@@ -202,6 +202,7 @@ ICON_FILES = \
 	filter-photos.png \
 	filter-videos.png \
 	filter-flagged.png \
+	filter-search.png \
 	favorite.svg
 
 HELP_FILES = \
