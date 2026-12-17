@@ -184,7 +184,9 @@ later.
 A separate filter button next to the search box opens a menu for **Camera**
 and **Date** searches. Camera choices come from the camera make and model
 stored in photo metadata; date choices include a specific day or range, Today,
-Yesterday, Last 7 or 30 days, and This month or This year. Checked entries
+Yesterday, Last 7 or 30 days, and This month or This year. Date filters match
+the dates shown in the library, including the file-date fallback for undated
+media when that preference is enabled. Checked entries
 show which filters are active and combine with typed search text and the
 current view; the filter button is pressed while filters are active and its
 tooltip lists them. The same menu lists recent searches, which can be recalled

@@ -83,6 +83,21 @@ int main(string[] args) {
     assert_true(!SearchDate.this_year().matches_at(local_time(2023, 12, 31, 23), now),
         "this year excludes the previous year");
 
+    // Date filters follow the display date preference for undated media.
+    time_t stored_date = local_time(2024, 5, 10);
+    time_t file_date = local_time(2024, 6, 12);
+    assert_true(SearchDate.resolve_timestamp(stored_date, file_date, true) == stored_date,
+        "a stored exposure time wins over the file date");
+    assert_true(SearchDate.resolve_timestamp(0, file_date, true) == file_date,
+        "undated media falls back to the file date when enabled");
+    assert_true(SearchDate.resolve_timestamp(0, file_date, false) == 0,
+        "undated media stays undated when the fallback is disabled");
+    assert_true(SearchDate.resolve_timestamp(0, 0, true) == 0,
+        "missing file dates stay undated");
+    assert_true(SearchDate.this_month().matches_at(
+        SearchDate.resolve_timestamp(0, file_date, true), now),
+        "this month includes undated media via the file date fallback");
+
     // Snapshot identity, summaries and serialization.
     SearchQuerySnapshot snapshot = new SearchQuerySnapshot();
     snapshot.text = "  beach ";

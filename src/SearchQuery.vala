@@ -346,6 +346,17 @@ public class SearchDate : Object {
         return value >= start_unix && value < end_unix;
     }
 
+    // Resolve the date used by search filters from the stored exposure time and
+    // the file timestamp.  Mirrors get_effective_exposure_time() without
+    // depending on Config so the rule can be unit tested.
+    public static time_t resolve_timestamp(time_t exposure_time, time_t file_timestamp,
+        bool use_file_date) {
+        if (exposure_time != 0 || !use_file_date)
+            return exposure_time;
+
+        return file_timestamp > 0 ? file_timestamp : 0;
+    }
+
     public bool write_json(Json.Builder builder) {
         builder.begin_object();
         builder.set_member_name("kind");

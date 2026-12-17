@@ -257,15 +257,17 @@ entry units.
 - The stored exposure time is authoritative. When
   `Config.BOOL_USE_FILE_DATE_FOR_UNDATED` is enabled,
   `get_effective_exposure_time()` falls back to `MediaSource.get_timestamp()`
-  for display, sorting and event date ranges only. It never changes the stored
-  date, event membership or file metadata.
-- Route new display/sorting call sites through `get_effective_exposure_time()`.
-  Keep editing, date commands, search backed by stored dates, metadata export
-  and metadata writing on `get_exposure_time()`.
+  for display, sorting, event date ranges and date search filters only. It
+  never changes the stored date, event membership or file metadata.
+- Route new display/sorting/filter call sites through
+  `get_effective_exposure_time()` (date filters use
+  `SearchDate.resolve_timestamp()` so the rule stays unit tested). Keep
+  editing, date commands, metadata export and metadata writing on
+  `get_exposure_time()`.
 - The preference is **Edit > Preferences > Library > Dates > Use file
   modification date for undated photos and videos**. Toggling it refreshes
-  timeline labels and date-sorted views; event entries are re-parented from
-  their effective date.
+  timeline labels, date-sorted views and active date filters; event entries are
+  re-parented from their effective date.
 
 ## Image format rules
 
@@ -325,10 +327,12 @@ refresh the cache and emit an `indexable:keywords` alteration.
 - Camera tokens match the exact canonical EXIF make/model key; several camera
   tokens are ORed, while date tokens all have to match and structured filters
   AND with the text search. Camera search is model-level and currently matches
-  photos with indexed make/model. Dates use the stored exposure time only
-  (never the effective file-date fallback), with local calendar days and
-  half-open bounds. Relative tokens ("Today", "Last 30 days", "This month",
-  "This year") resolve at evaluation time.
+  photos with indexed make/model. Dates use the effective display date: the
+  stored exposure time, or the file timestamp fallback for undated media when
+  `Config.BOOL_USE_FILE_DATE_FOR_UNDATED` is enabled. Bounds use local calendar
+  days with half-open intervals. Relative tokens ("Today", "Last 30 days",
+  "This month", "This year") resolve at evaluation time, and toggling the
+  fallback preference refreshes an active date filter.
 - `PhotoTable` schema version 21 stores `camera_make`, `camera_model`,
   `camera_key`, and `camera_scanned`. Import and reimport fill them from
   metadata already parsed for the photo. `CameraIndexer` lazily backfills old

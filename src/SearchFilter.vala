@@ -332,7 +332,9 @@ public abstract class SearchViewFilter : ViewFilter {
         }
 
         if (date_tokens.size > 0) {
-            time_t timestamp = source.get_exposure_time();
+            time_t timestamp = SearchDate.resolve_timestamp(
+                source.get_exposure_time(), source.get_timestamp(),
+                Config.get_instance().get_use_file_date_for_undated());
             if (timestamp <= 0)
                 return false;
 
@@ -1540,6 +1542,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         Config.get_instance().colors_changed.connect(on_colors_changed);
         Config.get_instance().string_changed.connect(on_config_string_changed);
         Config.get_instance().double_changed.connect(on_config_double_changed);
+        Config.get_instance().bool_changed.connect(on_config_bool_changed);
         on_colors_changed(); // Force color change on init.
         
         // hook up signals to actions to be notified when they change
@@ -1580,6 +1583,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         Config.get_instance().colors_changed.disconnect(on_colors_changed);
         Config.get_instance().string_changed.disconnect(on_config_string_changed);
         Config.get_instance().double_changed.disconnect(on_config_double_changed);
+        Config.get_instance().bool_changed.disconnect(on_config_bool_changed);
         
         toolbtn_ocr_text.toggled.disconnect(on_ocr_text_toggled);
         
@@ -1642,6 +1646,15 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             recompute_style_cascade();
             this.reset_rc_styles();
         }
+    }
+
+    private void on_config_bool_changed(string path, bool value) {
+        if (path != Config.BOOL_USE_FILE_DATE_FOR_UNDATED || date_tokens.size == 0)
+            return;
+
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        if (filter != null && !filter.is_search_pending())
+            filter.refresh();
     }
     
     private void on_config_double_changed(string path, double value) {
