@@ -1334,9 +1334,19 @@ public class LibraryWindow : AppWindow {
         // Opening a person should show every available photo, not inherit the
         // default rating filter or a People name search from the toolbar.
         if (page != get_current_page())
-            search_toolbar.reset_to_all_photos();
+            reset_search_filters();
 
         switch_to_page(page);
+    }
+
+    /**
+     * Clears every search/filter condition (text, ratings, flags, media type,
+     * camera/date tokens and content-search state) from the shared toolbar.
+     * Pages that present a computed result set use this before opening so an
+     * active filter from the previous page cannot hide all of their results.
+     */
+    public void reset_search_filters() {
+        search_toolbar.reset_to_all_photos();
     }
     
     public void switch_to_saved_search(SavedSearch search) {

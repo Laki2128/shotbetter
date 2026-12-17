@@ -81,6 +81,12 @@ public class SimilarPage : CollectionPage {
     }
     
     public static void show_for_photo(LibraryPhoto photo) {
+        // The toolbar is shared between pages and keeps camera/date tokens,
+        // text, rating and media filters.  A similar page always starts with
+        // all of its results visible, so clear those filters before requesting
+        // the new result set (reset cancels any in-flight content/similar job).
+        LibraryWindow.get_app().reset_search_filters();
+
         // Reuse the live page.  Closing and destroying it here would run on a
         // callback owned by that same page when Find Similar is invoked from
         // inside the similar view.
@@ -257,7 +263,7 @@ public class SimilarPage : CollectionPage {
     }
     
     protected override string get_filter_no_match_message() {
-        return _("No similar photos");
+        return _("No similar photos match the current filters");
     }
 }
 

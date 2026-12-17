@@ -887,7 +887,13 @@ repository only contains the host side and the SDK.  In short:
 - **Photos → Find Similar Photos** opens a transient **Similar to <title>**
   CollectionPage.  The Categories sidebar view is archived and does not
   currently appear.  Similar pages live in `src/contentsearch/` because
-  plugins cannot import host UI namespaces.
+  plugins cannot import host UI namespaces.  Like `PersonPage`, it calls
+  `LibraryWindow.reset_search_filters()` when opened or retargeted: the
+  shared toolbar keeps camera/date tokens, text, rating and media filters
+  across pages, and an inherited filter would hide the returned similar
+  photos while the header still reports their count.  Reset before issuing
+  the new `similar_to()` request because clearing also cancels in-flight
+  content-search jobs.
 
 ## Commit policy
 
