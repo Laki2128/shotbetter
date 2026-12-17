@@ -1340,7 +1340,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     
     private SearchFilterActions actions;
     private SearchBox search_box;
-    private Gtk.ToggleToolButton filter_button;
+    private Gtk.ToolItem filter_item;
+    private Gtk.ToggleButton filter_button;
     private Gee.ArrayList<SearchCamera> camera_tokens = new Gee.ArrayList<SearchCamera>();
     private Gee.ArrayList<SearchDate> date_tokens = new Gee.ArrayList<SearchDate>();
     private Gtk.Menu? open_filter_menu = null;
@@ -1366,6 +1367,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private RatingFilterToolButton toolbtn_rating_rejected;
     private Gtk.SeparatorToolItem sepr_mediatype_flagged;
     private Gtk.SeparatorToolItem sepr_flagged_rating;
+    private Gtk.SeparatorToolItem sepr_filter_content;
     private Gtk.SeparatorToolItem sepr_search_content;
     private Gtk.SeparatorToolItem sepr_content_media;
     private LabelToolItem content_status;
@@ -1426,7 +1428,10 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         // window is narrow; filter buttons can move into the overflow menu instead.
         insert(search_box, -1);
         setup_filter_button();
-        insert(filter_button, -1);
+        insert(filter_item, -1);
+        sepr_filter_content = new Gtk.SeparatorToolItem();
+        sepr_filter_content.set_no_show_all(true);
+        insert(sepr_filter_content, -1);
         setup_search_scope_control();
         insert(search_scope_item, -1);
         rebuild_search_scope_control();
@@ -1855,12 +1860,31 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         search_scope_item.visible = visible;
     }
     
-    private void set_search_content_separator_visible(bool visible) {
-        if (sepr_search_content == null)
+    private void set_tool_separator_visible(Gtk.SeparatorToolItem? separator,
+        bool visible) {
+        if (separator == null)
             return;
         
-        sepr_search_content.set_no_show_all(!visible);
-        sepr_search_content.visible = visible;
+        separator.set_no_show_all(!visible);
+        separator.visible = visible;
+    }
+
+    // Keeps single separators between the search/filter group, the optional
+    // scope/text/sensitivity controls, and the media/rating filters.
+    private void update_search_control_separators() {
+        bool token_supported = (actions.get_criteria() & SearchFilterCriteria.TOKENS) != 0;
+        bool has_scope = search_scope_item != null && search_scope_item.visible;
+        bool has_text_toggle = toolbtn_ocr_text != null && toolbtn_ocr_text.visible;
+        bool has_status = content_status != null && content_status.visible;
+        bool has_sensitivity = content_sensitivity_item != null
+            && content_sensitivity_item.visible;
+        bool has_search_options = has_scope || has_text_toggle || has_status
+            || has_sensitivity;
+
+        set_tool_separator_visible(sepr_filter_content,
+            token_supported && has_search_options);
+        set_tool_separator_visible(sepr_search_content,
+            has_sensitivity && (has_scope || has_text_toggle || has_status));
     }
     
     private void rebuild_search_scope_control() {
@@ -1876,7 +1900,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         // through the default Everything scope when no OCR provider is active.
         set_search_scope_visible(ocr
             && (actions.get_criteria() & SearchFilterCriteria.NAME) == 0);
-        set_search_content_separator_visible(search_scope_item.visible);
+        update_search_control_separators();
         if (!search_scope_item.visible) {
             rebuilding_search_scope = true;
             search_scope_store.clear();
@@ -1986,13 +2010,25 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     // Camera/date filters and recent searches
 
     private void setup_filter_button() {
-        filter_button = new Gtk.ToggleToolButton();
-        filter_button.set_icon_widget(create_filter_icon());
-        filter_button.set_homogeneous(false);
+        filter_button = new Gtk.ToggleButton();
+        filter_button.set_relief(Gtk.ReliefStyle.NONE);
+        filter_button.set_focus_on_click(false);
+        filter_button.set_can_focus(true);
+        filter_button.set_size_request(28, 28);
+        filter_button.add(create_filter_icon());
         filter_button.set_tooltip_text(_("Search filters"));
-        filter_button.set_no_show_all(true);
-        filter_button.visible = false;
+        filter_button.show_all();
         filter_button.toggled.connect(on_filter_button_toggled);
+
+        // A plain ToggleButton centres its image and sits centred in the
+        // toolbar via the alignment; Gtk.ToggleToolButton keeps the icon in
+        // the top icon row used by labelled toolbar buttons.
+        Gtk.Alignment alignment = new Gtk.Alignment(0.0f, 0.5f, 0.0f, 0.0f);
+        alignment.add(filter_button);
+        filter_item = new Gtk.ToolItem();
+        filter_item.add(alignment);
+        filter_item.set_no_show_all(true);
+        filter_item.visible = false;
     }
 
     // Prefer the desktop's themed filter icon.  Some GTK2 icon themes do not
@@ -2010,8 +2046,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     }
 
     private void set_filter_button_visible(bool visible) {
-        filter_button.set_no_show_all(!visible);
-        filter_button.visible = visible;
+        filter_item.set_no_show_all(!visible);
+        filter_item.visible = visible;
     }
 
     private bool has_active_token_filters() {
@@ -2637,7 +2673,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             content_sensitivity_item.visible = false;
             content_status.visible = false;
             toolbtn_ocr_text.visible = false;
-            set_search_content_separator_visible(false);
+            update_search_control_separators();
             
             return;
         }
@@ -2657,6 +2693,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         if (filter == null || (!ocr && !labels)) {
             content_sensitivity_item.visible = false;
             content_status.visible = false;
+            update_search_control_separators();
             
             return;
         }
@@ -2669,8 +2706,10 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             if (scope_fallback_notice != null) {
                 content_status.set_text(scope_fallback_notice);
                 content_status.visible = true;
+                update_search_control_separators();
             } else {
                 content_status.visible = false;
+                update_search_control_separators();
             }
             
             return;
@@ -2679,6 +2718,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         if (content_failed) {
             content_status.set_text(_("Content search unavailable"));
             content_status.visible = true;
+            update_search_control_separators();
             
             return;
         }
@@ -2686,6 +2726,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         if (content_searching) {
             content_status.set_text(_("Searching photos..."));
             content_status.visible = true;
+            update_search_control_separators();
             
             return;
         }
@@ -2696,6 +2737,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
                 content_status.set_text(_("Recognizing text: %d of %d photos").printf(
                     indexer.get_completed(), indexer.get_total()));
                 content_status.visible = true;
+                update_search_control_separators();
                 
                 return;
             }
@@ -2704,6 +2746,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             if (failed > 0) {
                 content_status.set_text(_("OCR failed for %d photo(s)").printf(failed));
                 content_status.visible = true;
+                update_search_control_separators();
                 
                 return;
             }
@@ -2713,6 +2756,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
                 && !OcrLineTable.get_instance().has_any(engine_key)) {
                 content_status.set_text(_("No text index yet — scan the library"));
                 content_status.visible = true;
+                update_search_control_separators();
                 
                 return;
             }
@@ -2725,12 +2769,14 @@ public class SearchFilterToolbar : Gtk.Toolbar {
                 content_status.set_text(_("Content search: %d of %d photos analysed").printf(
                     analysed, total_photos));
                 content_status.visible = true;
+                update_search_control_separators();
                 
                 return;
             }
         }
         
         content_status.visible = false;
+        update_search_control_separators();
     }
     
     private void refresh_current_page_content_sort() {
@@ -2972,21 +3018,20 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             content_sensitivity_item.visible = false;
             content_status.visible = false;
             toolbtn_ocr_text.visible = false;
-            set_search_content_separator_visible(false);
             sepr_content_media.visible = false;
         } else {
-            // The content-scope selector and its separator only appear while
-            // an OCR provider is enabled, even if visual labels are available.
+            // The content-scope selector only appears while an OCR provider is
+            // enabled, even if visual labels are available.
             bool scope_visible = ocr_search_available();
             if (scope_visible && (!search_scope_item.visible
                 || search_scope_options.size == 0)) {
                 rebuild_search_scope_control();
             } else {
                 set_search_scope_visible(scope_visible);
-                set_search_content_separator_visible(scope_visible);
             }
             sepr_content_media.visible = true;
         }
+        update_search_control_separators();
         search_box.set_search_tooltip(name_only
             ? search_filter.get_search_tooltip() : null);
 

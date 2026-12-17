@@ -298,10 +298,16 @@ refresh the cache and emit an `indexable:keywords` alteration.
 
 - The search field is the original themed `Gtk.Entry` (`SearchBox` in
   `src/SearchFilter.vala`). Camera and date selection lives in a separate
-  native `Gtk.ToggleToolButton` immediately to its right, with a themed
-  `view-filter` icon and `icons/filter-search.png` as the fallback. The button
-  is pressed while any camera/date filter is active and its tooltip lists
-  them. The menu uses only stock `Gtk.Menu`/`Gtk.MenuItem`/`Gtk.CheckMenuItem`
+  native `Gtk.ToggleButton` inside a vertically centred `Gtk.ToolItem`
+  immediately to its right, with a themed `view-filter` icon and
+  `icons/filter-search.png` as the fallback. A plain toggle button is used
+  because `Gtk.ToggleToolButton` keeps its icon in the toolbar's top icon row.
+  The button is pressed while any camera/date filter is active and its tooltip
+  lists them. `update_search_control_separators()` owns the separators around
+  the optional scope/text/sensitivity controls so there is a separator between
+  the filter button and visible search sensitivity, and never adjacent double
+  separators. The menu uses only stock
+  `Gtk.Menu`/`Gtk.MenuItem`/`Gtk.CheckMenuItem`
   widgets: Camera and Date submenus show checked active filters (including
   active cameras absent from the current view and custom date ranges),
   recent searches are ordinary top-level items, and Clear Filters clears
