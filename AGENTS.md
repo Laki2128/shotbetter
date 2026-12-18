@@ -343,6 +343,15 @@ refresh the cache and emit an `indexable:keywords` alteration.
   days with half-open intervals. Relative tokens ("Today", "Last 30 days",
   "This month", "This year") resolve at evaluation time, and toggling the
   fallback preference refreshes an active date filter.
+- **Adjust Date and Time** and the custom date filter accept typed dates as
+  `DD/MM/YYYY` in addition to the calendars. `DateText` in
+  `src/SearchQuery.vala` (pure logic, unit tested) accepts padded or unpadded
+  day/month and a four-digit year, validates real calendar dates and
+  canonicalizes to `DD/MM/YYYY`. `DateEntryField` in `src/SearchWidgets.vala`
+  keeps the entry and calendar synchronised, delays invalid-date messages
+  until focus leaves or submission, and prevents accepting invalid text. The
+  format is fixed rather than locale-dependent, and only the input method
+  changes; stored dates and filter semantics are unchanged.
 - `PhotoTable` schema version 21 stores `camera_make`, `camera_model`,
   `camera_key`, and `camera_scanned`. Import and reimport fill them from
   metadata already parsed for the photo. `CameraIndexer` lazily backfills old

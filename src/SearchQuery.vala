@@ -31,6 +31,79 @@ public class SearchCamera : Object {
     }
 }
 
+// Day-first date text accepted by the date choosers.  This deliberately does
+// not depend on the user's locale: the fields are labelled DD/MM/YYYY.
+public class DateText : Object {
+    public static bool parse_dd_mm_yyyy(string text, out int year, out int month,
+        out int day) {
+        year = 0;
+        month = 0;
+        day = 0;
+
+        string[] parts = text.strip().split("/");
+        if (parts.length != 3)
+            return false;
+
+        int parsed_day = 0, parsed_month = 0, parsed_year = 0;
+        if (!parse_number(parts[0], 1, 2, out parsed_day) ||
+            !parse_number(parts[1], 1, 2, out parsed_month) ||
+            !parse_number(parts[2], 4, 4, out parsed_year))
+            return false;
+
+        if (parsed_year < 1 || parsed_year > 9999 ||
+            parsed_month < 1 || parsed_month > 12 ||
+            parsed_day < 1 || parsed_day > days_in_month(parsed_year, parsed_month))
+            return false;
+
+        year = parsed_year;
+        month = parsed_month;
+        day = parsed_day;
+        return true;
+    }
+
+    public static string format_dd_mm_yyyy(int year, int month, int day) {
+        return "%02d/%02d/%04d".printf(day, month, year);
+    }
+
+    private static bool parse_number(string part, int min_digits, int max_digits,
+        out int value) {
+        value = 0;
+        if (part.length < min_digits || part.length > max_digits)
+            return false;
+
+        int parsed = 0;
+        for (int i = 0; i < part.length; i++) {
+            char c = part[i];
+            if (c < '0' || c > '9')
+                return false;
+            parsed = parsed * 10 + (c - '0');
+        }
+
+        value = parsed;
+        return true;
+    }
+
+    private static int days_in_month(int year, int month) {
+        switch (month) {
+            case 2:
+                return is_leap_year(year) ? 29 : 28;
+
+            case 4:
+            case 6:
+            case 9:
+            case 11:
+                return 30;
+
+            default:
+                return 31;
+        }
+    }
+
+    private static bool is_leap_year(int year) {
+        return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    }
+}
+
 public class SearchDate : Object {
     public enum Kind {
         DAY,

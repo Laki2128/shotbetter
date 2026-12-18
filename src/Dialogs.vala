@@ -1239,7 +1239,7 @@ public class AdjustDateTimeDialog : Gtk.Dialog {
 
     time_t original_time;
     Gtk.Label original_time_label;
-    Gtk.Calendar calendar;
+    DateEntryField date_field;
     Gtk.SpinButton hour;
     Gtk.SpinButton minute;
     Gtk.SpinButton second;
@@ -1269,11 +1269,20 @@ public class AdjustDateTimeDialog : Gtk.Dialog {
                     Gtk.Stock.OK, Gtk.ResponseType.OK);
         set_title(Resources.ADJUST_DATE_TIME_LABEL);
 
-        calendar = new Gtk.Calendar();
-        calendar.day_selected.connect(on_time_changed);
-        calendar.month_changed.connect(on_time_changed);
-        calendar.next_year.connect(on_time_changed);
-        calendar.prev_year.connect(on_time_changed);
+        original_time = source.get_exposure_time();
+        if (original_time == 0) {
+            original_time = time_t();
+            no_original_time = true;
+        }
+
+        Time initial_time = Time.local(original_time);
+        date_field = new DateEntryField(_("Date (DD/MM/YYYY):"),
+            initial_time.year + YEAR_OFFSET, initial_time.month + 1,
+            initial_time.day);
+        date_field.date_changed.connect(on_time_changed);
+        date_field.validity_changed.connect((valid) => {
+            set_response_sensitive(Gtk.ResponseType.OK, valid);
+        });
 
         if (Config.get_instance().get_24_hr_time())
             hour = new Gtk.SpinButton.with_range(0, 23, 1);
@@ -1327,7 +1336,7 @@ public class AdjustDateTimeDialog : Gtk.Dialog {
 
         Gtk.VBox time_content = new Gtk.VBox(false, 0);
 
-        time_content.pack_start(calendar, true, false, 3);
+        time_content.pack_start(date_field, true, false, 3);
         time_content.pack_start(clock, true, false, 3);
 
         if (display_options) {
@@ -1368,21 +1377,13 @@ public class AdjustDateTimeDialog : Gtk.Dialog {
         notification.set_padding(12, 6);
 
         vbox.pack_start(notification, true, true, 0);
-        
-        original_time = source.get_exposure_time();
-
-        if (original_time == 0) {
-            original_time = time_t();
-            no_original_time = true;
-        }
 
         set_time(Time.local(original_time));
         set_original_time_label(Config.get_instance().get_24_hr_time());
     }
 
     private void set_time(Time time) {
-        calendar.select_month(time.month, time.year + YEAR_OFFSET);
-        calendar.select_day(time.day);
+        date_field.set_date(time.year + YEAR_OFFSET, time.month + 1, time.day);
 
         if (Config.get_instance().get_24_hr_time()) {
             hour.set_value(time.hour);
@@ -1404,8 +1405,8 @@ public class AdjustDateTimeDialog : Gtk.Dialog {
             return;
 
         original_time_label.set_text(_("Original: ") + 
-            Time.local(original_time).format(use_24_hr_format ? _("%m/%d/%Y, %H:%M:%S") :
-            _("%m/%d/%Y, %I:%M:%S %p")));
+            Time.local(original_time).format(use_24_hr_format ? "%d/%m/%Y, %H:%M:%S" :
+            "%d/%m/%Y, %I:%M:%S %p"));
     }
 
     private time_t get_time() {
@@ -1419,11 +1420,11 @@ public class AdjustDateTimeDialog : Gtk.Dialog {
         time.hour = (hour == 12 && system.get_active() != TimeSystem.24HR) ? 0 : hour;
         time.hour += ((system.get_active() == TimeSystem.PM) ? 12 : 0);
 
-        uint year, month, day;
-        calendar.get_date(out year, out month, out day);
-        time.year = ((int) year) - YEAR_OFFSET;
-        time.month = (int) month;
-        time.day = (int) day;
+        int year, month, day;
+        date_field.get_date(out year, out month, out day);
+        time.year = year - YEAR_OFFSET;
+        time.month = month - 1;
+        time.day = day;
 
         time.isdst = -1;
 

@@ -29,6 +29,37 @@ int main(string[] args) {
     assert_true(camera != null && camera.key == "apple iphone 15",
         "SearchCamera preserves the display label and key");
 
+    // Typed dates use a strict day-first DD/MM/YYYY format.
+    int parsed_year, parsed_month, parsed_day;
+    assert_true(DateText.parse_dd_mm_yyyy("31/12/2024", out parsed_year,
+        out parsed_month, out parsed_day), "padded DD/MM/YYYY date is accepted");
+    assert_true(parsed_year == 2024 && parsed_month == 12 && parsed_day == 31,
+        "DD/MM/YYYY components are parsed in day-first order");
+    assert_true(DateText.parse_dd_mm_yyyy(" 1/2/2024 ", out parsed_year,
+        out parsed_month, out parsed_day), "unpadded day and month are accepted with whitespace");
+    assert_true(parsed_year == 2024 && parsed_month == 2 && parsed_day == 1,
+        "unpadded date uses the same day-first order");
+    assert_true(DateText.parse_dd_mm_yyyy("29/02/2024", out parsed_year,
+        out parsed_month, out parsed_day), "leap day is accepted in a leap year");
+    assert_true(!DateText.parse_dd_mm_yyyy("29/02/2023", out parsed_year,
+        out parsed_month, out parsed_day), "leap day is rejected in a common year");
+    assert_true(!DateText.parse_dd_mm_yyyy("31/04/2024", out parsed_year,
+        out parsed_month, out parsed_day), "day beyond the month is rejected");
+    assert_true(!DateText.parse_dd_mm_yyyy("00/01/2024", out parsed_year,
+        out parsed_month, out parsed_day), "zero day is rejected");
+    assert_true(!DateText.parse_dd_mm_yyyy("01/13/2024", out parsed_year,
+        out parsed_month, out parsed_day), "month beyond December is rejected");
+    assert_true(!DateText.parse_dd_mm_yyyy("01/01/24", out parsed_year,
+        out parsed_month, out parsed_day), "two-digit year is rejected");
+    assert_true(!DateText.parse_dd_mm_yyyy("2024-01-01", out parsed_year,
+        out parsed_month, out parsed_day), "ISO separators are not accepted");
+    assert_true(!DateText.parse_dd_mm_yyyy("01/01/2024 extra", out parsed_year,
+        out parsed_month, out parsed_day), "trailing text is rejected");
+    assert_true(!DateText.parse_dd_mm_yyyy("", out parsed_year,
+        out parsed_month, out parsed_day), "empty date is rejected");
+    assert_true(DateText.format_dd_mm_yyyy(2024, 2, 1) == "01/02/2024",
+        "typed dates are displayed canonically as DD/MM/YYYY");
+
     // Date predicates use stored timestamps and local calendar days.
     SearchDate day = SearchDate.day_date(2024, 6, 8);
     time_t noon = local_time(2024, 6, 8);

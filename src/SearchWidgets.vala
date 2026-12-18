@@ -8,6 +8,160 @@
 // camera/date filter menu.  Everything here uses stock GTK widgets so the
 // interface follows the active theme.
 
+// Calendar plus a DD/MM/YYYY text field.  The calendar is the source of truth;
+// a complete, valid typed date updates it immediately.  Invalid text is not
+// rewritten while typing and is reported once the field is left or submitted.
+public class DateEntryField : Gtk.VBox {
+    public Gtk.Entry entry { get; private set; }
+    public Gtk.Calendar calendar { get; private set; }
+
+    private Gtk.Label error_label;
+    private bool updating = false;
+    private bool valid = true;
+
+    public signal void date_changed();
+    public signal void validity_changed(bool valid);
+
+    public DateEntryField(string caption, int year, int month, int day) {
+        set_homogeneous(false);
+        set_spacing(4);
+
+        Gtk.Label caption_label = new Gtk.Label(caption);
+        caption_label.set_alignment(0.0f, 0.5f);
+        pack_start(caption_label, false, false, 0);
+
+        calendar = new Gtk.Calendar();
+        pack_start(calendar, false, false, 0);
+
+        entry = new Gtk.Entry();
+        entry.set_width_chars(12);
+        entry.set_max_length(32);
+        entry.set_activates_default(true);
+        entry.set_tooltip_text(_("Enter a date as DD/MM/YYYY, for example 31/12/2024."));
+        pack_start(entry, false, false, 0);
+
+        error_label = new Gtk.Label(_("Invalid date"));
+        error_label.set_alignment(0.0f, 0.5f);
+        error_label.set_no_show_all(true);
+        error_label.hide();
+        pack_start(error_label, false, false, 0);
+
+        calendar.day_selected.connect(on_calendar_changed);
+        calendar.month_changed.connect(on_calendar_changed);
+        calendar.next_month.connect(on_calendar_changed);
+        calendar.prev_month.connect(on_calendar_changed);
+        calendar.next_year.connect(on_calendar_changed);
+        calendar.prev_year.connect(on_calendar_changed);
+
+        entry.changed.connect(on_entry_changed);
+        entry.activate.connect(on_entry_activate);
+        entry.focus_out_event.connect(on_entry_focus_out);
+
+        set_date(year, month, day);
+    }
+
+    public bool is_valid() {
+        return valid;
+    }
+
+    public void set_date(int year, int month, int day) {
+        updating = true;
+        calendar.select_month((uint) (month - 1), (uint) year);
+        calendar.select_day((uint) day);
+        entry.set_text(DateText.format_dd_mm_yyyy(year, month, day));
+        updating = false;
+
+        set_valid(true);
+    }
+
+    public void get_date(out int year, out int month, out int day) {
+        uint gtk_year, gtk_month, gtk_day;
+        calendar.get_date(out gtk_year, out gtk_month, out gtk_day);
+        year = (int) gtk_year;
+        month = (int) gtk_month + 1;
+        day = (int) gtk_day;
+    }
+
+    private void on_entry_changed() {
+        if (updating)
+            return;
+
+        int year, month, day;
+        if (!DateText.parse_dd_mm_yyyy(entry.get_text(), out year, out month, out day)) {
+            set_valid(false);
+            return;
+        }
+
+        set_valid(true);
+
+        int current_year, current_month, current_day;
+        get_date(out current_year, out current_month, out current_day);
+        if (year != current_year || month != current_month || day != current_day) {
+            updating = true;
+            calendar.select_month((uint) (month - 1), (uint) year);
+            calendar.select_day((uint) day);
+            updating = false;
+            date_changed();
+        }
+    }
+
+    private bool normalize_entry() {
+        int year, month, day;
+        if (!DateText.parse_dd_mm_yyyy(entry.get_text(), out year, out month, out day)) {
+            set_valid(false);
+            error_label.show();
+            return false;
+        }
+
+        string canonical = DateText.format_dd_mm_yyyy(year, month, day);
+        if (entry.get_text() != canonical) {
+            updating = true;
+            entry.set_text(canonical);
+            updating = false;
+        }
+
+        set_valid(true);
+        return true;
+    }
+
+    private void on_entry_activate() {
+        normalize_entry();
+    }
+
+    private bool on_entry_focus_out(Gdk.EventFocus event) {
+        normalize_entry();
+        return false;
+    }
+
+    private void on_calendar_changed() {
+        if (updating)
+            return;
+
+        int year, month, day;
+        get_date(out year, out month, out day);
+        string formatted = DateText.format_dd_mm_yyyy(year, month, day);
+        if (entry.get_text() != formatted) {
+            updating = true;
+            entry.set_text(formatted);
+            updating = false;
+        }
+
+        set_valid(true);
+        date_changed();
+    }
+
+    private void set_valid(bool value) {
+        if (value)
+            error_label.hide();
+
+        if (valid == value)
+            return;
+
+        valid = value;
+        validity_changed(value);
+    }
+}
+
 // Native GTK2 date chooser for an exact day or an inclusive range.  Calendar
 // months are zero-based in GTK and one-based in SearchDate.
 public class SearchDateDialog : Object {
@@ -25,38 +179,22 @@ public class SearchDateDialog : Object {
 
         // Single day page.
         Gtk.VBox single_box = new Gtk.VBox(false, 8);
-        Gtk.Label single_hint = new Gtk.Label(_("Photos taken on this day:"));
-        single_hint.set_alignment(0.0f, 0.5f);
-        Gtk.Calendar single_calendar = new Gtk.Calendar();
-        select_calendar_date(single_calendar, today.get_year(), today.get_month(),
-            today.get_day_of_month());
-        single_box.pack_start(single_hint, false, false, 0);
-        single_box.pack_start(single_calendar, true, true, 0);
+        DateEntryField single_date = new DateEntryField(
+            _("Photos taken on this day (DD/MM/YYYY):"), today.get_year(),
+            today.get_month(), today.get_day_of_month());
+        single_box.pack_start(single_date, false, false, 0);
         notebook.append_page(single_box, new Gtk.Label(_("Single day")));
 
         // Date range page.
         Gtk.HBox range_box = new Gtk.HBox(true, 12);
-        Gtk.VBox from_box = new Gtk.VBox(false, 6);
-        Gtk.Label from_label = new Gtk.Label(_("From"));
-        from_label.set_alignment(0.0f, 0.5f);
-        Gtk.Calendar from_calendar = new Gtk.Calendar();
         GLib.DateTime default_start = today.add_days(-6);
-        select_calendar_date(from_calendar, default_start.get_year(),
-            default_start.get_month(), default_start.get_day_of_month());
-        from_box.pack_start(from_label, false, false, 0);
-        from_box.pack_start(from_calendar, true, true, 0);
-
-        Gtk.VBox to_box = new Gtk.VBox(false, 6);
-        Gtk.Label to_label = new Gtk.Label(_("To"));
-        to_label.set_alignment(0.0f, 0.5f);
-        Gtk.Calendar to_calendar = new Gtk.Calendar();
-        select_calendar_date(to_calendar, today.get_year(), today.get_month(),
-            today.get_day_of_month());
-        to_box.pack_start(to_label, false, false, 0);
-        to_box.pack_start(to_calendar, true, true, 0);
-
-        range_box.pack_start(from_box, true, true, 0);
-        range_box.pack_start(to_box, true, true, 0);
+        DateEntryField from_date = new DateEntryField(_("From (DD/MM/YYYY):"),
+            default_start.get_year(), default_start.get_month(),
+            default_start.get_day_of_month());
+        DateEntryField to_date = new DateEntryField(_("To (DD/MM/YYYY):"),
+            today.get_year(), today.get_month(), today.get_day_of_month());
+        range_box.pack_start(from_date, true, true, 0);
+        range_box.pack_start(to_date, true, true, 0);
         notebook.append_page(range_box, new Gtk.Label(_("Date range")));
 
         Gtk.Label hint = new Gtk.Label(_("Calendar days are inclusive and use the stored exposure date."));
@@ -68,6 +206,27 @@ public class SearchDateDialog : Object {
         content.pack_start(hint, false, false, 0);
         dialog.vbox.pack_start(content, true, true, 0);
         dialog.vbox.set_spacing(6);
+
+        Gtk.Widget? ok_button = dialog.get_widget_for_response(Gtk.ResponseType.OK);
+        single_date.validity_changed.connect((valid) => {
+            update_accept_sensitivity(ok_button, single_date, from_date, to_date,
+                notebook.get_current_page());
+        });
+        from_date.validity_changed.connect((valid) => {
+            update_accept_sensitivity(ok_button, single_date, from_date, to_date,
+                notebook.get_current_page());
+        });
+        to_date.validity_changed.connect((valid) => {
+            update_accept_sensitivity(ok_button, single_date, from_date, to_date,
+                notebook.get_current_page());
+        });
+        notebook.switch_page.connect((page, page_num) => {
+            update_accept_sensitivity(ok_button, single_date, from_date, to_date,
+                (int) page_num);
+        });
+        update_accept_sensitivity(ok_button, single_date, from_date, to_date,
+            notebook.get_current_page());
+
         dialog.show_all();
 
         SearchDate? result = null;
@@ -75,13 +234,13 @@ public class SearchDateDialog : Object {
         if (response == Gtk.ResponseType.OK) {
             if (notebook.get_current_page() == 0) {
                 int year, month, day;
-                get_calendar_date(single_calendar, out year, out month, out day);
+                single_date.get_date(out year, out month, out day);
                 result = SearchDate.day_date(year, month, day);
             } else {
                 int sy, sm, sd;
                 int ey, em, ed;
-                get_calendar_date(from_calendar, out sy, out sm, out sd);
-                get_calendar_date(to_calendar, out ey, out em, out ed);
+                from_date.get_date(out sy, out sm, out sd);
+                to_date.get_date(out ey, out em, out ed);
                 result = SearchDate.range_date(sy, sm, sd, ey, em, ed);
             }
         }
@@ -90,19 +249,19 @@ public class SearchDateDialog : Object {
         return result;
     }
 
-    private static void select_calendar_date(Gtk.Calendar calendar, int year,
-        int month, int day) {
-        calendar.select_month((uint) (month - 1), (uint) year);
-        calendar.select_day((uint) day);
-    }
+    private static void update_accept_sensitivity(Gtk.Widget? ok_button,
+        DateEntryField single_date, DateEntryField from_date,
+        DateEntryField to_date, int page_num) {
+        if (ok_button == null)
+            return;
 
-    private static void get_calendar_date(Gtk.Calendar calendar, out int year,
-        out int month, out int day) {
-        uint gtk_year, gtk_month, gtk_day;
-        calendar.get_date(out gtk_year, out gtk_month, out gtk_day);
-        year = (int) gtk_year;
-        month = (int) gtk_month + 1;
-        day = (int) gtk_day;
+        bool can_accept;
+        if (page_num == 0)
+            can_accept = single_date.is_valid();
+        else
+            can_accept = from_date.is_valid() && to_date.is_valid();
+
+        ok_button.set_sensitive(can_accept);
     }
 }
 
