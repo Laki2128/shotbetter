@@ -37,9 +37,7 @@ public class MimicManager : Object {
         public File file;
         
         public DeleteJob(MimicManager manager, File file) {
-            base (manager, manager.on_delete_completed, new Cancellable());
-            
-            set_completion_semaphore(new Semaphore());
+            base (manager, manager.on_delete_completed, new Cancellable(), null, new Semaphore());
             
             this.file = file;
         }
