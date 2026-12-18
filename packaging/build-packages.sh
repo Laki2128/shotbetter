@@ -289,6 +289,10 @@ fi
 %{_datadir}/locale/*/LC_MESSAGES/shotbetter-extras.mo
 %{_datadir}/doc/shotbetter
 %{_prefix}/lib/shotbetter
+%{_includedir}/shotbetter
+%{_prefix}/lib/pkgconfig/shotbetter-plugin-dev-1.0.pc
+%{_datadir}/vala/vapi/shotbetter-plugin-dev-1.0.deps
+%{_datadir}/vala/vapi/shotbetter-plugin-dev-1.0.vapi
 SPEC_EOF
 
     if ! "$RPMBUILD" --define "_topdir $RPMTOP" -bb "$RPMTOP/SPECS/shotbetter.spec" \
