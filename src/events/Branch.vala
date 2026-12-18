@@ -150,8 +150,19 @@ public class Events.Branch : Sidebar.Branch {
             b = swap;
         }
         
-        return ((Events.EventEntry) a).get_event().get_name().collate(
+        int result = ((Events.EventEntry) a).get_event().get_name().collate(
             ((Events.EventEntry) b).get_event().get_name());
+        
+        if (result == 0) {
+            int64 a_id = ((Events.EventEntry) a).get_event().get_instance_id();
+            int64 b_id = ((Events.EventEntry) b).get_event().get_instance_id();
+            if (a_id < b_id)
+                result = -1;
+            else if (a_id > b_id)
+                result = 1;
+        }
+        
+        return result;
     }
     
     public Events.EventEntry? get_entry_for_event(Event event) {

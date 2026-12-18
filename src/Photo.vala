@@ -2715,8 +2715,18 @@ public abstract class Photo : PhotoSource, Dateable {
                 if (is_scaled)
                     crop = crop.get_scaled_similar(original, scaled);
                 
-                pixbuf = new Gdk.Pixbuf.subpixbuf(pixbuf, crop.left, crop.top, crop.get_width(),
-                    crop.get_height());
+                // The crop region has to move when an image is straightened, and this could
+                // potentially push its boundaries beyond the image boundaries. Check for this
+                // here and clip them to the image to prevent problems with GDK.
+                Box crop_clipped = Box(crop.left, crop.top, crop.right, crop.bottom);
+                
+                crop_clipped.left = crop_clipped.left.clamp(0, pixbuf.width - 1);
+                crop_clipped.right = crop_clipped.right.clamp(0, pixbuf.width - 1);
+                crop_clipped.top = crop_clipped.top.clamp(0, pixbuf.height - 1);
+                crop_clipped.bottom = crop_clipped.bottom.clamp(0, pixbuf.height - 1);
+                
+                pixbuf = new Gdk.Pixbuf.subpixbuf(pixbuf, crop_clipped.left, crop_clipped.top,
+                    crop_clipped.get_width(), crop_clipped.get_height());
             }
 
 #if MEASURE_PIPELINE
@@ -3488,25 +3498,30 @@ public abstract class Photo : PhotoSource, Dateable {
     }
 
     private Gdk.Pixbuf red_reduce_pixel(Gdk.Pixbuf pixbuf, int x, int y) {
-        int px_start_byte_offset = (y * pixbuf.get_rowstride()) +
-            (x * pixbuf.get_n_channels());
-        
-        unowned uchar[] pixel_data = pixbuf.get_pixels();
-        
-        /* The pupil of the human eye has no pigment, so we expect all
-           color channels to be of about equal intensity. This means that at
-           any point within the effects region, the value of the red channel
-           should be about the same as the values of the green and blue
-           channels. So set the value of the red channel to be the mean of the
-           values of the red and blue channels. This preserves achromatic
-           intensity across all channels while eliminating any extraneous flare
-           affecting the red channel only (i.e. the red-eye effect). */
-        uchar g = pixel_data[px_start_byte_offset + 1];
-        uchar b = pixel_data[px_start_byte_offset + 2];
-        
-        uchar r = (g + b) / 2;
-        
-        pixel_data[px_start_byte_offset] = r;
+        /* Due to inaccuracies in the scaler, we can occasionally get passed a coordinate pair
+           outside the image, causing us to walk off the array and into segfault territory.
+           Check coordinates prior to drawing to prevent this. */
+        if ((x >= 0) && (y >= 0) && (x < pixbuf.width) && (y < pixbuf.height)) {
+            int px_start_byte_offset = (y * pixbuf.get_rowstride()) +
+                (x * pixbuf.get_n_channels());
+            
+            unowned uchar[] pixel_data = pixbuf.get_pixels();
+            
+            /* The pupil of the human eye has no pigment, so we expect all
+               color channels to be of about equal intensity. This means that at
+               any point within the effects region, the value of the red channel
+               should be about the same as the values of the green and blue
+               channels. So set the value of the red channel to be the mean of the
+               values of the red and blue channels. This preserves achromatic
+               intensity across all channels while eliminating any extraneous flare
+               affecting the red channel only (i.e. the red-eye effect). */
+            uchar g = pixel_data[px_start_byte_offset + 1];
+            uchar b = pixel_data[px_start_byte_offset + 2];
+            
+            uchar r = (g + b) / 2;
+            
+            pixel_data[px_start_byte_offset] = r;
+        }
         
         return pixbuf;
     }
