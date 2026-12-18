@@ -214,6 +214,9 @@ public class Sidebar.Tree : Gtk.TreeView {
     // Note that this method will result in the "entry-selected" signal to fire if mask_signal
     // is set to false.
     public bool place_cursor(Sidebar.Entry entry, bool mask_signal) {
+        if (!expand_to_entry(entry))
+            return false;
+        
         EntryWrapper? wrapper = get_wrapper(entry);
         if (wrapper == null)
             return false;
@@ -738,7 +741,7 @@ public class Sidebar.Tree : Gtk.TreeView {
         EntryWrapper? wrapper = get_wrapper(entry);
         assert(wrapper != null);
         
-        store.set(wrapper.get_iter(), Columns.TOOLTIP, tooltip);
+        store.set(wrapper.get_iter(), Columns.TOOLTIP, guarded_markup_escape_text(tooltip));
     }
     
     private void on_sidebar_icon_changed(Sidebar.Entry entry, Icon? icon) {
@@ -769,7 +772,7 @@ public class Sidebar.Tree : Gtk.TreeView {
         EntryWrapper? wrapper = get_wrapper(entry);
         assert(wrapper != null);
         
-        store.set(wrapper.get_iter(), Columns.NAME, name);
+        store.set(wrapper.get_iter(), Columns.NAME, guarded_markup_escape_text(name));
     }
     
     private Gdk.Pixbuf? fetch_icon_pixbuf(GLib.Icon? gicon) {

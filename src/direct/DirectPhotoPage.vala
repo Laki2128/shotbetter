@@ -357,6 +357,12 @@ public class DirectPhotoPage : EditingHostPage {
         set_action_sensitive("Revert", revert_possible);
         set_action_sensitive("Enhance", enhance_possible);
         
+        if (has_photo()) {
+            set_action_sensitive("Crop", CropTool.is_available(get_photo(), Scaling.for_original()));
+            set_action_sensitive("RedEye", RedeyeTool.is_available(get_photo(),
+                Scaling.for_original()));
+        }
+        
         set_action_sensitive("SetBackground", has_photo());
         
         base.update_actions(selected_count, count);
