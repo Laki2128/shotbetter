@@ -134,6 +134,30 @@ private void test_blocked_folder_sql_escaping() {
         "blocked folders: directory prefix pattern is generated");
 }
 
+private void test_blocked_folder_sql_match() {
+    Gee.ArrayList<string> folders = new Gee.ArrayList<string>();
+    folders.add("/home/user/Pictures/Tax 100%_stuff/");
+    folders.add("/home/user/O'Brien's photos");
+    string condition = BlockedFolderPaths.sql_blocked_condition(
+        "ph.filename", folders);
+    check(condition.has_prefix("(") && condition.has_suffix(")"),
+        "blocked folders: match predicate is parenthesised");
+    check(condition.contains(
+        "COALESCE(ph.filename, '') = '/home/user/Pictures/Tax 100%_stuff'"),
+        "blocked folders: match includes the folder itself");
+    check(condition.contains(
+        "COALESCE(ph.filename, '') LIKE '/home/user/Pictures/Tax 100\\%\\_stuff/%' ESCAPE '\\'"),
+        "blocked folders: match descendants with escaped LIKE pattern");
+    check(condition.contains(
+        "COALESCE(ph.filename, '') = '/home/user/O''Brien''s photos'"),
+        "blocked folders: match quotes single quotes");
+    check(condition.contains(") OR ("),
+        "blocked folders: match conditions are ORed");
+    Gee.ArrayList<string> empty = new Gee.ArrayList<string>();
+    check(BlockedFolderPaths.sql_blocked_condition("ph.filename", empty) == "",
+        "blocked folders: empty match predicate matches nothing");
+}
+
 private int main(string[] args) {
     test_diffuse_centroid_is_not_enough();
     test_bridge_chain_is_not_chained();
@@ -141,6 +165,7 @@ private int main(string[] args) {
     test_cross_cluster_similarity();
     test_photo_and_face_membership();
     test_blocked_folder_sql_escaping();
+    test_blocked_folder_sql_match();
 
     stdout.printf("\n%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

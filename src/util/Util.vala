@@ -72,9 +72,9 @@ public class GeoCoords : Object {
 }
 
 /**
- * Pure SQL fragment builder for excluding blocked folders from photo queries.
- * Kept in Util so the escaping and path-boundary rules can be unit tested
- * without GTK or the configuration store.
+ * Pure SQL fragment builders for blocked folders.  Kept in Util so the
+ * escaping and path-boundary rules can be unit tested without GTK or the
+ * configuration store.
  */
 public class BlockedFolderPaths : Object {
     private static string sql_quote_literal(string value) {
@@ -85,13 +85,21 @@ public class BlockedFolderPaths : Object {
         return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
+    private static string normalize_folder(string folder) {
+        string path = folder.strip();
+        while (path.length > 1 && path.has_suffix("/"))
+            path = path.substring(0, path.length - 1);
+        return path;
+    }
+
+    /**
+     * Fragment appended with AND to exclude blocked-folder photos from a query.
+     */
     public static string sql_condition(string filename_expression,
         Gee.List<string> folders) {
         StringBuilder condition = new StringBuilder();
         foreach (string folder in folders) {
-            string path = folder.strip();
-            while (path.length > 1 && path.has_suffix("/"))
-                path = path.substring(0, path.length - 1);
+            string path = normalize_folder(folder);
             if (path == "")
                 continue;
 
@@ -104,5 +112,32 @@ public class BlockedFolderPaths : Object {
         }
 
         return condition.str;
+    }
+
+    /**
+     * Parenthesised predicate matching photos inside any blocked folder, for
+     * queries that need the blocked rows themselves.
+     */
+    public static string sql_blocked_condition(string filename_expression,
+        Gee.List<string> folders) {
+        StringBuilder condition = new StringBuilder();
+        foreach (string folder in folders) {
+            string path = normalize_folder(folder);
+            if (path == "")
+                continue;
+
+            string quoted_path = sql_quote_literal(path);
+            string pattern = sql_quote_literal(sql_escape_like(path) + "/%");
+            if (condition.len > 0)
+                condition.append(" OR ");
+            condition.append_printf(
+                "(COALESCE(%s, '') = %s OR COALESCE(%s, '') LIKE %s ESCAPE '\\')",
+                filename_expression, quoted_path, filename_expression, pattern);
+        }
+
+        if (condition.len == 0)
+            return "";
+
+        return "(" + condition.str + ")";
     }
 }

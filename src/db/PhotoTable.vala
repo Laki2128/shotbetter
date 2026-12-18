@@ -936,13 +936,13 @@ public class PhotoTable : DatabaseTable {
     public Gee.HashSet<int64?> get_blocked_photo_ids() {
         Gee.HashSet<int64?> ids = new Gee.HashSet<int64?>(Int64Keys.hash,
             Int64Keys.equal);
-        string condition = Config.get_instance().blocked_folder_sql_condition(
+        string condition = Config.get_instance().blocked_folder_match_condition(
             "filename");
         if (condition == "")
             return ids;
 
         Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT id FROM PhotoTable WHERE 1=1" + condition,
+        int res = db.prepare_v2("SELECT id FROM PhotoTable WHERE " + condition,
             -1, out stmt);
         if (res != Sqlite.OK)
             return ids;

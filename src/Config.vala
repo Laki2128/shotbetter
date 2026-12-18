@@ -821,6 +821,16 @@ public class Config {
             get_blocked_folders());
     }
 
+    /**
+     * SQL predicate matching photos under configured blocked folders.  Paired
+     * with blocked_folder_sql_condition(), which excludes them from queries.
+     * Safe to build from a worker thread.
+     */
+    public string blocked_folder_match_condition(string filename_expression) {
+        return BlockedFolderPaths.sql_blocked_condition(filename_expression,
+            get_blocked_folders());
+    }
+
     public bool set_display_extended_properties(bool display) {
         return set_bool("/apps/shotbetter/preferences/ui/display_extended_properties", display);
     }
