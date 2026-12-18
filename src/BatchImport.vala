@@ -547,9 +547,9 @@ public class BatchImport : Object {
         
         flush_ready_sources();
         
-        // Queue analysis for the newly imported photos.  This is deliberately
-        // centralized here rather than in a particular import UI, so folder,
-        // camera, watched-folder, and startup imports all behave the same way.
+        // Queue face and OCR analysis for the newly imported photos.  Scene
+        // labels are queued per photo as soon as each import succeeds, so a
+        // later import or interrupted batch does not leave it waiting.
         Gee.ArrayList<LibraryPhoto> imported_photos = new Gee.ArrayList<LibraryPhoto>();
         foreach (MediaSource source in manifest.imported) {
             if (source is LibraryPhoto)
@@ -557,7 +557,6 @@ public class BatchImport : Object {
         }
         if (imported_photos.size > 0) {
             Analysis.FaceIndexer.get_instance().index_imported_photos(imported_photos);
-            Analysis.LabelIndexer.get_instance().index_imported_photos(imported_photos);
             Analysis.OcrIndexer.get_instance().index_imported_photos(imported_photos);
         }
         
@@ -837,6 +836,7 @@ public class BatchImport : Object {
                     
                     manifest.imported.add(photo);
                     manifest.add_result(import_result);
+                    Analysis.LabelIndexer.get_instance().index_imported_photo(photo);
                     
                     report_progress(photo.get_filesize());
                     file_import_complete();
@@ -1012,6 +1012,10 @@ public class BatchImport : Object {
         } else {
             manifest.imported.add(completed.source);
             manifest.add_result(completed.batch_result);
+            
+            if (completed.source is LibraryPhoto)
+                Analysis.LabelIndexer.get_instance().index_imported_photo(
+                    (LibraryPhoto) completed.source);
             
             display_imported_queue.add(completed);
         }

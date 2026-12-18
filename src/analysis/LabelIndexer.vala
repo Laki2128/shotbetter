@@ -22,8 +22,8 @@ public enum LabelStatus {
  * Model inference happens on one worker thread.  All SQLite access happens in
  * the completion callback on the GTK loop, exactly like FaceIndexer.  One
  * worker and a low automatic priority keep this optional
- * background pass from competing with face analysis; the queue also waits
- * while an unpaused face scan is active.
+ * background pass from taking over the CPU; it may run alongside face
+ * analysis so imports are analysed promptly.
  */
 public class LabelIndexer : Object {
     public signal void started(int total);
@@ -37,17 +37,18 @@ public class LabelIndexer : Object {
     
     private Workers workers;
     private Gee.ArrayList<LabelQueueItem> pending = new Gee.ArrayList<LabelQueueItem>();
-    private Gee.HashSet<int64?> queued = new Gee.HashSet<int64?>();
+    private Gee.HashSet<int64?> queued = new Gee.HashSet<int64?>(Int64Keys.hash,
+        Int64Keys.equal);
     private LabelJob? current_job = null;
     private LabelModelJob? model_job = null;
-    private Gee.HashMap<int64?, LabelStatus> statuses = new Gee.HashMap<int64?, LabelStatus>();
+    private Gee.HashMap<int64?, LabelStatus> statuses =
+        new Gee.HashMap<int64?, LabelStatus>(Int64Keys.hash, Int64Keys.equal);
     private int batch_total = 0;
     private int batch_completed = 0;
     private bool active = false;
     private bool paused = false;
     private bool model_resolved = false;
     private bool resolve_started = false;
-    private bool waiting_for_faces = false;
     private string? model_id = null;
     private int generation = 0;
     
@@ -55,14 +56,6 @@ public class LabelIndexer : Object {
         // One worker keeps image decoding and inference predictable.  The
         // automatic import path runs at LOW priority.
         workers = new Workers(1, false);
-        
-        FaceIndexer.get_instance().finished.connect(on_face_finished);
-        FaceIndexer.get_instance().paused_changed.connect(on_face_paused_changed);
-    }
-    
-    ~LabelIndexer() {
-        FaceIndexer.get_instance().finished.disconnect(on_face_finished);
-        FaceIndexer.get_instance().paused_changed.disconnect(on_face_paused_changed);
     }
     
     public static LabelIndexer get_instance() {
@@ -100,6 +93,15 @@ public class LabelIndexer : Object {
     
     public unowned string? get_model_id() {
         return model_id;
+    }
+    
+    public void index_imported_photo(LibraryPhoto photo) {
+        if (!is_auto_enabled())
+            return;
+        
+        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
+        photos.add(photo);
+        index_photos(photos, false, true);
     }
     
     public void index_imported_photos(Gee.Collection<LibraryPhoto> photos) {
@@ -168,7 +170,6 @@ public class LabelIndexer : Object {
             batch_completed = 0;
             model_resolved = false;
             resolve_started = false;
-            waiting_for_faces = false;
             
             // Use the last successful model until the worker confirms the model
             // that the enabled pack actually produces.  This lets a restart
@@ -253,7 +254,6 @@ public class LabelIndexer : Object {
         current_job = null;
         model_resolved = false;
         resolve_started = false;
-        waiting_for_faces = false;
         
         paused_changed(false);
         finished(0);
@@ -287,7 +287,6 @@ public class LabelIndexer : Object {
         model_id = null;
         model_resolved = false;
         resolve_started = false;
-        waiting_for_faces = false;
         
         try {
             // Accessing the singletons also creates the on-demand tables when
@@ -316,16 +315,6 @@ public class LabelIndexer : Object {
         
         if (paused || current_job != null || model_job != null)
             return;
-        
-        // Do not run image embedding and face analysis flat out together.  A
-        // paused face scan is not using the CPU, so content search may proceed.
-        FaceIndexer faces = FaceIndexer.get_instance();
-        if (faces.is_active() && !faces.is_paused()) {
-            waiting_for_faces = true;
-            
-            return;
-        }
-        waiting_for_faces = false;
         
         if (!model_resolved) {
             if (!resolve_started) {
@@ -477,19 +466,6 @@ public class LabelIndexer : Object {
         start_next();
     }
     
-    private void on_face_finished(int total) {
-        if (!waiting_for_faces)
-            return;
-        
-        waiting_for_faces = false;
-        start_next();
-    }
-    
-    private void on_face_paused_changed(bool paused) {
-        if (!paused && waiting_for_faces)
-            start_next();
-    }
-    
     private void finish_if_idle() {
         if (!active || current_job != null || model_job != null || pending.size > 0)
             return;
@@ -501,7 +477,6 @@ public class LabelIndexer : Object {
         batch_completed = 0;
         model_resolved = false;
         resolve_started = false;
-        waiting_for_faces = false;
         paused_changed(false);
         finished(total);
         debug("Content-search indexing finished");

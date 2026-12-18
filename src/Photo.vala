@@ -4075,6 +4075,9 @@ public class LibraryPhoto : Photo, Flaggable, Monitorable {
         base.notify_master_reimported(metadata);
         
         global.notify_master_reimported(this, metadata);
+        
+        // Reimport cleared this photo's content-search rows.
+        Analysis.LabelIndexer.get_instance().index_imported_photo(this);
     }
     
     protected override void notify_editable_reimported(PhotoMetadata? metadata) {

@@ -246,10 +246,11 @@ pack.  The plugin's Settings page explains the model and its licence.
 
 The first scan can be started from **Photos > Analyze Photos** for a selection
 or from **Edit > Preferences > Plugins**, selecting **Label Analysis** and using
-its **Settings** page. Automatic analysis runs for newly imported photos while
-the plugin is enabled. The Settings page also shows progress, allows pausing,
-and can delete the content-search embeddings and scan history without touching
-your photos.
+its **Settings** page. Automatic analysis is queued for each newly imported
+photo while the plugin is enabled, starting alongside face analysis, and a
+reimported photo is queued again after its old embedding is cleared. The
+Settings page also shows progress, allows pausing, and can delete the
+content-search embeddings and scan history without touching your photos.
 
 Type a word or short phrase in the normal search box, for example `laptop`,
 `red car`, `birthday cake` or `snowy mountain`.  Keyword matches appear

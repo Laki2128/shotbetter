@@ -812,9 +812,9 @@ repository only contains the host side and the SDK.  In short:
   vector per `(photo_id, model_id)` plus `dim` and `created_at`;
   `LabelScanTable` is the per-model scan ledger.  `LabelIndexer` runs one
   worker, resolves the current model through `Analysis.embed_text()` before a
-  batch, filters already-scanned photos when dequeuing, and waits while an
-  unpaused face scan is active.  All SQLite writes happen in its GTK-loop
-  completion callback.
+  batch, filters already-scanned photos when dequeuing, and runs alongside face
+  analysis (its helper uses one thread and a low automatic priority).  All
+  SQLite writes happen in its GTK-loop completion callback.
 - The Categories view is archived in `src/contentsearch/old/categories/` and
   is not built.  Its vocabulary, `CategoryLabelTable` cache, config keys and
   `ContentSearch.category_vocabulary_hash()` remain so it can be restored; the
@@ -832,8 +832,10 @@ repository only contains the host side and the SDK.  In short:
   selection. It is hidden unless an enabled `OBJECT_LABELS`/`SCENE_LABELS`
   provider exists. The **Settings** page of the enabled Label Analysis plugin
   (Preferences → Plugins) scans the existing library, pauses/resumes and deletes
-  only embedding and scan data. Automatic indexing runs at import only while
-  such a provider is enabled.
+  only embedding and scan data.  Newly imported photos are queued for automatic
+  indexing as soon as their import succeeds (not only when the batch ends), and
+  master reimports queue the photo again after its content-search rows are
+  cleared.  This requires an enabled provider; explicit Pause is still honoured.
 - `src/contentsearch/` owns the in-memory flat embedding index, query cache,
   relative-rule scoring, search/category UI and `SearchRejectionTable`
   commands.  Scoring runs on a worker; results are emitted on the GTK loop and
