@@ -123,6 +123,11 @@ case ",$DEB_DEPENDS," in
     *,glib-networking,*) ;;
     *) DEB_DEPENDS="$DEB_DEPENDS, glib-networking" ;;
 esac
+# Local plugin zip bundles are inspected and extracted with Info-ZIP.
+case ",$DEB_DEPENDS," in
+    *,unzip,*) ;;
+    *) DEB_DEPENDS="$DEB_DEPENDS, unzip" ;;
+esac
 
 say "Building portable binary tarball"
 PORTABLE="$DIST/portable/shotbetter-$VERSION"
@@ -243,6 +248,7 @@ Requires: gtk2, glib2, gdk-pixbuf2, atk, cairo, cairo-gobject, pango, gexiv2
 Requires: libgphoto2, libgudev, gstreamer1, gstreamer1-plugins-base
 Requires: LibRaw, sqlite-libs, libxml2, libexif, libsoup3
 Requires: glib-networking
+Requires: unzip
 
 %description
 Shotbetter is a photo manager for the GNOME desktop.  It can import photos

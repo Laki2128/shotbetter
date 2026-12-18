@@ -132,10 +132,46 @@ private void test_bad_schema() {
     check(index == null && error != null, "parse: unknown schema rejected");
 }
 
+private void test_bundle_manifest() {
+    const string manifest = """
+{
+  "id": "org.example.local",
+  "name": "Local Example",
+  "version": "2.0",
+  "module_id": "org.example.local.module",
+  "pluggable_ids": ["org.example.local.feature"],
+  "arch": "x86_64"
+}
+""";
+    string? error = null;
+    Plugins.PluginBundleInfo? info = Plugins.PluginBundleInfo.parse_text(manifest, out error);
+    check(info != null && error == null, "bundle: manifest parses");
+    if (info != null) {
+        check(info.module_id == "org.example.local.module", "bundle: module id");
+        check(info.name == "Local Example" && info.version == "2.0", "bundle: name and version");
+        check(info.pluggable_ids.length == 1, "bundle: pluggable ids");
+        check(info.arch == "x86_64", "bundle: arch");
+    }
+
+    check(Plugins.PluginBundleInfo.parse_text("{}", out error) == null
+        && error != null, "bundle: missing module id rejected");
+    check(Plugins.PluginBundleInfo.parse_text(
+        "{ \"module_id\": \"../escape\" }", out error) == null
+        && error != null, "bundle: unsafe module id rejected");
+    check(Plugins.PluginArchive.is_safe_archive_path("plugin/bin/helper"), "archive: normal path");
+    check(Plugins.PluginArchive.is_safe_archive_path("./plugin/manifest.json"), "archive: dot prefix");
+    check(!Plugins.PluginArchive.is_safe_archive_path("../evil"), "archive: parent path rejected");
+    check(!Plugins.PluginArchive.is_safe_archive_path("/etc/passwd"), "archive: absolute path rejected");
+    check(!Plugins.PluginArchive.is_safe_archive_path("plugin/../../evil"),
+        "archive: nested parent rejected");
+    check(!Plugins.PluginArchive.is_safe_archive_path("plugin\\evil"), "archive: backslash rejected");
+}
+
 private int main(string[] args) {
     test_versions();
     test_parse();
     test_bad_schema();
+    test_bundle_manifest();
 
     stdout.printf("\n%d checks, %d failures\n", checks, failures);
 

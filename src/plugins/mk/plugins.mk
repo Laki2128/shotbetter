@@ -19,6 +19,7 @@ UNIT_FILES := \
 	StandardHostInterface.vala \
 	ManifestWidget.vala \
 	PluginStoreIndex.vala \
+	PluginBundle.vala \
 	PluginStore.vala \
 	StoreDialog.vala
 

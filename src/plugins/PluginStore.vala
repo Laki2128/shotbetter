@@ -22,7 +22,9 @@ public class StoreClient : Object {
     public signal void index_ready(StoreIndex? index, string? error);
     public signal void progress(double fraction, string message);
     public signal void install_finished(StorePlugin plugin, bool success, string message);
-    public signal void remove_finished(StorePlugin plugin, bool success, string message);
+    public signal void remove_finished(PluginBundleInfo plugin, bool success, string message);
+    public signal void inspect_finished(PluginBundleInfo? info, string? error);
+    public signal void local_install_finished(PluginBundleInfo? info, bool success, string message);
 
     private string endpoint;
     private Gee.HashMap<string, string> asset_urls;
@@ -194,6 +196,141 @@ public class StoreClient : Object {
             return base_directory + name;
 
         return null;
+    }
+
+    public void inspect_local(File archive) {
+        new Thread<void*>("shotbetter plugin inspect", () => {
+            PluginBundleInfo? info = null;
+            string? error = null;
+            File cache = File.new_for_path(Environment.get_user_cache_dir())
+                .get_child("shotbetter").get_child("plugin-store");
+            File temporary = cache.get_child("inspect-" + get_monotonic_time().to_string());
+            try {
+                cache.make_directory_with_parents(null);
+                remove_tree(temporary);
+                temporary.make_directory_with_parents(null);
+                File? root;
+                info = PluginArchive.inspect(archive, temporary, out root, out error);
+            } catch (Error err) {
+                error = err.message;
+            } finally {
+                remove_tree(temporary);
+            }
+
+            PluginBundleInfo? result = info;
+            string? result_error = error;
+            Idle.add(() => {
+                inspect_finished(result, result_error);
+                return false;
+            });
+
+            return null;
+        });
+    }
+
+    public void install_local(File archive) {
+        new Thread<void*>("shotbetter plugin local install", () => {
+            PluginBundleInfo? info = null;
+            bool success = false;
+            string message = "";
+            try {
+                info = install_local_sync(archive);
+                success = true;
+                message = _("Installed %s").printf(info.name);
+            } catch (Error err) {
+                message = err.message;
+            }
+
+            PluginBundleInfo? result = info;
+            bool result_success = success;
+            string result_message = message;
+            Idle.add(() => {
+                local_install_finished(result, result_success, result_message);
+                return false;
+            });
+
+            return null;
+        });
+    }
+
+    private PluginBundleInfo install_local_sync(File archive) throws Error {
+        File store_dir = AppDirs.get_user_plugins_dir();
+        if (!store_dir.query_exists(null))
+            store_dir.make_directory_with_parents(null);
+
+        File staging = store_dir.get_child(".staging-local-" +
+            get_monotonic_time().to_string());
+        remove_tree(staging);
+        staging.make_directory_with_parents(null);
+        try {
+            File? root;
+            string? error;
+            PluginBundleInfo? info = PluginArchive.inspect(archive, staging, out root, out error);
+            if (info == null || root == null)
+                throw new IOError.FAILED(error ?? "unable to inspect plugin bundle");
+
+            if (info.arch != null && info.arch != current_arch())
+                throw new IOError.FAILED(_("This bundle is for %s, but this computer is %s.")
+                    .printf(info.arch, current_arch()));
+            if (info.min_app_version != null
+                && StoreVersion.compare(info.min_app_version, _VERSION) > 0)
+                throw new IOError.FAILED(_("This bundle requires Shotbetter %s.")
+                    .printf(info.min_app_version.dup()));
+            if (info.runtime != null) {
+                File marker = store_dir.get_child(".runtime").get_child(info.runtime)
+                    .get_child(".installed");
+                if (!marker.query_exists(null))
+                    throw new IOError.FAILED(_("This bundle needs the shared runtime %s. "
+                        + "Load the plugin from the Internet to install its runtime, or "
+                        + "download a complete bundle.").printf(info.runtime.dup()));
+            }
+
+            report_progress(-1.0, _("Installing %s...").printf(info.name));
+            commit(root, store_dir.get_child(info.module_id));
+            return info;
+        } finally {
+            remove_tree(staging);
+        }
+    }
+
+    public PluginBundleInfo[] list_installed() {
+        PluginBundleInfo[] result = new PluginBundleInfo[0];
+        File directory = AppDirs.get_user_plugins_dir();
+        if (!directory.query_exists(null))
+            return result;
+
+        try {
+            FileEnumerator entries = directory.enumerate_children(
+                "standard::name,standard::type", FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+            FileInfo? entry;
+            while ((entry = entries.next_file(null)) != null) {
+                if (entry.get_file_type() != FileType.DIRECTORY || entry.get_name().has_prefix("."))
+                    continue;
+                File plugin_dir = directory.get_child(entry.get_name());
+                string? error;
+                PluginBundleInfo? info = PluginBundleInfo.from_directory(plugin_dir, out error);
+                if (info != null && info.module_id == entry.get_name())
+                    result += info;
+            }
+        } catch (Error err) {
+            // An unreadable plugin directory is simply not listed.
+        }
+        return result;
+    }
+
+    public static string current_arch() {
+        string stdout_text, stderr_text;
+        int status;
+        string[] argv = { "uname", "-m" };
+        try {
+            Process.spawn_sync(null, argv, null, SpawnFlags.SEARCH_PATH, null,
+                out stdout_text, out stderr_text, out status);
+            if (status == 0 && stdout_text.strip() != "")
+                return stdout_text.strip();
+        } catch (Error err) {
+            // Fall back to x86_64 below.
+        }
+        return "x86_64";
     }
 
     public void install(StorePlugin plugin, StoreVariant variant) {
@@ -533,13 +670,13 @@ public class StoreClient : Object {
         remove_tree(backup);
     }
 
-    public void remove(StorePlugin plugin) {
+    public void remove(PluginBundleInfo plugin) {
         new Thread<void*>("shotbetter plugin remove", () => {
             bool success = false;
             string message = "";
             try {
-                if (!is_safe_component(plugin.module_id))
-                    throw new IOError.FAILED("invalid module id in the store");
+                if (!PluginBundleInfo.is_safe_component(plugin.module_id))
+                    throw new IOError.FAILED("invalid module id");
 
                 File target = AppDirs.get_user_plugins_dir().get_child(plugin.module_id);
                 remove_tree(target);

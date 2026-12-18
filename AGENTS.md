@@ -80,6 +80,16 @@ store bundles.
   release is trusted through TLS plus the per-file hash in `store.json`.
 - Installing or removing enables/disables the pluggable IDs and asks the user
   to restart.  Loaded GModules are never replaced in place.
+- Opening the Plugin Store is offline until **Load from Internet** is clicked.
+  It lists installed plugins from disk and offers **Install from File...** for
+  local `.zip` and gzip-compressed tar bundles.  Local bundles are inspected by
+  `PluginBundle.vala`/`PluginArchive` before confirmation: manifest paths must
+  be safe, links and special files are rejected, extraction is size/file-count
+  bounded, and installs replace atomically through staging.  Local archives
+  are unverified native code and must show a trust warning.  The dialog also
+  links to `https://git.lakiweb.net/laki/shotbetter-plugins/releases`; manual
+  downloads must be complete bundles (a bundle needing a shared runtime is
+  rejected locally and should be installed through **Load from Internet**).
 - Do not bundle model weights, helper binaries or plugins into this repository
   or its release package.
 

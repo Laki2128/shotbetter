@@ -73,7 +73,8 @@ if ! "$VALAC" \
     --pkg json-glib-1.0 \
     -o "$BUILD_DIR/plugin-store-test" \
     "$ROOT/tests/plugin-store-test.vala" \
-    "$ROOT/src/plugins/PluginStoreIndex.vala" >"$STORE_COMPILE_LOG" 2>&1; then
+    "$ROOT/src/plugins/PluginStoreIndex.vala" \
+    "$ROOT/src/plugins/PluginBundle.vala" >"$STORE_COMPILE_LOG" 2>&1; then
     cat "$STORE_COMPILE_LOG" >&2
     echo "Plugin store test compilation failed." >&2
     exit 1
