@@ -2899,6 +2899,13 @@ public abstract class Photo : PhotoSource, Dateable {
         if (!export_format.can_write())
             export_format = PhotoFileFormat.get_system_default_format();
 
+        // Copy over existing metadata from source if available, or create new metadata and save it
+        // for later export below. This has to happen before the format writer writes out the
+        // modified image, as that write will strip the existing exif data.
+        PhotoMetadata? metadata = get_metadata();
+        if (metadata == null)
+            metadata = export_format.create_metadata();
+
         PhotoFileWriter writer = export_format.create_writer(dest_file.get_path());
 
         debug("Saving transformed version of %s to %s in file format %s", to_string(),
@@ -2910,11 +2917,6 @@ public abstract class Photo : PhotoSource, Dateable {
         writer.write(pixbuf, quality);
         
         debug("Setting EXIF for %s", writer.get_filepath());
-        
-        // copy over existing metadata from source if available
-        PhotoMetadata? metadata = get_metadata();
-        if (metadata == null)
-            metadata = export_format.create_metadata();
         
         metadata.set_title(get_title());
         metadata.set_pixel_dimensions(Dimensions.for_pixbuf(pixbuf));
