@@ -22,7 +22,7 @@ cd shotbetter
 ### Debian or Ubuntu
 
 ```sh
-sudo apt install ./shotbetter_0.1-3_amd64.deb
+sudo apt install ./shotbetter_0.2.0-1_amd64.deb
 ```
 
 If `apt` refuses the local file, use `sudo dpkg -i` and then
@@ -31,25 +31,25 @@ If `apt` refuses the local file, use `sudo dpkg -i` and then
 ### Fedora, openSUSE or another RPM distribution
 
 ```sh
-sudo rpm -i shotbetter-0.1-3.x86_64.rpm
+sudo rpm -i shotbetter-0.2.0-1.x86_64.rpm
 ```
 
 or:
 
 ```sh
-sudo dnf install ./shotbetter-0.1-3.x86_64.rpm
+sudo dnf install ./shotbetter-0.2.0-1.x86_64.rpm
 ```
 
 ### Another machine (including older distributions)
 
-Copy `dist/shotbetter-0.1-portable-runtime-x86_64.tar.gz` to the machine,
-extract it, and run `./shotbetter-0.1/shotbetter`. It contains the application,
+Copy `dist/shotbetter-0.2.0-portable-runtime-x86_64.tar.gz` to the machine,
+extract it, and run `./shotbetter-0.2.0/shotbetter`. It contains the application,
 GTK2, GStreamer, image loaders, camera drivers and a private glibc, so it does
-not install packages or compile anything. Run `./shotbetter-0.1/install.sh`
+not install packages or compile anything. Run `./shotbetter-0.2.0/install.sh`
 to link it into `~/.local/bin`.
 
 If the machine is not x86_64, use
-`dist/shotbetter-0.1-offline-installer-x86_64.tar.gz` instead: it builds
+`dist/shotbetter-0.2.0-offline-installer-x86_64.tar.gz` instead: it builds
 against the target machine's libraries. See `BUILDING.md` for options.
 
 ### Tarball
@@ -57,8 +57,8 @@ against the target machine's libraries. See `BUILDING.md` for options.
 The portable tarball can run from any directory:
 
 ```sh
-tar xzf shotbetter-0.1-linux-x86_64.tar.gz
-cd shotbetter-0.1
+tar xzf shotbetter-0.2.0-linux-x86_64.tar.gz
+cd shotbetter-0.2.0
 ./bin/shotbetter
 ```
 
@@ -513,20 +513,20 @@ Releases are built by Gitea Actions on the self-hosted runner. Push a `v*`
 tag; the tag name supplies the version and packaging revision:
 
 ```sh
-git tag -a v0.1-4 -m "Shotbetter 0.1 release 4"
-git push origin main --tags
+git tag -a v0.2.0 -m "Shotbetter 0.2.0"
+git push origin main v0.2.0
 ```
 
-`v0.1-4` becomes version `0.1`, package release `4`. A tag without a
-revision suffix (`v0.2.0`) uses release `1`. The release workflow runs the
-tests, builds the Debian package, RPM, AppImage, portable and source
-tarballs, and attaches them to the Gitea release. You can also start it
+`v0.2.0` becomes version `0.2.0`, package release `1`. A tag with a
+revision suffix such as `v0.2.0-2` increments the package release. The
+release workflow runs the tests, builds the Debian package, RPM, AppImage,
+portable and source tarballs, and attaches them to the Gitea release. You can also start it
 manually from the Actions tab with an existing tag.
 
 Build locally with the same version numbers:
 
 ```sh
-SHOTBETTER_VERSION=0.1 SHOTBETTER_RELEASE=4 ./packaging/build-packages.sh
+SHOTBETTER_VERSION=0.2.0 SHOTBETTER_RELEASE=1 ./packaging/build-packages.sh
 ```
 
 The remote is `origin` at `git.lakiweb.net`; the runner and repository
@@ -554,7 +554,7 @@ Debian file:
 
 ```sh
 ./packaging/build-packages.sh
-sudo apt install --reinstall ./dist/shotbetter_0.1-3_amd64.deb
+sudo apt install --reinstall ./dist/shotbetter_0.2.0-1_amd64.deb
 ```
 
 ## License and credits

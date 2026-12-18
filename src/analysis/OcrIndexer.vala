@@ -643,74 +643,61 @@ private class OcrJob : BackgroundJob {
 
         indexer.mark_running(photo.get_photo_id().id);
 
-        try {
-            Dimensions dimensions = photo.get_dimensions();
-            Spit.MediaAnalysis.MediaItem item = new Spit.MediaAnalysis.MediaItem(
-                photo.get_file(), photo.get_photo_id().id, false, dimensions.width,
-                dimensions.height, photo.get_title(), (int) photo.get_orientation(),
-                thorough);
+        Dimensions dimensions = photo.get_dimensions();
+        Spit.MediaAnalysis.MediaItem item = new Spit.MediaAnalysis.MediaItem(
+            photo.get_file(), photo.get_photo_id().id, false, dimensions.width,
+            dimensions.height, photo.get_title(), (int) photo.get_orientation(),
+            thorough);
 
-            Gee.Collection<Spit.MediaAnalysis.Result> results = analyze_with(descriptor,
-                item, get_cancellable());
+        Gee.Collection<Spit.MediaAnalysis.Result> results = analyze_with(descriptor,
+            item, get_cancellable());
 
-            int fallback_line = 0;
-            int fallback_paragraph = 0;
-            bool has_grouping = false;
+        int fallback_line = 0;
+        int fallback_paragraph = 0;
 
-            foreach (Spit.MediaAnalysis.Result result in results) {
-                if (result.kind != Spit.MediaAnalysis.ResultKind.TEXT)
-                    continue;
+        foreach (Spit.MediaAnalysis.Result result in results) {
+            if (result.kind != Spit.MediaAnalysis.ResultKind.TEXT)
+                continue;
 
-                if (is_string_empty(result.value))
-                    continue;
+            if (is_string_empty(result.value))
+                continue;
 
-                OcrLineRow line = new OcrLineRow();
-                line.provider_id = provider_id;
-                line.engine_key = engine_key;
-                line.text = result.value;
-                line.x = result.box_x;
-                line.y = result.box_y;
-                line.width = result.box_width;
-                line.height = result.box_height;
-                line.confidence = result.confidence;
-                line.language = result.language;
+            OcrLineRow line = new OcrLineRow();
+            line.provider_id = provider_id;
+            line.engine_key = engine_key;
+            line.text = result.value;
+            line.x = result.box_x;
+            line.y = result.box_y;
+            line.width = result.box_width;
+            line.height = result.box_height;
+            line.confidence = result.confidence;
+            line.language = result.language;
 
-                if (result.block_index >= 0 && result.paragraph_index >= 0
-                    && result.line_index >= 0) {
-                    line.block_index = result.block_index;
-                    line.paragraph_index = result.paragraph_index;
-                    line.line_index = result.line_index;
-                    has_grouping = true;
-                } else {
-                    line.block_index = 0;
-                    line.paragraph_index = fallback_paragraph;
-                    line.line_index = fallback_line;
+            if (result.block_index >= 0 && result.paragraph_index >= 0
+                && result.line_index >= 0) {
+                line.block_index = result.block_index;
+                line.paragraph_index = result.paragraph_index;
+                line.line_index = result.line_index;
+            } else {
+                line.block_index = 0;
+                line.paragraph_index = fallback_paragraph;
+                line.line_index = fallback_line;
 
-                    if (result.has_box() && result.box_y > 0.0 && result.box_height > 0.0) {
-                        OcrLineRow? previous = (lines.size > 0)
-                            ? lines[lines.size - 1] : null;
-                        if (previous != null
-                            && result.box_y > previous.y + previous.height
-                                + previous.height * 0.6) {
-                            fallback_paragraph++;
-                            fallback_line = 0;
-                        }
+                if (result.has_box() && result.box_y > 0.0 && result.box_height > 0.0) {
+                    OcrLineRow? previous = (lines.size > 0)
+                        ? lines[lines.size - 1] : null;
+                    if (previous != null
+                        && result.box_y > previous.y + previous.height
+                            + previous.height * 0.6) {
+                        fallback_paragraph++;
+                        fallback_line = 0;
                     }
-
-                    fallback_line++;
                 }
 
-                lines.add(line);
+                fallback_line++;
             }
 
-            if (has_grouping) {
-                // Providers may mix grouped and ungrouped lines; the values
-                // above are already stored per row.
-            }
-        } catch (Error err) {
-            warning("OCR failed for %s: %s", photo.get_file().get_path(), err.message);
-            lines.clear();
-            failed = true;
+            lines.add(line);
         }
     }
 }

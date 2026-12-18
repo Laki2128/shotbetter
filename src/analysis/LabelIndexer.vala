@@ -559,36 +559,28 @@ private class LabelJob : BackgroundJob {
         
         indexer.mark_running(photo.get_photo_id().id);
         
-        try {
-            Dimensions dimensions = photo.get_dimensions();
-            Spit.MediaAnalysis.MediaItem item = new Spit.MediaAnalysis.MediaItem(
-                photo.get_file(), photo.get_photo_id().id, false, dimensions.width,
-                dimensions.height, photo.get_title(), (int) photo.get_orientation(),
-                false);
+        Dimensions dimensions = photo.get_dimensions();
+        Spit.MediaAnalysis.MediaItem item = new Spit.MediaAnalysis.MediaItem(
+            photo.get_file(), photo.get_photo_id().id, false, dimensions.width,
+            dimensions.height, photo.get_title(), (int) photo.get_orientation(),
+            false);
+
+        Gee.Collection<Spit.MediaAnalysis.Result> results = analyze(item,
+            Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
+            | Spit.MediaAnalysis.Capabilities.SCENE_LABELS, get_cancellable());
+
+        foreach (Spit.MediaAnalysis.Result result in results) {
+            if (result.kind != Spit.MediaAnalysis.ResultKind.EMBEDDING)
+                continue;
+            if (result.embedding == null || result.embedding.length == 0)
+                continue;
+            if (result.model_id == null || result.model_id.strip() == "")
+                continue;
             
-            Gee.Collection<Spit.MediaAnalysis.Result> results = analyze(item,
-                Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
-                | Spit.MediaAnalysis.Capabilities.SCENE_LABELS, get_cancellable());
+            embedding = result.embedding;
+            model_id = result.model_id.strip();
             
-            foreach (Spit.MediaAnalysis.Result result in results) {
-                if (result.kind != Spit.MediaAnalysis.ResultKind.EMBEDDING)
-                    continue;
-                if (result.embedding == null || result.embedding.length == 0)
-                    continue;
-                if (result.model_id == null || result.model_id.strip() == "")
-                    continue;
-                
-                embedding = result.embedding;
-                model_id = result.model_id.strip();
-                
-                break;
-            }
-        } catch (Error err) {
-            warning("Content-search embedding failed for %s: %s",
-                photo.get_file().get_path(), err.message);
-            embedding = null;
-            model_id = null;
-            failed = true;
+            break;
         }
     }
 }

@@ -51,7 +51,7 @@ private class DeviceDialog : Gtk.Dialog {
     private Gee.ArrayList<string> device_ids = new Gee.ArrayList<string>();
     private Gtk.ComboBox combo;
     
-    public DeviceDialog(string[] ids, string[] names) {
+    public DeviceDialog(Gee.ArrayList<string> ids, Gee.ArrayList<string> names) {
         title = _("Share via KDE Connect");
         set_transient_for(AppWindow.get_instance());
         set_modal(true);
@@ -63,16 +63,17 @@ private class DeviceDialog : Gtk.Dialog {
         label.xalign = 0;
         
         combo = new Gtk.ComboBox.text();
-        for (int ctr = 0; ctr < ids.length; ctr++) {
+        for (int ctr = 0; ctr < ids.size; ctr++) {
             device_ids.add(ids[ctr]);
             combo.append_text(names[ctr]);
         }
         combo.set_active(0);
         
-        vbox.set_border_width(12);
-        vbox.set_spacing(8);
-        vbox.pack_start(label, false, false, 0);
-        vbox.pack_start(combo, false, false, 0);
+        Gtk.VBox content = get_content_area() as Gtk.VBox;
+        content.set_border_width(12);
+        content.set_spacing(8);
+        content.pack_start(label, false, false, 0);
+        content.pack_start(combo, false, false, 0);
         
         response.connect(on_response);
     }
@@ -132,7 +133,7 @@ private void share_by_kde_connect(Gee.ArrayList<File> files) {
         return;
     }
     
-    DeviceDialog dialog = new DeviceDialog(ids.to_array(), names.to_array());
+    DeviceDialog dialog = new DeviceDialog(ids, names);
     dialog.device_selected.connect((device_id) => send_to_kde_connect(files, device_id));
     dialog.show_all();
 }
@@ -168,10 +169,11 @@ private class AppDialog : Gtk.Dialog {
             combo.append_text(app.get_name());
         combo.set_active(0);
         
-        vbox.set_border_width(12);
-        vbox.set_spacing(8);
-        vbox.pack_start(label, false, false, 0);
-        vbox.pack_start(combo, false, false, 0);
+        Gtk.VBox content = get_content_area() as Gtk.VBox;
+        content.set_border_width(12);
+        content.set_spacing(8);
+        content.pack_start(label, false, false, 0);
+        content.pack_start(combo, false, false, 0);
         
         response.connect(on_response);
     }
@@ -272,10 +274,11 @@ private class ShareDialog : Gtk.Dialog {
         buttons.pack_start(kde_button, false, false, 0);
         buttons.pack_start(app_button, false, false, 0);
         
-        vbox.set_border_width(12);
-        vbox.set_spacing(10);
-        vbox.pack_start(label, false, false, 0);
-        vbox.pack_start(buttons, false, false, 0);
+        Gtk.VBox content = get_content_area() as Gtk.VBox;
+        content.set_border_width(12);
+        content.set_spacing(10);
+        content.pack_start(label, false, false, 0);
+        content.pack_start(buttons, false, false, 0);
         
         response.connect(() => destroy());
     }

@@ -13,8 +13,9 @@ PREFIX="${PREFIX:-/usr/local}"
 shotbetter_setup_buildenv "$ROOT" || exit 1
 SYSROOT="$SHOTBETTER_SYSROOT"
 
-# Build the application and its bundled plugins by default.  Pass an explicit
-# make target (for example "clean" or "shotbetter") when only that is wanted.
+# Build the application and generate its plugin SDK by default.  Pass an
+# explicit make target (for example "clean" or "shotbetter") when only that is
+# wanted.
 target="${1:-all}"
 shift || true
 

@@ -26,8 +26,8 @@ public struct SavedSearchRow {
     public SavedSearchID search_id;
     
     public string name;
-    private SearchOperator operator;
-    private Gee.List<SearchCondition> conditions;
+    public SearchOperator operator;
+    public Gee.List<SearchCondition> conditions;
 }
 
 public class SavedSearchDBTable : DatabaseTable {

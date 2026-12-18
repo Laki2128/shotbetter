@@ -17,15 +17,15 @@ public struct PrintSettings {
                                                  used to produce photographic plates for commercial
                                                  printing -- it's the highest pixel resolution
                                                  commonly used */
-    private ContentLayout content_layout;
-    private Measurement content_width;
-    private Measurement content_height;
-    private int content_ppi;
-    private int image_per_page_selection;
-    private int size_selection;
-    private bool match_aspect_ratio;
-    private bool print_titles;
-    private string print_titles_font;
+    ContentLayout content_layout;
+    Measurement content_width;
+    Measurement content_height;
+    int content_ppi;
+    int image_per_page_selection;
+    int size_selection;
+    bool match_aspect_ratio;
+    bool print_titles;
+    string print_titles_font;
 
     public PrintSettings() {
         Config config = Config.get_instance();

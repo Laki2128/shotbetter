@@ -262,6 +262,9 @@ public class PhotoMetadata : MediaMetadata {
             case MetadataDomain.IPTC:
                 tags = exiv2.get_iptc_tags();
             break;
+
+            case MetadataDomain.UNKNOWN:
+            break;
         }
         
         if (tags == null || tags.length == 0)
@@ -634,6 +637,9 @@ public class PhotoMetadata : MediaMetadata {
             
             case MetadataDomain.IPTC:
                 exiv2.clear_iptc();
+            break;
+
+            case MetadataDomain.UNKNOWN:
             break;
         }
     }

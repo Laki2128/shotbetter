@@ -113,7 +113,7 @@ private class SettingsStore : GLib.Object {
         }
     }
 
-    public bool has(string path) {
+    public bool has(string path) throws GLib.Error {
         lock (mutex)
             return keyfile.has_key(GROUP, path);
     }
@@ -175,27 +175,6 @@ private class SettingsStore : GLib.Object {
             }
             return existed;
         }
-    }
-
-    public void recursive_unset(string path) {
-        lock (mutex) {
-            try {
-                string[] keys = keyfile.get_keys(GROUP);
-                foreach (string key in keys) {
-                    if (key == path || key.has_prefix(path + "/"))
-                        keyfile.remove_key(GROUP, key);
-                }
-                persist();
-            } catch (GLib.Error err) {
-                // No keys at all.
-            }
-        }
-    }
-
-    // Used by the legacy desktop-background code; the keyfile backend does not
-    // manage desktop-wide settings.
-    public bool dir_exists(string path) {
-        return false;
     }
 }
 
