@@ -135,6 +135,23 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling video metadata tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+VIDEO_METADATA_LOG="$BUILD_DIR/video-metadata-compile.log"
+if ! "$VALAC" \
+    --pkg gio-2.0 \
+    --pkg "$GEE_PKG" \
+    $GEE_DEFINE \
+    -o "$BUILD_DIR/video-metadata-test" \
+    "$ROOT/tests/video-metadata-test.vala" \
+    "$ROOT/src/MediaMetadata.vala" \
+    "$ROOT/src/VideoMetadata.vala" \
+    "$ROOT/src/util/file.vala" \
+    "$ROOT/src/util/string.vala" >"$VIDEO_METADATA_LOG" 2>&1; then
+    cat "$VIDEO_METADATA_LOG" >&2
+    echo "Video metadata test compilation failed." >&2
+    exit 1
+fi
+
 echo "Compiling search query tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
 SEARCH_QUERY_LOG="$BUILD_DIR/search-query-compile.log"
 if ! "$VALAC" \
@@ -167,4 +184,5 @@ run_test "$BUILD_DIR/ocr-naming-test"
 run_test "$BUILD_DIR/people-crop-test"
 run_test "$BUILD_DIR/people-clustering-test"
 run_test "$BUILD_DIR/geo-coords-test"
+run_test "$BUILD_DIR/video-metadata-test"
 run_test "$BUILD_DIR/search-query-test"

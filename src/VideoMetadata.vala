@@ -46,7 +46,7 @@ private class QuickTimeMetadataLoader {
 
     // Quicktime calendar date/time format is number of seconds since January 1, 1904.
     // This converts to UNIX time (66 years + 17 leap days).
-    public const ulong QUICKTIME_EPOCH_ADJUSTMENT = 2082844800;
+    public const uint64 QUICKTIME_EPOCH_ADJUSTMENT = 2082844800;
 
     private File file = null;
 
@@ -55,7 +55,8 @@ private class QuickTimeMetadataLoader {
     }
     
     public MetadataDateTime? get_creation_date_time() {
-        return new MetadataDateTime((time_t) get_creation_date_time_for_quicktime());
+        int64 timestamp = get_creation_date_time_for_quicktime();
+        return (timestamp > 0) ? new MetadataDateTime((time_t) timestamp) : null;
     }
     
     public string? get_title() {
@@ -103,9 +104,9 @@ private class QuickTimeMetadataLoader {
         return ret;
     }
 
-    private ulong get_creation_date_time_for_quicktime() {
+    private int64 get_creation_date_time_for_quicktime() {
         QuickTimeAtom test = new QuickTimeAtom(file);
-        ulong timestamp = 0;
+        int64 timestamp = 0;
         
         try {
             test.open_file();
@@ -125,10 +126,27 @@ private class QuickTimeMetadataLoader {
                         }
                         
                         if ("mvhd" == child.get_current_atom_name()) {
-                            // Skip 4 bytes (version + flags)
-                            child.read_uint32();
-                            // Grab the timestamp.
-                            timestamp = child.read_uint32() - QUICKTIME_EPOCH_ADJUSTMENT;
+                            // The first byte is the version; the next three are flags.
+                            uint32 version_flags = child.read_uint32();
+                            uint version = version_flags >> 24;
+                            uint64 raw_timestamp = 0;
+                            if (version == 0) {
+                                raw_timestamp = child.read_uint32();
+                            } else if (version == 1) {
+                                raw_timestamp = child.read_uint64();
+                            } else {
+                                done = true;
+                                break;
+                            }
+                            
+                            // 0 means the creation date is unset.  Do not let the
+                            // subtraction underflow into 1904 (or 1903 in western
+                            // timezones), and reject pre-Unix-epoch values.
+                            if (raw_timestamp > QUICKTIME_EPOCH_ADJUSTMENT) {
+                                uint64 unix_timestamp = raw_timestamp - QUICKTIME_EPOCH_ADJUSTMENT;
+                                if (unix_timestamp <= (uint64) int64.MAX)
+                                    timestamp = (int64) unix_timestamp;
+                            }
                             done = true;
                             break;
                         }
