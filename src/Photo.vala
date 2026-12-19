@@ -689,8 +689,10 @@ public abstract class Photo : PhotoSource, Dateable {
         TimeVal timestamp;
         timestamp = info.get_modification_time();
         
-        // if all MD5s supplied, don't sniff for them
-        if (params.exif_md5 != null && params.thumbnail_md5 != null && params.full_md5 != null)
+        // The import pipeline already hashes the complete file; never stream it
+        // through the sniffer a second time just because optional EXIF hashes
+        // are missing.
+        if (params.full_md5 != null)
             params.sniffer_options |= PhotoFileSniffer.Options.NO_MD5;
         
         // interrogate file for photo information
@@ -710,9 +712,31 @@ public abstract class Photo : PhotoSource, Dateable {
         
         // copy over supplied MD5s if provided
         if ((params.sniffer_options & PhotoFileSniffer.Options.NO_MD5) != 0) {
-            detected.exif_md5 = params.exif_md5;
-            detected.thumbnail_md5 = params.thumbnail_md5;
-            detected.md5 = params.full_md5;
+            if (params.exif_md5 != null)
+                detected.exif_md5 = params.exif_md5;
+            if (params.thumbnail_md5 != null)
+                detected.thumbnail_md5 = params.thumbnail_md5;
+            if (params.full_md5 != null)
+                detected.md5 = params.full_md5;
+        }
+
+        // The sniffer skips metadata hashes when it is told not to stream the
+        // file for a full MD5.  Compute the cheap EXIF hashes from the
+        // metadata it already parsed instead of reading the file again.
+        if (detected.metadata != null) {
+            if (detected.exif_md5 == null) {
+                uint8[]? flattened_sans_thumbnail = detected.metadata.flatten_exif(false);
+                if (flattened_sans_thumbnail != null && flattened_sans_thumbnail.length > 0)
+                    detected.exif_md5 = md5_binary(flattened_sans_thumbnail,
+                        flattened_sans_thumbnail.length);
+            }
+
+            if (detected.thumbnail_md5 == null) {
+                uint8[]? flattened_thumbnail = detected.metadata.flatten_exif_preview();
+                if (flattened_thumbnail != null && flattened_thumbnail.length > 0)
+                    detected.thumbnail_md5 = md5_binary(flattened_thumbnail,
+                        flattened_thumbnail.length);
+            }
         }
         
         Orientation orientation = Orientation.TOP_LEFT;

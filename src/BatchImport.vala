@@ -344,6 +344,7 @@ public class BatchImport : Object {
     
     private const int DISPLAY_QUEUE_TIMER_MSEC = 125;
     private const int DISPLAY_QUEUE_HYSTERESIS_OVERFLOW = (3 * 1000) / DISPLAY_QUEUE_TIMER_MSEC;
+    private const int DISPLAY_QUEUE_MAX = 64;
     
     private static Workers feeder_workers = new Workers(1, false);
     private static Workers import_workers = new Workers(Workers.thread_per_cpu_minus_one(), false);
@@ -545,6 +546,10 @@ public class BatchImport : Object {
         
         completed = true;
         
+        // Imported sources are already staged in ready_sources; drop any
+        // previews that have not been animated yet instead of holding memory
+        // or firing preview signals while the completion dialog is open.
+        display_imported_queue.clear();
         flush_ready_sources();
         
         // Queue face and OCR analysis for the newly imported photos.  Scene
@@ -1017,7 +1022,19 @@ public class BatchImport : Object {
                 Analysis.LabelIndexer.get_instance().index_imported_photo(
                     (LibraryPhoto) completed.source);
             
-            display_imported_queue.add(completed);
+            // Stage the source for integration into the library immediately;
+            // the preview animation must not hold up import completion.
+            ready_sources.add(completed);
+            if (display_imported_queue.size < DISPLAY_QUEUE_MAX)
+                display_imported_queue.add(completed);
+            else
+                completed.user_preview = null;
+
+            report_progress(completed.source.get_filesize());
+            if (ready_sources.size >= READY_SOURCES_COUNT_OVERFLOW || cancellable.is_cancelled())
+                flush_ready_sources();
+
+            file_import_complete();
         }
         
         flush_import_jobs();
@@ -1101,8 +1118,13 @@ public class BatchImport : Object {
     // This is called throughout the import process to notify watchers of imported photos in such
     // a way that the GTK event queue gets a chance to operate.
     private bool display_imported_timer() {
+        if (completed) {
+            display_imported_queue.clear();
+            return false;
+        }
+
         if (display_imported_queue.size == 0)
-            return !completed;
+            return true;
         
         if (cancellable.is_cancelled())
             debug("Importing %d photos at once", display_imported_queue.size);
@@ -1147,18 +1169,8 @@ public class BatchImport : Object {
             completed_object.user_preview = null;
             completed_object.thumbnails = null;
             
-            // Stage the number of ready media objects to incorporate into the system rather than
-            // doing them one at a time, to keep the UI thread responsive.
-            // NOTE: completed_object must be added prior to file_import_complete()
-            ready_sources.add(completed_object);
-            
             imported(completed_object.source, user_preview, total);
-            report_progress(completed_object.source.get_filesize());
-            file_import_complete();
         }
-        
-        if (ready_sources.size >= READY_SOURCES_COUNT_OVERFLOW || cancellable.is_cancelled())
-            flush_ready_sources();
         
         return true;
     }
@@ -1406,6 +1418,20 @@ private class PreparedFileCluster : InterlockedNotificationObject {
     }
 }
 
+private class PrepareWorkItem : Object {
+    public BatchImportJob job;
+    public File file;
+    public bool copy_to_library;
+    public ImportResult result = ImportResult.SUCCESS;
+    public PreparedFile? prepared_file = null;
+
+    public PrepareWorkItem(BatchImportJob job, File file, bool copy_to_library) {
+        this.job = job;
+        this.file = file;
+        this.copy_to_library = copy_to_library;
+    }
+}
+
 private class PrepareFilesJob : BackgroundImportJob {
     // Do not examine until the CompletionCallback has been called.
     public int prepared_files = 0;
@@ -1418,6 +1444,7 @@ private class PrepareFilesJob : BackgroundImportJob {
     private int import_file_count = 0;
     private int fail_every = 0;
     private int skip_every = 0;
+    private Mutex import_file_count_mutex = new Mutex();
     
     public PrepareFilesJob(BatchImport owner, Gee.List<FileToPrepare> files_to_prepare,
         NotificationCallback notification, CompletionCallback callback, Cancellable cancellable,
@@ -1442,7 +1469,9 @@ private class PrepareFilesJob : BackgroundImportJob {
     public override void execute() {
         Timer timer = new Timer();
         
-        Gee.ArrayList<PreparedFile> list = new Gee.ArrayList<PreparedFile>();
+        // Resolve file-less jobs (for example cameras) serially first; their
+        // prepare() operations must not run concurrently.
+        Gee.ArrayList<PrepareWorkItem> work = new Gee.ArrayList<PrepareWorkItem>();
         foreach (FileToPrepare file_to_prepare in files_to_prepare) {
             ImportResult result = abort_check();
             if (result != ImportResult.SUCCESS) {
@@ -1473,25 +1502,81 @@ private class PrepareFilesJob : BackgroundImportJob {
                 }
             }
             
-            PreparedFile prepared_file;
-            result = prepare_file(job, file, copy_to_library, out prepared_file);
-            if (result == ImportResult.SUCCESS) {
-                prepared_files++;
-                list.add(prepared_file);
+            work.add(new PrepareWorkItem(job, file, copy_to_library));
+        }
+
+        int thread_count = Workers.thread_per_cpu_minus_one().clamp(1, 8);
+        if (fail_every > 0 || skip_every > 0 || work.size < 2)
+            thread_count = 1;
+        else
+            thread_count = int.min(thread_count, work.size);
+
+        // Hash and stat files in bounded parallel batches.  Keep the result
+        // handling in the original file order so notifications and failures
+        // remain deterministic.
+        int batch_size = (thread_count > 1) ? thread_count * 4 : work.size;
+        Gee.ArrayList<PreparedFile> list = new Gee.ArrayList<PreparedFile>();
+        for (int start = 0; start < work.size; start += batch_size) {
+            int end = int.min(start + batch_size, work.size);
+            ImportResult abort_result = abort_check();
+            if (abort_result != ImportResult.SUCCESS) {
+                for (int i = start; i < end; i++) {
+                    PrepareWorkItem item = work[i];
+                    report_failure(item.job, null, item.job.get_dest_identifier(),
+                        item.job.get_source_identifier(), abort_result);
+                }
+
+                continue;
+            }
+
+            if (thread_count > 1 && end - start > 1) {
+                GLib.Thread<void*>[] threads = new GLib.Thread<void*>[thread_count];
+                for (int ctr = 0; ctr < thread_count; ctr++) {
+                    int worker_index = ctr;
+                    threads[ctr] = new GLib.Thread<void*>(
+                        "shotbetter-import-prepare-%d".printf(worker_index), () => {
+                            for (int i = start + worker_index; i < end; i += thread_count) {
+                                PrepareWorkItem item = work[i];
+                                PreparedFile? prepared = null;
+                                item.result = prepare_file(item.job, item.file,
+                                    item.copy_to_library, out prepared);
+                                item.prepared_file = prepared;
+                            }
+                            return null;
+                        });
+                }
+                for (int ctr = 0; ctr < thread_count; ctr++)
+                    threads[ctr].join();
             } else {
-                report_failure(job, file, job.get_source_identifier(), file.get_path(), 
-                    result);
+                for (int i = start; i < end; i++) {
+                    PrepareWorkItem item = work[i];
+                    PreparedFile? prepared = null;
+                    item.result = prepare_file(item.job, item.file,
+                        item.copy_to_library, out prepared);
+                    item.prepared_file = prepared;
+                }
             }
             
-            if (list.size >= BatchImport.REPORT_EVERY_N_PREPARED_FILES 
-                || ((timer.elapsed() * 1000.0) > BatchImport.REPORT_PREPARED_FILES_EVERY_N_MSEC && list.size > 0)) {
+            for (int i = start; i < end; i++) {
+                PrepareWorkItem item = work[i];
+                if (item.result == ImportResult.SUCCESS && item.prepared_file != null) {
+                    prepared_files++;
+                    list.add(item.prepared_file);
+                } else {
+                    report_failure(item.job, item.file, item.job.get_source_identifier(),
+                        item.file.get_path(), item.result);
+                }
+
+                if (list.size >= BatchImport.REPORT_EVERY_N_PREPARED_FILES
+                    || ((timer.elapsed() * 1000.0) > BatchImport.REPORT_PREPARED_FILES_EVERY_N_MSEC && list.size > 0)) {
 #if TRACE_IMPORT
-                debug("Notifying that %d prepared files are ready", list.size);
+                    debug("Notifying that %d prepared files are ready", list.size);
 #endif
-                PreparedFileCluster cluster = new PreparedFileCluster(list);
-                list = new Gee.ArrayList<PreparedFile>();
-                notify(notification, cluster);
-                timer.start();
+                    PreparedFileCluster cluster = new PreparedFileCluster(list);
+                    list = new Gee.ArrayList<PreparedFile>();
+                    notify(notification, cluster);
+                    timer.start();
+                }
             }
         }
         
@@ -1514,7 +1599,9 @@ private class PrepareFilesJob : BackgroundImportJob {
     }
     
     private ImportResult prepare_file(BatchImportJob job, File file, bool copy_to_library,
-        out PreparedFile prepared_file) {
+        out PreparedFile? prepared_file) {
+        prepared_file = null;
+
         bool is_video = VideoReader.is_supported_video_file(file);
         
         if ((!is_video) && (!Photo.is_file_image(file)))
@@ -1523,22 +1610,22 @@ private class PrepareFilesJob : BackgroundImportJob {
         if ((!is_video) && (!PhotoFileFormat.is_file_supported(file)))
             return ImportResult.UNSUPPORTED_FORMAT;
         
-        import_file_count++;
+        import_file_count_mutex.lock();
+        int file_count = ++import_file_count;
+        import_file_count_mutex.unlock();
         
         // test case (can be set with SHOTBETTER_FAIL_EVERY environment variable)
         if (fail_every > 0) {
-            if (import_file_count % fail_every == 0)
+            if (file_count % fail_every == 0)
                 return ImportResult.FILE_ERROR;
         }
         
         // test case (can be set with SHOTBETTER_SKIP_EVERY environment variable)
         if (skip_every > 0) {
-            if (import_file_count % skip_every == 0)
+            if (file_count % skip_every == 0)
                 return ImportResult.NOT_A_FILE;
         }
         
-        string exif_only_md5 = null;
-        string thumbnail_md5 = null;
         string full_md5 = null;
         
         try {
@@ -1553,33 +1640,14 @@ private class PrepareFilesJob : BackgroundImportJob {
             return ImportResult.convert_error(err, ImportResult.FILE_ERROR);
         }
         
-        // we only care about file extensions and metadata if we're importing a photo --
-        // we don't care about these things for video
+        // Metadata hashes are filled in by the import worker from the metadata
+        // it already parses alongside the thumbnail; don't parse the file here
+        // a second time on the preparation thread.
         PhotoFileFormat file_format = PhotoFileFormat.get_by_file_extension(file);
-        if (!is_video) {
-            if (file_format == PhotoFileFormat.UNKNOWN) {
-                warning("Skipping %s: unrecognized file extension", file.get_path());
-                
-                return ImportResult.UNSUPPORTED_FORMAT;
-            }
-            PhotoFileReader reader = file_format.create_reader(file.get_path());
-            PhotoMetadata? metadata = null;
-            try {
-                metadata = reader.read_metadata();
-            } catch (Error err) {
-                warning("Unable to read metadata for %s (%s): continuing to attempt import",
-                    file.get_path(), err.message);
-            }
+        if (!is_video && file_format == PhotoFileFormat.UNKNOWN) {
+            warning("Skipping %s: unrecognized file extension", file.get_path());
             
-            if (metadata != null) {
-                uint8[]? flattened_sans_thumbnail = metadata.flatten_exif(false);
-                if (flattened_sans_thumbnail != null && flattened_sans_thumbnail.length > 0)
-                    exif_only_md5 = md5_binary(flattened_sans_thumbnail, flattened_sans_thumbnail.length);
-                
-                uint8[]? flattened_thumbnail = metadata.flatten_exif_preview();
-                if (flattened_thumbnail != null && flattened_thumbnail.length > 0)
-                    thumbnail_md5 = md5_binary(flattened_thumbnail, flattened_thumbnail.length);
-            }
+            return ImportResult.UNSUPPORTED_FORMAT;
         }
 
         uint64 filesize = 0;
@@ -1596,8 +1664,8 @@ private class PrepareFilesJob : BackgroundImportJob {
         
         // notify the BatchImport this is ready to go
         prepared_file = new PreparedFile(job, file, job.get_source_identifier(), 
-            job.get_dest_identifier(), copy_to_library && !is_in_library_dir, exif_only_md5,        
-            thumbnail_md5, full_md5, file_format, filesize, is_video);
+            job.get_dest_identifier(), copy_to_library && !is_in_library_dir, null,
+            null, full_md5, file_format, filesize, is_video);
         
         return ImportResult.SUCCESS;
     }

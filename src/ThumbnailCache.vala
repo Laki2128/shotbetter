@@ -293,12 +293,23 @@ public class ThumbnailCache : Object {
     // supplied image file.
     public static void generate_for_photo(Thumbnails thumbnails, PhotoFileReader reader,
         Orientation orientation, Dimensions original_dim) throws Error {
-        foreach (Size size in ALL_SIZES) {
+        // Decode the largest thumbnail once and derive smaller sizes from it.
+        // The reader's scaled_read() decodes the file, so calling it for every
+        // size made every import decode each photo multiple times.
+        Size largest_size = ALL_SIZES[0];
+        Dimensions largest_dim = largest_size.get_scaling().get_scaled_dimensions(original_dim);
+        Gdk.Pixbuf largest = reader.scaled_read(original_dim, largest_dim);
+        largest = orientation.rotate_pixbuf(largest);
+        thumbnails.set(largest_size, largest);
+
+        for (int ctr = 1; ctr < ALL_SIZES.length; ctr++) {
+            Size size = ALL_SIZES[ctr];
             Dimensions dim = size.get_scaling().get_scaled_dimensions(original_dim);
-            
-            Gdk.Pixbuf thumbnail = reader.scaled_read(original_dim, dim);
-            thumbnail = orientation.rotate_pixbuf(thumbnail);
-            
+            // largest is already rotated, so the target size must be in
+            // display (rotated) orientation as well.
+            Dimensions display_dim = orientation.rotate_dimensions(dim);
+            Gdk.Pixbuf thumbnail = resize_pixbuf(largest, display_dim,
+                Gdk.InterpType.BILINEAR);
             thumbnails.set(size, thumbnail);
         }
     }

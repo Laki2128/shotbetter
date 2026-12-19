@@ -135,6 +135,12 @@ The practical verification loop is:
 6. Do not commit generated `.c`, `.o`, `.so`, `.vapi`, `.h`, packaging output,
    or the local build environment; `.gitignore` already covers them.
 
+Import performance invariants: the preparation stage only hashes and stats files
+in bounded parallel batches; EXIF hashes and thumbnails come from the single
+metadata parse and single image decode in the import worker (`generate_for_photo`
+decodes the largest size and scales the smaller size from it). Import completion
+is tracked independently of the 125 ms preview animation.
+
 ### Nested X server (Xephyr) GUI testing
 
 For UI changes, drive a real GTK window in the background without taking over
