@@ -556,6 +556,34 @@ public class PhotoTable : DatabaseTable {
         }
     }
     
+    /**
+     * Predicate matching photos that background analysis may process: online,
+     * not trashed, not a skipped RAW row, and not in a blocked folder.  The
+     * alias names the PhotoTable in the caller's query.
+     */
+    public static string available_condition(string alias) {
+        return "((COALESCE(" + alias + ".flags, 0) & 4) = 0"
+            + " AND (COALESCE(" + alias + ".flags, 0) & 8) = 0"
+            + " AND " + alias + ".file_format != 1"
+            + Config.get_instance().blocked_folder_sql_condition(alias + ".filename")
+            + ")";
+    }
+
+    public int count_available() {
+        Sqlite.Statement stmt;
+        string query = "SELECT COUNT(*) FROM PhotoTable p WHERE "
+            + available_condition("p");
+        int res = db.prepare_v2(query, -1, out stmt);
+        if (res != Sqlite.OK) {
+            GLib.warning("PhotoTable.count_available: [%d] %s (query: %s)",
+                res, db.errmsg(), query);
+
+            return 0;
+        }
+
+        return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
+    }
+
     public Gee.ArrayList<PhotoRow?> get_all() {
         return get_all_with_clause(null);
     }

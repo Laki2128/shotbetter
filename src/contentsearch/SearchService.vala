@@ -69,6 +69,7 @@ public class SearchService : Object {
         table.embedding_stored.connect(on_embedding_stored);
         table.embedding_removed.connect(on_embedding_removed);
         table.all_embeddings_removed.connect(on_all_embeddings_removed);
+        table.other_models_removed.connect(on_other_models_removed);
 
         // Do not read the embedding table here.  The index is loaded on the
         // first content query, Categories page, Analyze Photos or Find Similar
@@ -531,6 +532,25 @@ public class SearchService : Object {
     }
     
     private void on_all_embeddings_removed() {
+        load_generation++;
+        if (load_job != null)
+            load_job.cancel();
+        load_job = null;
+        loading_model_id = null;
+        pending_updates.clear();
+        pending_removals.clear();
+        index.clear();
+    }
+
+    private void on_other_models_removed(string model_id) {
+        // Superseded-model vectors are deleted; a loaded or loading index for
+        // any other model is now stale and must not be scored against.
+        if (index.get_model_id() == model_id)
+            return;
+
+        if (loading_model_id == model_id)
+            return;
+
         load_generation++;
         if (load_job != null)
             load_job.cancel();

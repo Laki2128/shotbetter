@@ -2285,7 +2285,19 @@ public class PreferencesDialog {
     
     private void on_label_scan_finished(int total) {
         label_progress.set_fraction(1.0);
-        label_status.set_text(_("Content-search indexing finished."));
+        Analysis.LabelIndexSummary summary =
+            Analysis.LabelIndexer.get_instance().get_index_summary();
+        if (summary.eligible > 0 && summary.failed > 0) {
+            label_status.set_text(
+                _("Analysed %d of %d photos; %d could not be analysed.").printf(
+                    summary.analysed, summary.eligible, summary.failed));
+        } else if (summary.eligible > 0 && summary.unattempted > 0) {
+            label_status.set_text(
+                _("Analysed %d of %d photos.").printf(
+                    summary.analysed, summary.eligible));
+        } else {
+            label_status.set_text(_("Content-search indexing finished."));
+        }
         update_label_controls();
     }
     

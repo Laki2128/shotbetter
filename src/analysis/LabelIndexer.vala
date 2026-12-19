@@ -16,6 +16,26 @@ public enum LabelStatus {
 }
 
 /**
+ * Catalogue-wide content-search coverage for one model.  "Analysed" means an
+ * embedding exists; "attempted" also counts photos a provider supported but
+ * could not embed, so failed = attempted - analysed.
+ */
+public class LabelIndexSummary : Object {
+    public string? model_id = null;
+    public int eligible = 0;
+    public int analysed = 0;
+    public int attempted = 0;
+
+    public int failed {
+        get { return int.max(0, attempted - analysed); }
+    }
+
+    public int unattempted {
+        get { return int.max(0, eligible - attempted); }
+    }
+}
+
+/**
  * Runs enabled object/scene embedding providers over library photos and stores
  * the resulting vectors.
  *
@@ -51,6 +71,7 @@ public class LabelIndexer : Object {
     private bool model_resolved = false;
     private bool resolve_started = false;
     private string? model_id = null;
+    private string? pruned_model_id = null;
     private int generation = 0;
     
     private LabelIndexer() {
@@ -100,6 +121,42 @@ public class LabelIndexer : Object {
     
     public unowned string? get_model_id() {
         return model_id;
+    }
+
+    /**
+     * Coverage for the active model over photos analysis may process (online,
+     * not trashed/RAW, not blocked).  Runs on the GTK loop; callers should
+     * refresh it at scan boundaries rather than per photo.
+     */
+    public LabelIndexSummary get_index_summary() {
+        LabelIndexSummary summary = new LabelIndexSummary();
+        summary.model_id = model_id
+            ?? LabelScanTable.get_instance().get_latest_model_id();
+        summary.eligible = PhotoTable.get_instance().count_available();
+        if (summary.model_id == null)
+            return summary;
+
+        string condition = PhotoTable.available_condition("p");
+        summary.analysed = PhotoEmbeddingTable.get_instance().count_for_model(
+            summary.model_id, condition);
+        summary.attempted = LabelScanTable.get_instance().count_for_model(
+            summary.model_id, condition);
+
+        return summary;
+    }
+
+    private void prune_other_models(string keep_model_id) {
+        if (pruned_model_id == keep_model_id)
+            return;
+
+        try {
+            PhotoEmbeddingTable.get_instance().remove_other_models(keep_model_id);
+            LabelScanTable.get_instance().remove_other_models(keep_model_id);
+            pruned_model_id = keep_model_id;
+        } catch (DatabaseError err) {
+            warning("Unable to prune superseded content-search models: %s",
+                err.message);
+        }
     }
     
     public void index_imported_photo(LibraryPhoto photo) {
@@ -301,9 +358,10 @@ public class LabelIndexer : Object {
         batch_total = 0;
         batch_completed = 0;
         model_id = null;
+        pruned_model_id = null;
         model_resolved = false;
         resolve_started = false;
-        
+
         try {
             // Accessing the singletons also creates the on-demand tables when
             // the user deletes data before the first scan.
@@ -346,8 +404,14 @@ public class LabelIndexer : Object {
             LabelQueueItem item = pending.remove_at(0);
             int64 id = item.photo.get_photo_id().id;
             
+            // Skip only photos that already have a vector.  A scan row without
+            // one records a failed attempt; queued work (explicit scan or
+            // Analyze Photos) retries it, automatic passes queue nothing new
+            // for photos outside their own batch.
             if (!item.force && model_id != null
-                && LabelScanTable.get_instance().is_scanned(item.photo.get_photo_id(), model_id)) {
+                && LabelScanTable.get_instance().is_scanned(item.photo.get_photo_id(), model_id)
+                && PhotoEmbeddingTable.get_instance().has_embedding(
+                    item.photo.get_photo_id(), model_id)) {
                 queued.remove(id);
                 batch_completed++;
                 progress(batch_completed, batch_total);
@@ -388,6 +452,9 @@ public class LabelIndexer : Object {
         if (job.model_id != null && job.model_id.strip() != "") {
             if (model_id != job.model_id)
                 debug("Content search model: %s", job.model_id);
+            // Prune once per resolved model, even when it matches the latest
+            // scan ledger: rows from older models may still be present.
+            prune_other_models(job.model_id);
             model_id = job.model_id;
         }
         
@@ -431,7 +498,9 @@ public class LabelIndexer : Object {
                     debug("Content search model: %s", job.model_id);
                     model_id = job.model_id;
                 }
-                
+
+                prune_other_models(job.model_id);
+
                 PhotoEmbeddingTable.get_instance().replace_for_photo(job.photo.get_photo_id(),
                     job.model_id, job.embedding);
                 LabelScanTable.get_instance().mark_scanned(job.photo.get_photo_id(),
@@ -443,10 +512,24 @@ public class LabelIndexer : Object {
                     job.photo.get_file().get_path(), err.message);
                 set_status(id, LabelStatus.FAILED);
             }
-        } else if (job.failed) {
-            set_status(id, LabelStatus.FAILED);
         } else {
-            set_status(id, LabelStatus.EMPTY);
+            // Record the attempt when a provider supported this photo, so it
+            // stops looking permanently pending.  It has no embedding, so an
+            // explicit scan still retries it.
+            string? attempt_model = (job.model_id != null && job.model_id.strip() != "")
+                ? job.model_id : model_id;
+            if (!cancelled && job.supported && attempt_model != null
+                && attempt_model.strip() != "") {
+                try {
+                    LabelScanTable.get_instance().mark_scanned(
+                        job.photo.get_photo_id(), attempt_model);
+                } catch (DatabaseError err) {
+                    warning("Unable to record failed content-search attempt for %s: %s",
+                        job.photo.get_file().get_path(), err.message);
+                }
+            }
+
+            set_status(id, job.failed ? LabelStatus.FAILED : LabelStatus.EMPTY);
         }
         
         batch_completed++;
@@ -558,6 +641,7 @@ private class LabelJob : BackgroundJob {
     public string? model_id = null;
     public bool automatic;
     public bool failed = false;
+    public bool supported = false;
     public int generation;
     private LabelIndexer indexer;
     
@@ -584,6 +668,18 @@ private class LabelJob : BackgroundJob {
             photo.get_file(), photo.get_photo_id().id, false, dimensions.width,
             dimensions.height, photo.get_title(), (int) photo.get_orientation(),
             false);
+
+        // Distinguish "no provider can handle this photo" (leave unscanned,
+        // so installing the helper later picks it up) from "a provider tried
+        // and produced nothing" (recorded as a failed attempt).
+        foreach (Spit.MediaAnalysis.Descriptor descriptor in get_analyzers(
+            Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
+            | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) {
+            if (descriptor.supports(item)) {
+                supported = true;
+                break;
+            }
+        }
 
         Gee.Collection<Spit.MediaAnalysis.Result> results = analyze(item,
             Spit.MediaAnalysis.Capabilities.OBJECT_LABELS

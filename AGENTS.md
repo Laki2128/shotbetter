@@ -849,9 +849,21 @@ repository only contains the host side and the SDK.  In short:
   vector per `(photo_id, model_id)` plus `dim` and `created_at`;
   `LabelScanTable` is the per-model scan ledger.  `LabelIndexer` runs a bounded
   worker pool, resolves the current model through `Analysis.embed_text()`
-  before a batch, filters already-scanned photos when dequeuing, and runs
+  before a batch, filters already-embedded photos when dequeuing, and runs
   alongside face analysis at low automatic priority.  All SQLite writes happen
   in its GTK-loop completion callback.
+- An attempt where a provider supported the photo but returned no embedding
+  still writes a `LabelScanTable` row (with no matching embedding row), so
+  failures are not retried by every automatic pass or shown as permanently
+  pending.  Explicit scans and Analyze Photos retry them because they have no
+  embedding.  When no provider supports a photo (for example the helper is
+  absent), no scan row is written so installing the helper later works.
+  `LabelIndexSummary` counts distinct eligible photos (online, not trashed/RAW,
+  not in a blocked folder) for the active model; the toolbar shows only a
+  compact `N photos not analysed` while photos are unattempted, plus active
+  batch progress, and hides once every eligible photo has been attempted.
+  Resolving a new model prunes rows for superseded models from both tables and
+  resets a stale in-memory index.
 - The Categories view is archived in `src/contentsearch/old/categories/` and
   is not built.  Its vocabulary, `CategoryLabelTable` cache, config keys and
   `ContentSearch.category_vocabulary_hash()` remain so it can be restored; the
@@ -921,9 +933,10 @@ repository only contains the host side and the SDK.  In short:
   matches) and shows **Searching photos...** until the new union is applied in
   one refresh; `SearchViewFilter.is_search_pending()` drives that state and
   `SearchService.cancel_query()` invalidates in-flight completions without
-  dropping the last scores.  A status label beside the search box shows
-  analysis progress, and the View → Sort Photos menu gains **Best Match** only
-  while relevance scores exist.
+  dropping the last scores.  A compact status label beside the search box shows
+  analysis progress or the count of unattempted eligible photos (with a
+  tooltip; no catalogue query per photo), and the View → Sort Photos menu gains
+  **Best Match** only while relevance scores exist.
 - **Photos → Find Similar Photos** opens a transient **Similar to <title>**
   CollectionPage.  The Categories sidebar view is archived and does not
   currently appear.  Similar pages live in `src/contentsearch/` because

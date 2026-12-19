@@ -11,12 +11,15 @@ public class LabelScanRow : Object {
 }
 
 /**
- * Records which photos have been embedded by which content-search model.
+ * Records analysis attempts per content-search model.
  *
- * A row is written only after a successful embedding, so a missing helper or
- * model pack does not permanently mark photos as scanned.  Changing the model
- * ID makes the photo unscanned again because vectors from different models
- * cannot be compared.
+ * A successful embedding always writes a row.  A failed attempt also writes
+ * one when a provider supported the photo (see LabelIndexer), so such photos
+ * are not retried by every automatic pass; an explicit scan retries them
+ * because they still have no embedding.  Attempts made while no provider
+ * supports the photo write nothing, so installing a helper later still runs.
+ * Changing the model ID makes the photo unscanned again because vectors from
+ * different models cannot be compared.
  */
 public class LabelScanTable : DatabaseTable {
     private static LabelScanTable? instance = null;
@@ -109,7 +112,41 @@ public class LabelScanTable : DatabaseTable {
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT COUNT(*) FROM LabelScanTable", -1, out stmt);
         assert(res == Sqlite.OK);
-        
+
         return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
+    }
+
+    /**
+     * Distinct analysable photos attempted for this model, including attempts
+     * that produced no embedding.  See count_for_model() on the embedding
+     * table for the predicate contract.
+     */
+    public int count_for_model(string model_id, string available_condition) {
+        Sqlite.Statement stmt;
+        string query = "SELECT COUNT(*) FROM (SELECT DISTINCT s.photo_id "
+            + "FROM LabelScanTable s JOIN PhotoTable p ON p.id = s.photo_id "
+            + "WHERE s.model_id=? AND " + available_condition + ")";
+        int res = db.prepare_v2(query, -1, out stmt);
+        if (res != Sqlite.OK) {
+            GLib.warning("LabelScanTable.count_for_model: [%d] %s (query: %s)",
+                res, db.errmsg(), query);
+
+            return 0;
+        }
+        assert(stmt.bind_text(1, model_id) == Sqlite.OK);
+
+        return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
+    }
+
+    public void remove_other_models(string keep_model_id) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("DELETE FROM LabelScanTable "
+            + "WHERE model_id != ?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(1, keep_model_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("LabelScanTable.remove_other_models", res);
     }
 }

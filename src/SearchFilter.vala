@@ -1169,10 +1169,14 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         public void set_text(string text) {
             label.set_text(text);
         }
-        
+
+        public void set_tooltip(string? text) {
+            label.set_tooltip_text(text);
+        }
+
         public void set_ellipsized() {
             label.set_ellipsize(Pango.EllipsizeMode.END);
-            label.set_max_width_chars(42);
+            label.set_max_width_chars(26);
         }
     }
     
@@ -1394,6 +1398,9 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     private string? content_query = null;
     private bool content_searching = false;
     private bool content_failed = false;
+    // Cached coverage summary, refreshed at scan boundaries rather than on
+    // every progress signal.
+    private Analysis.LabelIndexSummary? content_summary = null;
     private Gee.ArrayList<int64?>? last_content_ids = null;
     private bool updating_actions = false;
     
@@ -2655,8 +2662,9 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         
         if (current_filter != null)
             current_filter.refresh();
-        
+
         refresh_current_page_content_sort();
+        content_summary = null;
         update_content_status();
     }
     
@@ -2675,14 +2683,17 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     }
     
     private void on_content_index_started(int total) {
+        content_summary = Analysis.LabelIndexer.get_instance().get_index_summary();
         update_content_status();
     }
-    
+
     private void on_content_index_progress(int completed, int total) {
+        // Uses the cached summary; no catalogue query per photo.
         update_content_status();
     }
-    
+
     private void on_content_index_finished(int total) {
+        content_summary = Analysis.LabelIndexer.get_instance().get_index_summary();
         update_content_status();
     }
     
@@ -2725,6 +2736,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         content_sensitivity_item.visible = labels;
         if (labels)
             content_sensitivity_combo.set_active((int) content_service.get_sensitivity());
+
+        content_status.set_tooltip(null);
         
         if (!has_text) {
             if (scope_fallback_notice != null) {
@@ -2787,14 +2800,32 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         }
         
         if (labels && scope != SearchScope.TEXT_IN_PHOTOS) {
-            int total_photos = PhotoTable.get_instance().get_row_count();
-            int analysed = PhotoEmbeddingTable.get_instance().count();
-            if (total_photos > 0 && analysed < total_photos) {
-                content_status.set_text(_("Content search: %d of %d photos analysed").printf(
-                    analysed, total_photos));
+            Analysis.LabelIndexer indexer = Analysis.LabelIndexer.get_instance();
+            if (indexer.is_active() && indexer.get_total() > 0) {
+                content_status.set_text(_("Analysing %d of %d...").printf(
+                    indexer.get_completed(), indexer.get_total()));
+                content_status.set_tooltip(_("Analysing photos for content search: %d of %d").printf(
+                    indexer.get_completed(), indexer.get_total()));
                 content_status.visible = true;
                 update_search_control_separators();
-                
+
+                return;
+            }
+
+            if (content_summary == null)
+                content_summary = indexer.get_index_summary();
+
+            if (content_summary.eligible > 0 && content_summary.unattempted > 0) {
+                content_status.set_text(ngettext("%d photo not analysed",
+                    "%d photos not analysed", content_summary.unattempted).printf(
+                        content_summary.unattempted));
+                content_status.set_tooltip(
+                    _("Content search: %d of %d photos analysed").printf(
+                        content_summary.analysed, content_summary.eligible)
+                    + "\n" + _("Run Scan Existing Library in Preferences → Plugins → Label Analysis to analyse the rest."));
+                content_status.visible = true;
+                update_search_control_separators();
+
                 return;
             }
         }

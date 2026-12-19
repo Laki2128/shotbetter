@@ -27,6 +27,7 @@ public class PhotoEmbeddingTable : DatabaseTable {
     public signal void embedding_stored(int64 photo_id, string model_id);
     public signal void embedding_removed(int64 photo_id);
     public signal void all_embeddings_removed();
+    public signal void other_models_removed(string model_id);
     
     private static PhotoEmbeddingTable? instance = null;
     private const string EMBEDDING_COLUMNS = "photo_id, model_id, dim, vector, created_at";
@@ -179,8 +180,60 @@ public class PhotoEmbeddingTable : DatabaseTable {
         Sqlite.Statement stmt;
         int res = db.prepare_v2("SELECT COUNT(*) FROM PhotoEmbeddingTable", -1, out stmt);
         assert(res == Sqlite.OK);
-        
+
         return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
+    }
+
+    public bool has_embedding(PhotoID photo_id, string model_id) {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT 1 FROM PhotoEmbeddingTable "
+            + "WHERE photo_id=? AND model_id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        assert(stmt.bind_int64(1, photo_id.id) == Sqlite.OK);
+        assert(stmt.bind_text(2, model_id) == Sqlite.OK);
+
+        return stmt.step() == Sqlite.ROW;
+    }
+
+    /**
+     * Distinct analysable photos with a vector for this model.  The caller
+     * supplies the PhotoTable alias predicate; it is concatenated, never
+     * passed through printf as a format string.
+     */
+    public int count_for_model(string model_id, string available_condition) {
+        Sqlite.Statement stmt;
+        string query = "SELECT COUNT(*) FROM (SELECT DISTINCT e.photo_id "
+            + "FROM PhotoEmbeddingTable e JOIN PhotoTable p ON p.id = e.photo_id "
+            + "WHERE e.model_id=? AND " + available_condition + ")";
+        int res = db.prepare_v2(query, -1, out stmt);
+        if (res != Sqlite.OK) {
+            GLib.warning("PhotoEmbeddingTable.count_for_model: [%d] %s (query: %s)",
+                res, db.errmsg(), query);
+
+            return 0;
+        }
+        assert(stmt.bind_text(1, model_id) == Sqlite.OK);
+
+        return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
+    }
+
+    /**
+     * Deletes vectors belonging to superseded models.  Vectors from different
+     * models are never comparable, so keeping them only wastes space and
+     * inflates row counts.
+     */
+    public void remove_other_models(string keep_model_id) throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("DELETE FROM PhotoEmbeddingTable "
+            + "WHERE model_id != ?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(1, keep_model_id);
+        assert(res == Sqlite.OK);
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error("PhotoEmbeddingTable.remove_other_models", res);
+
+        other_models_removed(keep_model_id);
     }
     
     private static PhotoEmbeddingRow row_from_statement(Sqlite.Statement stmt) {
