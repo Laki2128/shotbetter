@@ -19,11 +19,10 @@ public enum LabelStatus {
  * Runs enabled object/scene embedding providers over library photos and stores
  * the resulting vectors.
  *
- * Model inference happens on one worker thread.  All SQLite access happens in
- * the completion callback on the GTK loop, exactly like FaceIndexer.  One
- * worker and a low automatic priority keep this optional
- * background pass from taking over the CPU; it may run alongside face
- * analysis so imports are analysed promptly.
+ * Model inference runs on a small bounded worker pool and the helper accepts
+ * concurrent requests.  All SQLite access happens in the completion callback
+ * on the GTK loop, exactly like FaceIndexer.  The worker count is kept modest
+ * so label analysis leaves room for face analysis and the UI.
  */
 public class LabelIndexer : Object {
     public signal void started(int total);
@@ -34,12 +33,14 @@ public class LabelIndexer : Object {
     public signal void changed();
     
     private static LabelIndexer? instance = null;
+    private const int MAX_PARALLEL_JOBS = 16;
     
     private Workers workers;
+    private int max_parallel_jobs = 1;
     private Gee.ArrayList<LabelQueueItem> pending = new Gee.ArrayList<LabelQueueItem>();
     private Gee.HashSet<int64?> queued = new Gee.HashSet<int64?>(Int64Keys.hash,
         Int64Keys.equal);
-    private LabelJob? current_job = null;
+    private Gee.ArrayList<LabelJob> active_jobs = new Gee.ArrayList<LabelJob>();
     private LabelModelJob? model_job = null;
     private Gee.HashMap<int64?, LabelStatus> statuses =
         new Gee.HashMap<int64?, LabelStatus>(Int64Keys.hash, Int64Keys.equal);
@@ -53,9 +54,15 @@ public class LabelIndexer : Object {
     private int generation = 0;
     
     private LabelIndexer() {
-        // One worker keeps image decoding and inference predictable.  The
-        // automatic import path runs at LOW priority.
-        workers = new Workers(1, false);
+        int cpus = int.max(1, number_of_processors());
+        max_parallel_jobs = int.min(int.max(cpus / 2, 1), 4);
+        string? override_count = Environment.get_variable("SHOTBETTER_LABEL_WORKERS");
+        if (override_count != null && override_count.strip() != "") {
+            int parsed = int.parse(override_count.strip());
+            if (parsed > 0)
+                max_parallel_jobs = parsed.clamp(1, MAX_PARALLEL_JOBS);
+        }
+        workers = new Workers(max_parallel_jobs, false);
     }
     
     public static LabelIndexer get_instance() {
@@ -209,10 +216,12 @@ public class LabelIndexer : Object {
     }
     
     public void cancel_photo(int64 photo_id) {
-        if (current_job != null && current_job.photo.get_photo_id().id == photo_id) {
-            current_job.cancel();
-            
-            return;
+        foreach (LabelJob job in active_jobs) {
+            if (job.photo.get_photo_id().id == photo_id) {
+                job.cancel();
+                
+                return;
+            }
         }
         
         for (int ctr = 0; ctr < pending.size; ctr++) {
@@ -233,8 +242,13 @@ public class LabelIndexer : Object {
     public void cancel_all() {
         generation++;
         
-        if (current_job != null)
-            current_job.cancel();
+        foreach (LabelJob job in active_jobs) {
+            int64 id = job.photo.get_photo_id().id;
+            queued.remove(id);
+            set_status(id, LabelStatus.NONE);
+            job.cancel();
+        }
+        active_jobs.clear();
         if (model_job != null)
             model_job.cancel();
         
@@ -244,14 +258,12 @@ public class LabelIndexer : Object {
             set_status(id, LabelStatus.NONE);
         }
         
-        batch_total -= pending.size;
         pending.clear();
         active = false;
         paused = false;
         batch_total = 0;
         batch_completed = 0;
         model_job = null;
-        current_job = null;
         model_resolved = false;
         resolve_started = false;
         
@@ -266,8 +278,13 @@ public class LabelIndexer : Object {
     public void delete_all_content_data() {
         generation++;
         
-        if (current_job != null)
-            current_job.cancel();
+        foreach (LabelJob job in active_jobs) {
+            int64 id = job.photo.get_photo_id().id;
+            queued.remove(id);
+            set_status(id, LabelStatus.NONE);
+            job.cancel();
+        }
+        active_jobs.clear();
         if (model_job != null)
             model_job.cancel();
         
@@ -278,7 +295,6 @@ public class LabelIndexer : Object {
         }
         
         pending.clear();
-        current_job = null;
         model_job = null;
         active = false;
         paused = false;
@@ -307,13 +323,13 @@ public class LabelIndexer : Object {
         if (!active)
             return;
         
-        if (pending.size == 0) {
+        if (pending.size == 0 && active_jobs.size == 0 && model_job == null) {
             finish_if_idle();
             
             return;
         }
         
-        if (paused || current_job != null || model_job != null)
+        if (paused || model_job != null)
             return;
         
         if (!model_resolved) {
@@ -326,7 +342,7 @@ public class LabelIndexer : Object {
             return;
         }
         
-        while (pending.size > 0) {
+        while (active_jobs.size < max_parallel_jobs && pending.size > 0) {
             LabelQueueItem item = pending.remove_at(0);
             int64 id = item.photo.get_photo_id().id;
             
@@ -340,10 +356,8 @@ public class LabelIndexer : Object {
             }
             
             LabelJob job = new LabelJob(this, item.photo, item.automatic, generation);
-            current_job = job;
+            active_jobs.add(job);
             workers.enqueue(job);
-            
-            return;
         }
         
         finish_if_idle();
@@ -398,9 +412,7 @@ public class LabelIndexer : Object {
         int64 id = job.photo.get_photo_id().id;
         bool current_generation = job.generation == generation;
         
-        if (current_job == job)
-            current_job = null;
-        
+        remove_active_job(job);
         queued.remove(id);
         
         if (!current_generation) {
@@ -449,9 +461,7 @@ public class LabelIndexer : Object {
         LabelJob job = (LabelJob) background_job;
         int64 id = job.photo.get_photo_id().id;
         
-        if (current_job == job)
-            current_job = null;
-        
+        remove_active_job(job);
         queued.remove(id);
         set_status(id, LabelStatus.NONE);
         
@@ -466,8 +476,18 @@ public class LabelIndexer : Object {
         start_next();
     }
     
+    private void remove_active_job(LabelJob job) {
+        for (int ctr = 0; ctr < active_jobs.size; ctr++) {
+            if (active_jobs[ctr] == job) {
+                active_jobs.remove_at(ctr);
+                
+                return;
+            }
+        }
+    }
+    
     private void finish_if_idle() {
-        if (!active || current_job != null || model_job != null || pending.size > 0)
+        if (!active || active_jobs.size > 0 || model_job != null || pending.size > 0)
             return;
         
         active = false;

@@ -136,10 +136,16 @@ The practical verification loop is:
    or the local build environment; `.gitignore` already covers them.
 
 Import performance invariants: the preparation stage only hashes and stats files
-in bounded parallel batches; EXIF hashes and thumbnails come from the single
-metadata parse and single image decode in the import worker (`generate_for_photo`
-decodes the largest size and scales the smaller size from it). Import completion
-is tracked independently of the 125 ms preview animation.
+on a persistent bounded worker pool (`PrepareFilesJob`; workers pull without a
+per-batch barrier and the coordinator emits results in original order); EXIF
+hashes and thumbnails come from the single metadata parse and single image
+decode in the import worker (`generate_for_photo` decodes the largest size and
+scales the smaller size from it). Prepared-file clusters are processed with
+periodic yields and ready database inserts run in nested transactions on the
+GTK main loop. Automatic label, face and OCR analysis is queued only after all
+active and queued imports finish (`BatchImport` active-import gate), so
+analyzers do not compete with import workers. Import completion is tracked
+independently of the 125 ms preview animation.
 
 ### Nested X server (Xephyr) GUI testing
 
@@ -506,7 +512,8 @@ repository only contains the host side and the SDK.  In short:
   excluded from clustering. Cover selection prefers the explicit key face, then
   quality and confidence, but only among available photos/faces (online, not
   trashed, not RAW, not rejected).
-- Automatic indexing runs at import whenever a `FACES` provider is enabled.
+- Automatic indexing is queued after all active/queued imports finish whenever
+  a `FACES` provider is enabled; it never starts during import.
   **Photos → Detect Faces** forces the selected photos; the **Settings** page of
   the enabled Face Analysis plugin (Preferences → Plugins) can scan unscanned
   photos, pause/resume the queue, and delete all face/person data after
@@ -819,14 +826,19 @@ repository only contains the host side and the SDK.  In short:
   `shotbetter-labeld serve` process and additionally implements the optional
   `Spit.MediaAnalysis.TextQuery` interface.  The plugin never opens the
   database, so persistence belongs to the host in a later stage.
-- Image and text requests are serialised through one mutex and one helper
-  process; this keeps one copy of both encoders in memory.  Host cancellation
-  abandons a request without killing the helper: a request that was already
-  sent is read to completion and discarded so the pipe stays in sync and the
-  loaded models stay warm, and a request still waiting for the mutex is dropped
-  before it is sent.  A 60 s watchdog is reserved for a genuinely stuck helper;
-  it kills the process and the next request restarts it with exponential
-  backoff.
+- The helper serves concurrent image requests on a bounded worker pool sharing
+  the one image session (`--workers N`), with a dedicated text worker so search
+  queries do not queue behind image embeddings.  One process keeps one copy of
+  both encoders in memory.  The plugin multiplexes requests by id without a
+  round-trip mutex; host cancellation abandons a waiter and ignores its late
+  response, while a 60 s timeout, stderr/EOF or protocol error fails all
+  pending requests and restarts the helper with exponential backoff.  The host
+  `LabelIndexer` runs a bounded worker pool (default
+  `clamp(cpus / 2, 1, 4)`, override `SHOTBETTER_LABEL_WORKERS`) and persists
+  embeddings in its GTK-loop completion callback.  `SHOTBETTER_LABEL_WORKERS`
+  and `SHOTBETTER_LABEL_THREADS` tune the helper's concurrency and ONNX intra-op
+  threads (default 1); parallel helper calls must not share the tokenizer
+  outside its single text worker.
 - `Spit.MediaAnalysis.Result.vector()` carries the model id, and text queries
   return `Spit.MediaAnalysis.TextEmbedding` with the same model id.  Never
   compare embeddings from different model ids.
@@ -835,11 +847,11 @@ repository only contains the host side and the SDK.  In short:
   files with the pack.
 - `PhotoEmbeddingTable` (schema version 16) stores one little-endian float32
   vector per `(photo_id, model_id)` plus `dim` and `created_at`;
-  `LabelScanTable` is the per-model scan ledger.  `LabelIndexer` runs one
-  worker, resolves the current model through `Analysis.embed_text()` before a
-  batch, filters already-scanned photos when dequeuing, and runs alongside face
-  analysis (its helper uses one thread and a low automatic priority).  All
-  SQLite writes happen in its GTK-loop completion callback.
+  `LabelScanTable` is the per-model scan ledger.  `LabelIndexer` runs a bounded
+  worker pool, resolves the current model through `Analysis.embed_text()`
+  before a batch, filters already-scanned photos when dequeuing, and runs
+  alongside face analysis at low automatic priority.  All SQLite writes happen
+  in its GTK-loop completion callback.
 - The Categories view is archived in `src/contentsearch/old/categories/` and
   is not built.  Its vocabulary, `CategoryLabelTable` cache, config keys and
   `ContentSearch.category_vocabulary_hash()` remain so it can be restored; the
@@ -857,10 +869,11 @@ repository only contains the host side and the SDK.  In short:
   selection. It is hidden unless an enabled `OBJECT_LABELS`/`SCENE_LABELS`
   provider exists. The **Settings** page of the enabled Label Analysis plugin
   (Preferences → Plugins) scans the existing library, pauses/resumes and deletes
-  only embedding and scan data.  Newly imported photos are queued for automatic
-  indexing as soon as their import succeeds (not only when the batch ends), and
-  master reimports queue the photo again after its content-search rows are
-  cleared.  This requires an enabled provider; explicit Pause is still honoured.
+  only embedding and scan data.  Newly imported photos are accumulated during
+  import and queued for automatic indexing only after all active and queued
+  imports finish, alongside face and OCR analysis; master reimports queue the
+  photo again after its content-search rows are cleared.  This requires an
+  enabled provider; explicit Pause is still honoured.
 - `src/contentsearch/` owns the in-memory flat embedding index, query cache,
   relative-rule scoring, search/category UI and `SearchRejectionTable`
   commands.  Scoring runs on a worker; results are emitted on the GTK loop and

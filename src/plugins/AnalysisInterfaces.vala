@@ -257,9 +257,10 @@ public class TextEmbedding : Object {
  * query with the same model that produced their image embeddings.
  *
  * embed_text() may be called from a worker thread and may block while the
- * provider runs its local model or helper.  Providers that use one helper
- * process for both image and text work must serialise those requests
- * internally.  Return null when the query cannot be encoded.
+ * provider runs its local model or helper.  Providers must make analyze() and
+ * embed_text() safe for concurrent calls from multiple worker threads (for
+ * example by multiplexing requests to one helper process).  Return null when
+ * the query cannot be encoded.
  */
 public interface TextQuery : Object {
     public abstract TextEmbedding? embed_text(string query, Cancellable? cancellable) throws Error;
