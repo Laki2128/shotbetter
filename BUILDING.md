@@ -61,7 +61,7 @@ On Fedora:
 
 ```sh
 sudo dnf install gcc make pkgconf gtk2-devel glib2-devel \
-    gstreamer1-devel gstreamer1-plugins-base-devel gexiv2-devel \
+    gstreamer1-devel gstreamer1-plugins-base-devel libgexiv2-devel \
     sqlite-devel libexif-devel libxml2-devel libgudev-devel \
     libgphoto2-devel LibRaw-devel cairo-devel cairo-gobject-devel json-glib-devel
 ```

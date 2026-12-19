@@ -1621,23 +1621,34 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     }
     
     private void recompute_style_cascade() {
+        // Derive the foreground from the configured background so labels stay
+        // readable with light themes (such as Bluecurve) and custom
+        // backgrounds instead of using a fixed, grey-looking colour.
+        string foreground = Config.get_instance().get_unselected_color().to_string();
         string toolbar_style = """
             style "search-filter-toolbar-style"
             {
                 GtkToolbar::shadow-type = GTK_SHADOW_IN
                 
                 color["search_background"] = "%s"
+                color["search_foreground"] = "%s"
                 
                 bg[NORMAL] = @search_background
                 bg[PRELIGHT] = shade(1.02, @search_background)
                 bg[ACTIVE] = shade(0.85, @search_background)
                 
-                fg[NORMAL] = "#ccc"
-                text[NORMAL] = "#ccc"
+                fg[NORMAL] = @search_foreground
+                fg[PRELIGHT] = @search_foreground
+                fg[ACTIVE] = @search_foreground
+                fg[SELECTED] = @search_foreground
+                text[NORMAL] = @search_foreground
+                text[PRELIGHT] = @search_foreground
+                text[ACTIVE] = @search_foreground
+                text[SELECTED] = @search_foreground
             }
 
             widget_class "*<SearchFilterToolbar>*" style "search-filter-toolbar-style"
-        """.printf(Config.get_instance().get_bg_color().to_string());
+        """.printf(Config.get_instance().get_bg_color().to_string(), foreground);
         Gtk.rc_parse_string(toolbar_style);
     }
     

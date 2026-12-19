@@ -244,7 +244,7 @@ URL:            $HOMEPAGE
 Source0:        stage.tar.gz
 BuildArch:      $ARCH
 
-Requires: gtk2, glib2, gdk-pixbuf2, atk, cairo, cairo-gobject, pango, gexiv2
+Requires: gtk2, glib2, gdk-pixbuf2, atk, cairo, cairo-gobject, pango, libgexiv2
 Requires: libgphoto2, libgudev, gstreamer1, gstreamer1-plugins-base
 Requires: LibRaw, sqlite-libs, libxml2, libexif, libsoup3
 Requires: glib-networking

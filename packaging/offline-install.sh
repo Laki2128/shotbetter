@@ -97,7 +97,7 @@ install_deps() {
     elif command -v dnf >/dev/null 2>&1; then
         run_root dnf install $ASSUME_YES \
             gcc make pkgconf gtk2-devel glib2-devel gstreamer1-devel \
-            gstreamer1-plugins-base-devel gexiv2-devel sqlite-devel \
+            gstreamer1-plugins-base-devel libgexiv2-devel sqlite-devel \
             libexif-devel libxml2-devel libgudev-devel libgphoto2-devel \
             LibRaw-devel cairo-devel cairo-gobject-devel json-glib-devel
     elif command -v pacman >/dev/null 2>&1; then
