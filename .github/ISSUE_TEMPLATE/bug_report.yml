@@ -1,0 +1,53 @@
+name: Bug report
+description: Report a problem with Shotbetter
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please do not attach original photos or an
+        unredacted `photo.db`. For crashes and import/analysis problems, attach
+        a log saved with **Help > Save Support Log...**; it is privacy-filtered.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open...
+        2. Click...
+        3. See...
+  - type: input
+    id: version
+    attributes:
+      label: Shotbetter version
+      description: See Help > About.
+      placeholder: "2.1"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Distribution and desktop
+      placeholder: "Debian 13, GNOME/X11"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Support log
+      description: Drag the file saved by Help > Save Support Log... here, or paste the relevant lines.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I have checked that anything I attached contains no private information.
+          required: true
