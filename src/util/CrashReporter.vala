@@ -26,6 +26,7 @@ extern void shotbetter_crash_close_channel();
 public class CrashReportDialog : Gtk.Dialog {
     public const int RESPONSE_COPY = 1;
     public const int RESPONSE_GITHUB = 2;
+    public const int RESPONSE_GITEA = 3;
 
     private Gtk.TextView report_view;
     private Gtk.Entry description_entry;
@@ -46,7 +47,8 @@ public class CrashReportDialog : Gtk.Dialog {
 
         add_button(_("_Close"), Gtk.ResponseType.CLOSE);
         add_button(_("_Copy Report"), RESPONSE_COPY);
-        add_button(_("Report on _GitHub..."), RESPONSE_GITHUB);
+        add_button(_("Report on _Gitea..."), RESPONSE_GITEA);
+        add_button(_("Report on Git_Hub..."), RESPONSE_GITHUB);
         set_default_response(Gtk.ResponseType.CLOSE);
 
         Gtk.VBox content = get_content_area() as Gtk.VBox;
@@ -61,7 +63,7 @@ public class CrashReportDialog : Gtk.Dialog {
 
         Gtk.Label privacy = new Gtk.Label(
             _("Crash details were saved on this computer. Nothing has been sent. " +
-            "Review the report below before you copy it or post it on GitHub."));
+            "Review the report below before you copy it or post it on Gitea or GitHub."));
         privacy.set_line_wrap(true);
         privacy.set_max_width_chars(78);
         privacy.set_alignment(0, 0.5f);
@@ -97,13 +99,13 @@ public class CrashReportDialog : Gtk.Dialog {
         scroll.add(report_view);
         content.pack_start(scroll, true, true, 0);
 
-        Gtk.Label github_note = new Gtk.Label(
-            _("A GitHub issue is public. The full report is copied when you use " +
-            "the GitHub button; review the issue before submitting it."));
-        github_note.set_line_wrap(true);
-        github_note.set_max_width_chars(78);
-        github_note.set_alignment(0, 0.5f);
-        content.pack_start(github_note, false, false, 0);
+        Gtk.Label issue_note = new Gtk.Label(
+            _("Gitea and GitHub issues are public. The full report is copied when you use " +
+            "either issue button; review the issue before submitting it."));
+        issue_note.set_line_wrap(true);
+        issue_note.set_max_width_chars(78);
+        issue_note.set_alignment(0, 0.5f);
+        content.pack_start(issue_note, false, false, 0);
 
         status_label = new Gtk.Label("");
         status_label.set_ellipsize(Pango.EllipsizeMode.END);
@@ -139,6 +141,35 @@ public class CrashReportDialog : Gtk.Dialog {
             Gtk.main();
     }
 
+    private void open_issue_page(string service_name, bool gitea) {
+        string text = collect_report();
+        copy_to_clipboard(text);
+
+        bool full_report = false;
+        string url;
+        if (gitea)
+            url = CrashReport.make_gitea_url(text, Resources.APP_VERSION, out full_report);
+        else
+            url = CrashReport.make_github_url(text, Resources.APP_VERSION, out full_report);
+
+        try {
+            AppInfo.launch_default_for_uri(url, null);
+            if (full_report) {
+                status_label.set_text(
+                    _("%s opened with this report. Review it before submitting; issues are public.").printf(
+                    service_name));
+            } else {
+                status_label.set_text(
+                    _("%s opened. The full report was copied; paste it into the issue.").printf(
+                    service_name));
+            }
+        } catch (Error err) {
+            status_label.set_text(
+                _("Could not open a browser. The report was copied; open the %s issues page manually.").printf(
+                service_name));
+        }
+    }
+
     private void on_response(int response_id) {
         if (response_id == Gtk.ResponseType.CLOSE
             || response_id == Gtk.ResponseType.DELETE_EVENT) {
@@ -151,26 +182,10 @@ public class CrashReportDialog : Gtk.Dialog {
             copy_to_clipboard(collect_report());
             status_label.set_text(
                 _("Report copied. Paste it before closing this window."));
+        } else if (response_id == RESPONSE_GITEA) {
+            open_issue_page("Gitea", true);
         } else if (response_id == RESPONSE_GITHUB) {
-            string text = collect_report();
-            copy_to_clipboard(text);
-
-            bool full_report = false;
-            string url = CrashReport.make_github_url(text, Resources.APP_VERSION,
-                out full_report);
-            try {
-                AppInfo.launch_default_for_uri(url, null);
-                if (full_report) {
-                    status_label.set_text(
-                        _("GitHub opened with this report. Review it before submitting; issues are public."));
-                } else {
-                    status_label.set_text(
-                        _("GitHub opened. The full report was copied; paste it into the issue."));
-                }
-            } catch (Error err) {
-                status_label.set_text(
-                    _("Could not open a browser. The report was copied; open the GitHub issues page manually."));
-            }
+            open_issue_page("GitHub", false);
         }
     }
 }

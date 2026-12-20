@@ -1003,9 +1003,11 @@ repository only contains the host side and the SDK.  In short:
   `*.showing-PID` while its dialog is open; dead claims are put back on the next
   interactive launch (also used when early startup or a lost display left a
   report pending). Closing the dialog deletes the report. Nothing is uploaded:
-  Copy uses the clipboard, and Report on GitHub copies the full text and opens
-  a new issue URL (full report while it fits in 6000 characters, otherwise an
-  excerpt plus a paste instruction). Never add a silent upload path.
+  Copy uses the clipboard, and Report on Gitea / Report on GitHub copy the full
+  text and open a new issue URL (full report while it fits in 6000 characters,
+  otherwise an excerpt plus a paste instruction). Neither tracker button needs
+  an account in Shotbetter itself, but the tracker's own website may require
+  one to submit. Never add a silent upload path.
 - To remove the feature when testing ends, delete the two Vala files, the C
   bridge, the hidden option, the startup/shutdown and panic hooks, the consent
   block in `library_exec()`, the Miscellaneous section, tests and this section.

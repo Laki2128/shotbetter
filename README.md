@@ -444,8 +444,9 @@ support is basic and not as well tested as still-image support.
 upgrading to a testing build, Shotbetter asks whether it may keep crash reports
 on this computer. Reporting is off unless you choose **Enable Crash Reports**.
 Nothing is uploaded automatically. When Shotbetter crashes, a dialog shows the
-report first; you can edit it, copy it, or use **Report on GitHub...**, which
-copies the report and opens a new public issue for you to review and submit.
+report first; you can edit it, copy it, or use **Report on Gitea...** or
+**Report on GitHub...**, which copy the report and open a new public issue for
+you to review and submit.
 Reports contain the version, crash trace, recent privacy-filtered log messages
 and any description you add. They do not include photos or library paths. You
 can change this under **Edit > Preferences > Miscellaneous** and delete saved

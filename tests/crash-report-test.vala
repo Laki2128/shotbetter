@@ -42,11 +42,23 @@ int main(string[] args) {
     expect(url.has_prefix(CrashReport.GITHUB_ISSUES_URL + "/new?title="), "GitHub issue URL");
     expect(url.contains("SIGSEGV"), "report text is encoded in URL");
 
+    string gitea_url = CrashReport.make_gitea_url(report, "0.2.2", out full);
+    expect(full, "short report fits in Gitea URL");
+    expect(gitea_url.has_prefix(CrashReport.GITEA_ISSUES_URL + "/new?title="),
+        "Gitea issue URL: " + gitea_url);
+    expect(gitea_url.contains("SIGSEGV"), "Gitea URL contains encoded report");
+
     string long_report = report + string.nfill(10000, 'x');
     string short_url = CrashReport.make_github_url(long_report, "0.2.2", out full, 2000);
     expect(!full, "long report is not included in full");
     expect(short_url.length <= 2000, "long report URL is bounded");
     expect(short_url.contains("clipboard"), "shortened URL mentions clipboard");
+
+    string short_gitea_url = CrashReport.make_gitea_url(long_report, "0.2.2", out full, 2000);
+    expect(!full, "long report is not included in full for Gitea");
+    expect(short_gitea_url.has_prefix(CrashReport.GITEA_ISSUES_URL + "/new?title="),
+        "shortened Gitea issue URL");
+    expect(short_gitea_url.length <= 2000, "shortened Gitea URL is bounded");
 
     string formatted = CrashReport.format_report("0.2.2", "Library", "now", "Debian",
         "SIGSEGV (11)", "boom", "trace line", "log line\n");

@@ -12,13 +12,15 @@
 public class CrashReport : Object {
     public const string GITHUB_ISSUES_URL = "https://github.com/Laki2128/shotbetter/issues";
     public const string GITHUB_NEW_ISSUE_URL = GITHUB_ISSUES_URL + "/new";
+    public const string GITEA_ISSUES_URL = "https://git.lakiweb.net/laki/shotbetter/issues";
+    public const string GITEA_NEW_ISSUE_URL = GITEA_ISSUES_URL + "/new";
     public const string CONSENT_VALUE_ENABLED = "enabled";
     public const string CONSENT_VALUE_DISABLED = "disabled";
     public const string CONSENT_VALUE_UNDECIDED = "";
 
     public const int MAX_LOG_LINES = 80;
     public const int MAX_LOG_BYTES = 16384;
-    public const long MAX_GITHUB_URL_LENGTH = 6000;
+    public const long MAX_ISSUE_URL_LENGTH = 6000;
 
     public enum Consent {
         UNDECIDED,
@@ -155,14 +157,15 @@ public class CrashReport : Object {
     }
 
     /**
-     * Builds a GitHub "new issue" URL.  When the full report would make the
-     * URL too long, the link carries an excerpt and tells the user to paste
-     * the full text that the dialog copied to the clipboard.
+     * Builds a "new issue" URL for a tracker that accepts title and body query
+     * parameters.  When the full report would make the URL too long, the link
+     * carries an excerpt and tells the user to paste the full text that the
+     * dialog copied to the clipboard.
      */
-    public static string make_github_url(string report, string version,
-        out bool full_report_included, long max_url_length = MAX_GITHUB_URL_LENGTH) {
+    public static string make_issue_url(string new_issue_url, string report, string version,
+        out bool full_report_included, long max_url_length = MAX_ISSUE_URL_LENGTH) {
         string title = "Crash report: Shotbetter %s".printf(version);
-        string prefix = GITHUB_NEW_ISSUE_URL + "?title=" + percent_encode(title) + "&body=";
+        string prefix = new_issue_url + "?title=" + percent_encode(title) + "&body=";
         string full_url = prefix + percent_encode(report);
         if (max_url_length <= 0 || (long) full_url.length <= max_url_length) {
             full_report_included = true;
@@ -180,6 +183,18 @@ public class CrashReport : Object {
         string minimal = "Shotbetter crashed.\n" +
             "The full report was copied to the clipboard; paste it below.";
         return prefix + percent_encode(minimal);
+    }
+
+    public static string make_github_url(string report, string version,
+        out bool full_report_included, long max_url_length = MAX_ISSUE_URL_LENGTH) {
+        return make_issue_url(GITHUB_NEW_ISSUE_URL, report, version,
+            out full_report_included, max_url_length);
+    }
+
+    public static string make_gitea_url(string report, string version,
+        out bool full_report_included, long max_url_length = MAX_ISSUE_URL_LENGTH) {
+        return make_issue_url(GITEA_NEW_ISSUE_URL, report, version,
+            out full_report_included, max_url_length);
     }
 
     /**
