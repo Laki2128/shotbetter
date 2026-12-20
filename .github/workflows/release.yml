@@ -86,7 +86,7 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
           apt-get update
           apt-get install -y --no-install-recommends \
-            build-essential pkg-config gettext m4 ca-certificates curl jq gh \
+            build-essential pkg-config gettext m4 git ca-certificates curl jq gh \
             libgtk2.0-dev libglib2.0-dev libgstreamer1.0-dev \
             libgstreamer-plugins-base1.0-dev libgexiv2-dev libsqlite3-dev \
             libexif-dev libxml2-dev libgudev-1.0-dev libgphoto2-dev \
