@@ -279,13 +279,29 @@ void library_exec(string[] mounts) {
         // Automation/scripting: import the requested folder, then quit.  The
         // welcome dialog would otherwise block an unattended run.
         run_commandline_import(CommandlineOptions.import_dir);
-    } else if (Config.get_instance().get_show_welcome_dialog() &&
-        LibraryPhoto.global.get_count() == 0) {
-        WelcomeDialog welcome = new WelcomeDialog(library_window);
-        Config.get_instance().set_show_welcome_dialog(
-            welcome.execute(out do_system_pictures_import));
     } else {
-        Config.get_instance().set_show_welcome_dialog(false);
+        CrashReporter.show_pending_reports(library_window);
+
+        if (Config.get_instance().get_show_welcome_dialog() &&
+            LibraryPhoto.global.get_count() == 0) {
+            WelcomeDialog welcome = new WelcomeDialog(library_window);
+            Config.get_instance().set_show_welcome_dialog(
+                welcome.execute(out do_system_pictures_import));
+        } else {
+            Config.get_instance().set_show_welcome_dialog(false);
+        }
+
+        // Existing testers upgrade into this prompt too, even when their
+        // library is not empty and the welcome dialog is long gone.  Closing
+        // the window leaves the choice undecided so it is asked again later.
+        if (CrashReporter.consent_needed()) {
+            CrashReport.Consent consent = CrashReporter.ask_for_consent(library_window);
+            if (consent != CrashReport.Consent.UNDECIDED) {
+                CrashReporter.set_consent(consent);
+                if (consent == CrashReport.Consent.ENABLED)
+                    CrashReporter.start_monitor("library");
+            }
+        }
     }
     
     if (do_system_pictures_import)
@@ -396,6 +412,7 @@ string data_dir = null;
 bool show_version = false;
 bool no_runtime_monitoring = false;
 string import_dir = null;
+bool crash_watch = false;
 
 private OptionEntry[]? entries = null;
 
@@ -422,6 +439,11 @@ public OptionEntry[] get_options() {
     OptionEntry import_from = { "import", 0, 0, OptionArg.FILENAME, &import_dir,
         N_("Import a folder and quit when the import finishes"), N_("DIRECTORY") };
     entries += import_from;
+
+    // Internal mode used by the crash reporter watcher; not a user command.
+    OptionEntry crash_watch = { "crash-watch", 0, 0, OptionArg.NONE, &crash_watch,
+        null, null };
+    entries += crash_watch;
 
     OptionEntry version = { "version", 'V', 0, OptionArg.NONE, &show_version, 
         N_("Show the application's version"), null };
@@ -451,6 +473,12 @@ void main(string[] args) {
         return;
     }
     
+    if (CommandlineOptions.crash_watch) {
+        CrashReporter.run_watcher_mode();
+        AppDirs.terminate();
+        return;
+    }
+
     if (CommandlineOptions.show_version) {
         print("%s %s\n", Resources.APP_TITLE, Resources.APP_VERSION);
         
@@ -480,6 +508,7 @@ void main(string[] args) {
     }
     
     Debug.init(is_string_empty(filename) ? Debug.LIBRARY_PREFIX : Debug.VIEWER_PREFIX);
+    CrashReporter.install_signal_handlers();
     message("Shotbetter %s %s",
         is_string_empty(filename) ? Resources.APP_LIBRARY_ROLE : Resources.APP_DIRECT_ROLE,
         Resources.APP_VERSION);
@@ -504,6 +533,7 @@ void main(string[] args) {
     // in both the case of running as the library or an editor, Resources is always
     // initialized
     Resources.init();
+    CrashReporter.start_if_enabled(is_string_empty(filename) ? "library" : "editor");
     
     // since it's possible for a mount name to be passed that's not supported (and hence an empty
     // mount list), or for nothing to be on the command-line at all, only go to direct editing if a
@@ -512,6 +542,8 @@ void main(string[] args) {
         library_exec(mounts);
     else
         editing_exec(filename);
+
+    CrashReporter.shutdown();
     
     // terminate mode-inspecific modules
     Resources.terminate();

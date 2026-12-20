@@ -1833,6 +1833,7 @@ public class PreferencesDialog {
     private Gtk.Widget? face_settings_widget;
     private Gtk.Widget? label_settings_widget;
     private Gtk.Widget? ocr_settings_widget;
+    private Gtk.CheckButton crash_reports_check;
 
     private PreferencesDialog() {
         builder = AppWindow.create_builder();
@@ -2567,6 +2568,11 @@ public class PreferencesDialog {
         content.pack_start(editor_separator, false, false, 0);
         
         content.pack_start(build_external_editors_section(), false, false, 0);
+
+        Gtk.HSeparator crash_separator = new Gtk.HSeparator();
+        content.pack_start(crash_separator, false, false, 0);
+
+        content.pack_start(build_crash_reports_section(), false, false, 0);
         
         // Keep both sections in one scrollable page so neither is clipped when
         // the preferences window is short.
@@ -2657,6 +2663,46 @@ public class PreferencesDialog {
         return page;
     }
     
+    private Gtk.Widget build_crash_reports_section() {
+        Gtk.VBox page = new Gtk.VBox(false, 6);
+
+        Gtk.Label heading = new Gtk.Label(null);
+        heading.set_markup("<b>%s</b>".printf(_("Crash Reports (testing)")));
+        heading.set_alignment(0, 0.5f);
+        page.pack_start(heading, false, false, 0);
+
+        Gtk.Label note = new Gtk.Label(
+            _("Keep crash details on this computer and show a report when Shotbetter " +
+            "crashes. Nothing is uploaded automatically. Reports stay private until " +
+            "you choose to copy them or post them on GitHub."));
+        note.set_line_wrap(true);
+        note.set_alignment(0, 0.5f);
+        page.pack_start(note, false, false, 0);
+
+        crash_reports_check = new Gtk.CheckButton.with_mnemonic(
+            _("_Keep crash reports on this computer"));
+        crash_reports_check.set_active(CrashReporter.is_enabled());
+        crash_reports_check.toggled.connect(on_crash_reports_toggled);
+        page.pack_start(crash_reports_check, false, false, 0);
+
+        Gtk.Button delete_button = new Gtk.Button.with_mnemonic(
+            _("_Delete Saved Crash Reports"));
+        delete_button.clicked.connect(on_delete_crash_reports);
+        Gtk.Alignment delete_align = new Gtk.Alignment(0, 0.5f, 0, 0);
+        delete_align.add(delete_button);
+        page.pack_start(delete_align, false, false, 0);
+
+        return page;
+    }
+
+    private void on_crash_reports_toggled() {
+        CrashReporter.set_enabled(crash_reports_check.active, "library");
+    }
+
+    private void on_delete_crash_reports() {
+        CrashReporter.delete_all_reports();
+    }
+
     private Gtk.Widget build_sidebar_section() {
         Gtk.VBox page = new Gtk.VBox(false, 8);
         

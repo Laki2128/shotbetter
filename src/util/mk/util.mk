@@ -12,6 +12,8 @@ UNIT_DIR := util
 # NOTE: Do *not* include the unit's master file, i.e. UNIT_NAME.vala.
 UNIT_FILES := \
 	CameraInfo.vala \
+	CrashReport.vala \
+	CrashReporter.vala \
 	Float32Codec.vala \
 	file.vala \
 	image.vala \

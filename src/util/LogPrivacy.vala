@@ -10,7 +10,7 @@
  * data; this is the safety net for GLib messages and plugin output.
  */
 public class LogPrivacy : Object {
-    public const string PRIVACY_VERSION = "1";
+    public const string PRIVACY_VERSION = "2";
     public const string PATH_PLACEHOLDER = "[path]";
     public const string FILE_PLACEHOLDER = "[file]";
     public const string LOCATION_PLACEHOLDER = "[location]";
@@ -38,7 +38,9 @@ public class LogPrivacy : Object {
         try {
             file_uri_regex = new Regex("file://[^\\s\"'<>]+", RegexCompileFlags.CASELESS);
             quoted_path_regex = new Regex("([\"'])[^\"'\\n]*[/\\\\][^\"'\\n]*\\1");
-            absolute_path_regex = new Regex("(^|[\\s=(:])[~.]{0,2}/[^\\s\"'<>)]+");
+            // GLib error messages often wrap paths in typographic quotes
+            // (“/home/...”); treat those opening quotes like the ASCII ones.
+            absolute_path_regex = new Regex("(^|[\\s=(:“”‘’])[~.]{0,2}/[^\\s\"'<>)]+");
             windows_path_regex = new Regex("[A-Za-z]:\\\\[^\\s\"'<>]+");
             quoted_media_regex = new Regex("[\"'][^\"'\\n]*\\.(?:" + MEDIA_EXTENSIONS + ")[\"']",
                 RegexCompileFlags.CASELESS);

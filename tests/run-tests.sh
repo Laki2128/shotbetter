@@ -147,6 +147,18 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling crash report tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+CRASH_REPORT_LOG="$BUILD_DIR/crash-report-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    -o "$BUILD_DIR/crash-report-test" \
+    "$ROOT/tests/crash-report-test.vala" \
+    "$ROOT/src/util/CrashReport.vala" >"$CRASH_REPORT_LOG" 2>&1; then
+    cat "$CRASH_REPORT_LOG" >&2
+    echo "Crash report test compilation failed." >&2
+    exit 1
+fi
+
 echo "Compiling video metadata tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
 VIDEO_METADATA_LOG="$BUILD_DIR/video-metadata-compile.log"
 if ! "$VALAC" \
@@ -197,5 +209,6 @@ run_test "$BUILD_DIR/people-crop-test"
 run_test "$BUILD_DIR/people-clustering-test"
 run_test "$BUILD_DIR/geo-coords-test"
 run_test "$BUILD_DIR/log-privacy-test"
+run_test "$BUILD_DIR/crash-report-test"
 run_test "$BUILD_DIR/video-metadata-test"
 run_test "$BUILD_DIR/search-query-test"

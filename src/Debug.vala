@@ -26,6 +26,7 @@ namespace Debug {
     private FileStream log_file_stream = null;
     private File? active_log_file = null;
     private bool privacy_filter_enabled = true;
+    private int64 session_log_offset = -1;
 
     private const string PRIVACY_MARKER_SUFFIX = ".privacy";
     private const string UNSAFE_MARKER = "unsafe";
@@ -105,6 +106,13 @@ namespace Debug {
                 }
                 set_log_privacy_marker(log_file,
                     privacy_filter_enabled ? LogPrivacy.PRIVACY_VERSION : UNSAFE_MARKER);
+                try {
+                    FileInfo info = log_file.query_info(FileAttribute.STANDARD_SIZE,
+                        FileQueryInfoFlags.NONE, null);
+                    session_log_offset = info.get_size();
+                } catch (Error err) {
+                    session_log_offset = -1;
+                }
             } else {
                 log_file_error_msg = "Unable to open or create log file %s".printf(log_file.get_path());
             }
@@ -151,8 +159,6 @@ namespace Debug {
             Environment.set_variable("SHOTBETTER_CRASH_LOG", log_file.get_path(), true);
         }
 
-        shotbetter_install_crash_handlers();
-
         if(log_file_error_msg != null) {
             warning("%s", log_file_error_msg);
         }
@@ -168,6 +174,13 @@ namespace Debug {
 
     public static File? get_active_log_file() {
         return active_log_file;
+    }
+
+    // Byte offset where this run started appending to the support log, or -1
+    // when no file is being written.  The crash reporter uses it so a report
+    // contains only the current session's messages.
+    public static int64 get_session_log_offset() {
+        return session_log_offset;
     }
 
     public static bool is_privacy_filter_enabled() {

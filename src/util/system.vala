@@ -27,9 +27,6 @@ int posix_wexitstatus(int status) {
 extern void shotbetter_editable_insert_text(Gtk.Editable editable, string text, int length,
     ref int position);
 
-[CCode (cname="shotbetter_install_crash_handlers", cheader_filename="crash-handler.h")]
-extern void shotbetter_install_crash_handlers();
-
 [CCode (cname="shotbetter_acquire_instance_lock", cheader_filename="single-instance.h")]
 extern bool shotbetter_acquire_instance_lock(string path);
 

@@ -28,6 +28,10 @@ int main(string[] args) {
     expect_clean("Path C:\\Users\\Alice\\Pictures\\secret.jpg is unavailable", "Alice", "[path]");
     expect_clean("Photo /home/alice/Pictures/scan 01.jpeg failed to load", "scan 01", "");
 
+    expect_clean("Unable to retrieve info on “/home/alice/Pictures/Private”: No such file or directory",
+        "/home/alice", "[path]");
+    expect_clean("Loaded ‘/home/alice/Pictures/Private Holiday.jpg’", "/home/alice", "[path]");
+
     expect_clean("gps_latitude=52.370216 gps_longitude=4.895168", "52.370216", "gps_latitude=[location]");
     expect_clean("gps_latitude=52.370216 gps_longitude=4.895168", "4.895168", "");
     expect_clean("latitude: -33.8688, longitude: 151.2093", "33.8688", "[location]");

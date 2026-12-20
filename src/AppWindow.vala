@@ -495,7 +495,10 @@ public abstract class AppWindow : PageWindow {
     
     public static void panic(string msg) {
         critical(msg);
-        error_message(msg);
+        // With the opt-in reporter watching, it presents the fatal message
+        // after this process exits.  Without a watcher, keep the old alert.
+        if (!CrashReporter.report_fatal(msg))
+            error_message(msg);
         
         Application.get_instance().panic();
     }

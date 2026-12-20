@@ -6,8 +6,9 @@ body:
     attributes:
       value: |
         Thanks for reporting a bug. Please do not attach original photos or an
-        unredacted `photo.db`. For crashes and import/analysis problems, attach
-        a log saved with **Help > Save Support Log...**; it is privacy-filtered.
+        unredacted `photo.db`. For crashes and import/analysis problems, paste the
+        details from Shotbetter's crash dialog or attach a log saved with
+        **Help > Save Support Log...**; both are privacy-filtered.
   - type: textarea
     id: what-happened
     attributes:

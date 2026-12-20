@@ -440,7 +440,18 @@ the system `libmpv` library (`libmpv2` on Debian) and the **MPV Video Player**
 plugin; otherwise Shotbetter falls back to the default desktop player. Video
 support is basic and not as well tested as still-image support.
 
-**Something crashed.** Shotbetter writes a log to
+**Something crashed.** On the first interactive launch, and once after
+upgrading to a testing build, Shotbetter asks whether it may keep crash reports
+on this computer. Reporting is off unless you choose **Enable Crash Reports**.
+Nothing is uploaded automatically. When Shotbetter crashes, a dialog shows the
+report first; you can edit it, copy it, or use **Report on GitHub...**, which
+copies the report and opens a new public issue for you to review and submit.
+Reports contain the version, crash trace, recent privacy-filtered log messages
+and any description you add. They do not include photos or library paths. You
+can change this under **Edit > Preferences > Miscellaneous** and delete saved
+reports there. When reporting is disabled no crash watcher or report is kept.
+
+Shotbetter also writes a support log to
 `~/.cache/shotbetter/shotbetter.log`. Fatal assertions and crash backtraces
 are appended there automatically. For verbose logging, start it like this:
 
@@ -460,7 +471,8 @@ directory paths and map coordinates are replaced with placeholders such as
 started afresh on the first run, so old entries are not submitted by mistake.
 Use **Help > Save Support Log...** to save a fresh, filtered copy to attach to
 a bug report. For local development only, `SHOTBETTER_LOG_UNSAFE=1` disables
-the filter; logs written that way are reset on the next normal start.
+the filter; logs written that way are reset on the next normal start, and a
+crash report made during such a run omits the log section.
 
 **The applications menu entry does not update after installation.** Run
 `sudo update-desktop-database` and
