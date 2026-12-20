@@ -207,11 +207,35 @@ jobs:
           case "$TAG" in
             *-*) prerelease=(--prerelease) ;;
           esac
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${files[@]}" --clobber
-          else
-            gh release create "$TAG" "${files[@]}" \
-              --title "$TITLE" \
-              --generate-notes "${prerelease[@]}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            if ! gh release create "$TAG" \
+                --title "$TITLE" \
+                --generate-notes "${prerelease[@]}" > gh.log 2>&1; then
+              cat gh.log
+              while IFS= read -r line; do
+                printf '::error::%s\n' "${line//%/%25}"
+              done < <(tail -n 10 gh.log)
+              exit 1
+            fi
+            cat gh.log
           fi
+
+          for file in "${files[@]}"; do
+            uploaded=false
+            for attempt in 1 2 3; do
+              if gh release upload "$TAG" "$file" --clobber > gh.log 2>&1; then
+                cat gh.log
+                uploaded=true
+                break
+              fi
+              cat gh.log
+              sleep 5
+            done
+            if [ "$uploaded" != true ]; then
+              while IFS= read -r line; do
+                printf '::error::%s\n' "${line//%/%25}"
+              done < <(tail -n 10 gh.log)
+              exit 1
+            fi
+          done
           echo "Published ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/$TAG"
