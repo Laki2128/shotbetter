@@ -134,12 +134,8 @@ jobs:
             tail -n 40 build.log
           else
             rc=$?
-            tail -n 120 build.log
-            grep -n -i -E 'error|failed|not found|no such|cannot|denied' build.log \
-              | tail -n 10 > annotate.txt || true
-            if [ ! -s annotate.txt ]; then
-              tail -n 10 build.log > annotate.txt
-            fi
+            tail -n 200 build.log
+            tail -n 10 build.log > annotate.txt
             while IFS= read -r line; do
               printf '::error::%s\n' "${line//%/%25}"
             done < annotate.txt
