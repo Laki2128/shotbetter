@@ -92,7 +92,12 @@ jobs:
             libexif-dev libxml2-dev libgudev-1.0-dev libgphoto2-dev \
             libraw-dev libcairo2-dev libcairo-gobject2 libjson-glib-dev \
             libsoup-3.0-dev libgdk-pixbuf-2.0-dev librsvg2-bin \
-            rpm dpkg-dev fakeroot squashfs-tools file xz-utils libfuse2t64
+            gtk2-engines gtk2-engines-pixbuf librsvg2-common \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-libav \
+            libavif-gdk-pixbuf heif-gdk-pixbuf libjxl-gdk-pixbuf \
+            webp-pixbuf-loader rpm dpkg-dev fakeroot squashfs-tools file \
+            xz-utils libfuse2t64
 
       - name: Fetch and verify legacy build environment
         shell: bash
@@ -130,8 +135,6 @@ jobs:
       - name: Build release packages
         shell: bash
         run: |
-          printf 'set -x\n' > /tmp/shotbetter-build-trace.sh
-          export BASH_ENV=/tmp/shotbetter-build-trace.sh
           if ./packaging/build-packages.sh > build.log 2>&1; then
             tail -n 40 build.log
           else

@@ -107,7 +107,9 @@ LIBDIR="$BUNDLE/lib"
 declare -A seen=()
 queue=()
 add_elf() {
-    [ -f "$1" ] && queue+=("$1")
+    if [ -f "$1" ]; then
+        queue+=("$1")
+    fi
 }
 
 add_elf "$BUNDLE/bin/shotbetter"
