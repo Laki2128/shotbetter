@@ -86,20 +86,20 @@ public class DebugSearchRunner : Object {
         int top_count = int.min(5, response.results.size);
         for (int ctr = 0; ctr < top_count; ctr++) {
             SearchResult result = response.results[ctr];
-            log_line("  top %d %.4f %s".printf(ctr + 1, result.score,
-                photo_name(result.photo_id)));
+            log_line("  top %d %.4f photo %lld".printf(ctr + 1, result.score,
+                result.photo_id));
         }
         
         int first_bottom = int.max(0, response.results.size - 5);
         for (int ctr = first_bottom; ctr < response.results.size; ctr++) {
             SearchResult result = response.results[ctr];
-            log_line("  bottom %d %.4f %s".printf(ctr - first_bottom + 1, result.score,
-                photo_name(result.photo_id)));
+            log_line("  bottom %d %.4f photo %lld".printf(ctr - first_bottom + 1, result.score,
+                result.photo_id));
         }
         
         if (response.cutoff_photo_id >= 0) {
-            log_line("  highest rejected by margin: %.4f %s".printf(response.cutoff_score,
-                photo_name(response.cutoff_photo_id)));
+            log_line("  highest rejected by margin: %.4f photo %lld".printf(response.cutoff_score,
+                response.cutoff_photo_id));
         } else {
             log_line("  highest rejected by margin: none");
         }
@@ -118,14 +118,6 @@ public class DebugSearchRunner : Object {
     private static void log_line(string text) {
         stdout.printf("%s\n", text);
         stdout.flush();
-    }
-    
-    private static string photo_name(int64 photo_id) {
-        PhotoRow? row = PhotoTable.get_instance().get_row(PhotoID(photo_id));
-        if (row == null)
-            return photo_id.to_string();
-        
-        return Path.get_basename(row.master.filepath);
     }
 }
 

@@ -196,7 +196,7 @@ public void log_debug_summary() {
             FaceDetectionTable.get_instance().get_for_person(person.id);
         if (faces.size == 0) {
             builder.append_printf("  person %lld (%s): 0 faces\n", person.id,
-                person.name ?? "(unnamed)");
+                person.name != null ? "named" : "unnamed");
             continue;
         }
         
@@ -217,7 +217,7 @@ public void log_debug_summary() {
         Gee.ArrayList<FaceDetectionRow> lowest = lowest_faces(model_faces, centroid, 3);
         
         builder.append_printf("  person %lld (%s, %s): %d faces; lowest:",
-            person.id, person.name ?? "(unnamed)",
+            person.id, person.name != null ? "named" : "unnamed",
             person.hidden ? "hidden" : "visible", faces.size);
         foreach (FaceDetectionRow face in lowest) {
             builder.append_printf(" face %lld %.3f", face.id,

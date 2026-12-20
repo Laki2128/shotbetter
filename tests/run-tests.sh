@@ -135,6 +135,18 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling log privacy tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+LOG_PRIVACY_LOG="$BUILD_DIR/log-privacy-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    -o "$BUILD_DIR/log-privacy-test" \
+    "$ROOT/tests/log-privacy-test.vala" \
+    "$ROOT/src/util/LogPrivacy.vala" >"$LOG_PRIVACY_LOG" 2>&1; then
+    cat "$LOG_PRIVACY_LOG" >&2
+    echo "Log privacy test compilation failed." >&2
+    exit 1
+fi
+
 echo "Compiling video metadata tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
 VIDEO_METADATA_LOG="$BUILD_DIR/video-metadata-compile.log"
 if ! "$VALAC" \
@@ -184,5 +196,6 @@ run_test "$BUILD_DIR/ocr-naming-test"
 run_test "$BUILD_DIR/people-crop-test"
 run_test "$BUILD_DIR/people-clustering-test"
 run_test "$BUILD_DIR/geo-coords-test"
+run_test "$BUILD_DIR/log-privacy-test"
 run_test "$BUILD_DIR/video-metadata-test"
 run_test "$BUILD_DIR/search-query-test"

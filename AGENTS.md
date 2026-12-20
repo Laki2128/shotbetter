@@ -948,6 +948,22 @@ repository only contains the host side and the SDK.  In short:
   the new `similar_to()` request because clearing also cancels in-flight
   content-search jobs.
 
+## Logging and privacy
+
+- `shotbetter.log` is a support log that users attach to bug reports. Treat
+  it as public: never log photo paths, basenames, titles, search text, person
+  names, OCR text or map coordinates. Log opaque photo IDs, counts, formats
+  and error categories instead.
+- `LogPrivacy.sanitize()` in `src/util/LogPrivacy.vala` is the last line of
+  defence in `Debug.vala` for GLib and plugin messages. It replaces paths,
+  media filenames and coordinate values before every file/console write.
+  Add a test in `tests/log-privacy-test.vala` when extending its patterns.
+- Normal runs are filtered. `SHOTBETTER_LOG_UNSAFE=1` is a local development
+  escape hatch and marks the log so the next normal run starts it fresh.
+  `Help > Save Support Log...` filters the saved copy again.
+- The C crash handler strips executable/library paths from backtraces for the
+  same reason. Keep it free of user paths.
+
 ## Commit policy
 
 Always create a Git commit after completing a new feature or change. Do not

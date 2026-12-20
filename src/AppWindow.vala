@@ -342,6 +342,12 @@ public abstract class AppWindow : PageWindow {
             TRANSLATABLE, on_help_faq };
         help_faq.label = _("_Frequently Asked Questions");
         actions += help_faq;
+
+        Gtk.ActionEntry support_log = { "CommonSaveSupportLog", null, TRANSLATABLE, null,
+            TRANSLATABLE, on_save_support_log };
+        support_log.label = _("Save Support _Log...");
+        support_log.tooltip = _("Save a privacy-filtered copy of the diagnostic log for a bug report");
+        actions += support_log;
         
         Gtk.ActionEntry undo = { "CommonUndo", Gtk.Stock.UNDO, TRANSLATABLE, "<Ctrl>Z",
             TRANSLATABLE, on_undo };
@@ -524,6 +530,46 @@ public abstract class AppWindow : PageWindow {
             show_uri(Resources.FAQ_URL);
         } catch (Error err) {
             error_message(_("Unable to display FAQ: %s").printf(err.message));
+        }
+    }
+
+    private void on_save_support_log() {
+        File? log_file = Debug.get_active_log_file();
+        if (log_file == null || !log_file.query_exists()) {
+            error_message(_("No support log is available. Start Shotbetter with file logging enabled and try again."));
+            return;
+        }
+
+        Gtk.FileChooserDialog chooser = new Gtk.FileChooserDialog(
+            _("Save Support Log"), this, Gtk.FileChooserAction.SAVE,
+            Gtk.Stock.CANCEL, Gtk.ResponseType.CANCEL, Gtk.Stock.SAVE, Gtk.ResponseType.ACCEPT, null);
+        chooser.set_do_overwrite_confirmation(true);
+        chooser.set_current_folder(Environment.get_home_dir());
+        chooser.set_current_name("shotbetter.log");
+
+        if (chooser.run() == Gtk.ResponseType.ACCEPT) {
+            string filename = chooser.get_filename();
+            chooser.destroy();
+
+            // Flush pending lines and filter the saved copy once more so a log
+            // written with the local SHOTBETTER_LOG_UNSAFE override can never
+            // leak personal data through this menu item.
+            Debug.flush();
+            try {
+                string contents;
+                if (!FileUtils.get_contents(log_file.get_path(), out contents)) {
+                    error_message(_("Unable to save support log: the log could not be read."));
+                    return;
+                }
+
+                string clean = LogPrivacy.sanitize(contents);
+                FileUtils.set_contents_full(filename, clean, -1,
+                    FileSetContentsFlags.CONSISTENT, 0600);
+            } catch (Error err) {
+                error_message(_("Unable to save support log: %s").printf(err.message));
+            }
+        } else {
+            chooser.destroy();
         }
     }
     

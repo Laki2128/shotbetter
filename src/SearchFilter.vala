@@ -2597,7 +2597,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         content_searching = false;
         content_failed = false;
         content_query = current;
-        debug("Content search: %d result(s) for \"%s\"", response.results.size, current);
+        debug("Content search: %d result(s)", response.results.size);
         
         Gee.ArrayList<int64?> ids = new Gee.ArrayList<int64?>();
         foreach (ContentSearch.SearchResult result in response.results)

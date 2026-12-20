@@ -503,8 +503,7 @@ public class BatchImport : Object {
                     // A BatchImportResult file is guaranteed to be a single file
                     filesize = query_total_file_size(import_result.file);
                 } catch (Error err) {
-                    warning("Unable to query file size of %s: %s", import_result.file.get_path(),
-                        err.message);
+                    warning("Unable to query file size of an import item: %s", err.message);
                 }
                 
                 report_progress(filesize);
@@ -834,8 +833,7 @@ public class BatchImport : Object {
                         photo = LibraryPhoto.global.get_trashed_by_md5(prepared_file.full_md5);
                     
                     if (photo != null) {
-                        debug("duplicate linked photo found in trash, untrashing and removing transforms for %s",
-                            prepared_file.file.get_path());
+                        debug("duplicate linked photo found in trash, untrashing and removing transforms");
                         
                         photo.set_master_file(prepared_file.file);
                         photo.untrash();
@@ -851,8 +849,7 @@ public class BatchImport : Object {
                         photo = LibraryPhoto.global.get_offline_by_md5(prepared_file.full_md5);
                     
                     if (photo != null) {
-                        debug("duplicate photo found marked offline, marking online: %s",
-                            prepared_file.file.get_path());
+                        debug("duplicate photo found marked offline, marking online");
                         
                         photo.set_master_file(prepared_file.file);
                         photo.mark_online();
@@ -873,7 +870,7 @@ public class BatchImport : Object {
                     continue;
                 }
                 
-                debug("duplicate photo detected, not importing %s", prepared_file.file.get_path());
+                debug("duplicate photo detected, not importing");
                 
                 // Ticket #3163 - display full path, not just folder when
                 // can't import, due to duplicate.
@@ -1067,8 +1064,8 @@ public class BatchImport : Object {
         log_status("on_thumbnail_writer_completed");
         
         if (completed.batch_result.result != ImportResult.SUCCESS) {
-            warning("Failed to import %s: unable to write thumbnails (%s)",
-                completed.source.to_string(), completed.batch_result.result.to_string());
+            warning("Failed to import an item: unable to write thumbnails (%s)",
+                completed.batch_result.result.to_string());
             
             if (completed.source is LibraryPhoto)
                 LibraryPhoto.import_failed(completed.source as LibraryPhoto);
@@ -1159,8 +1156,7 @@ public class BatchImport : Object {
             try {
                 completion_list.get(media).complete(media, import_roll);
             } catch (Error err) {
-                warning("Completion error when finalizing import of %s: %s", media.to_string(),
-                    err.message);
+                warning("Completion error when finalizing an import item: %s", err.message);
             }
         }
         
@@ -1431,7 +1427,7 @@ private class WorkSniffer : BackgroundImportJob {
                     continue;
                 }
             } else {
-                warning("Ignoring import of %s file type %d", child.get_path(), (int) file_type);
+                warning("Ignoring import of unsupported file type %d", (int) file_type);
             }
         }
     }
@@ -1780,11 +1776,10 @@ private class PrepareFilesJob : BackgroundImportJob {
         try {
             full_md5 = md5_file(file);
 #if TRACE_MD5
-            debug("import MD5 for file %s = %s", file.get_path(), full_md5);
+            debug("computed import MD5 checksum");
 #endif
         } catch (Error err) {
-            warning("Unable to perform MD5 checksum on file %s: %s", file.get_path(),
-                err.message);
+            warning("Unable to perform MD5 checksum on an import file: %s", err.message);
                 
             return ImportResult.convert_error(err, ImportResult.FILE_ERROR);
         }
@@ -1794,7 +1789,7 @@ private class PrepareFilesJob : BackgroundImportJob {
         // a second time on the preparation thread.
         PhotoFileFormat file_format = PhotoFileFormat.get_by_file_extension(file);
         if (!is_video && file_format == PhotoFileFormat.UNKNOWN) {
-            warning("Skipping %s: unrecognized file extension", file.get_path());
+            warning("Skipping an import file: unrecognized file extension");
             
             return ImportResult.UNSUPPORTED_FORMAT;
         }
@@ -1803,7 +1798,7 @@ private class PrepareFilesJob : BackgroundImportJob {
         try {
             filesize = query_total_file_size(file, get_cancellable());
         } catch (Error err) {
-            warning("Unable to query file size of %s: %s", file.get_path(), err.message);
+            warning("Unable to query file size of an import file: %s", err.message);
             
             return ImportResult.convert_error(err, ImportResult.FILE_ERROR);
         }
@@ -1847,12 +1842,11 @@ private class ReadyForImport {
     public BatchImportResult abort() {
         // if file copied, delete it
         if (final_file != null && final_file != prepared_file.file) {
-            debug("Deleting aborted import copy %s", final_file.get_path());
+            debug("Deleting aborted import copy");
             try {
                 final_file.delete(null);
             } catch (Error err) {
-                warning("Unable to delete copy of imported file (aborted import) %s: %s",
-                    final_file.get_path(), err.message);
+                warning("Unable to delete copy of aborted import: %s", err.message);
             }
         }
         
@@ -1909,7 +1903,7 @@ private class PreparedFileImportJob : BackgroundJob {
             }
         }
         
-        debug("Importing %s", final_file.get_path());
+        debug("Importing a file");
         
         ImportResult result = ImportResult.SUCCESS;
         VideoImportParams? video_import_params = null;
@@ -1929,13 +1923,12 @@ private class PreparedFileImportJob : BackgroundJob {
         }
         
         if (result != ImportResult.SUCCESS && final_file != prepared_file.file) {
-            debug("Deleting failed imported copy %s", final_file.get_path());
+            debug("Deleting failed imported copy");
             try {
                 final_file.delete(null);
             } catch (Error err) {
                 // don't let this file error cause a failure
-                warning("Unable to delete copy of imported file %s: %s", final_file.get_path(),
-                    err.message);
+                warning("Unable to delete copy of failed import: %s", err.message);
             }
         }
         

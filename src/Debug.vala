@@ -24,6 +24,33 @@ namespace Debug {
     private unowned FileStream log_out = null;
     private unowned FileStream log_err = null;
     private FileStream log_file_stream = null;
+    private File? active_log_file = null;
+    private bool privacy_filter_enabled = true;
+
+    private const string PRIVACY_MARKER_SUFFIX = ".privacy";
+    private const string UNSAFE_MARKER = "unsafe";
+
+    private static bool log_has_current_privacy_marker(File log_file) {
+        File marker = log_file.get_parent().get_child(log_file.get_basename() + PRIVACY_MARKER_SUFFIX);
+        try {
+            string contents;
+            if (!FileUtils.get_contents(marker.get_path(), out contents))
+                return false;
+
+            return contents.strip() == LogPrivacy.PRIVACY_VERSION;
+        } catch (Error err) {
+            return false;
+        }
+    }
+
+    private static void set_log_privacy_marker(File log_file, string value) {
+        File marker = log_file.get_parent().get_child(log_file.get_basename() + PRIVACY_MARKER_SUFFIX);
+        try {
+            FileUtils.set_contents(marker.get_path(), value);
+        } catch (Error err) {
+            // Logging is about to start; a missing marker only costs a log reset next run.
+        }
+    }
     
     public static void init(string app_version_prefix) {
         log_app_version_prefix = app_version_prefix;
@@ -34,6 +61,10 @@ namespace Debug {
         
         string log_file_error_msg = null;
         
+        // SHOTBETTER_LOG_UNSAFE is a local development escape hatch.  Normal
+        // runs always pass messages through LogPrivacy before writing them.
+        privacy_filter_enabled = (Environment.get_variable("SHOTBETTER_LOG_UNSAFE") == null);
+
         // logging to disk is currently off for viewer more; see http://trac.yorba.org/ticket/2078
         File? log_file = (log_app_version_prefix == LIBRARY_PREFIX) ? AppDirs.get_log_file() : null;
         if(log_file != null) {
@@ -47,6 +78,18 @@ namespace Debug {
             } catch (Error err) {
                 log_file_error_msg = err.message;
             }
+            // A log written before privacy filtering, or by a run with
+            // SHOTBETTER_LOG_UNSAFE, must not be appended to or submitted by
+            // mistake.  Start it fresh once; within a safe version we keep
+            // appending so earlier crashes remain available.
+            if (!log_has_current_privacy_marker(log_file) && log_file.query_exists()) {
+                try {
+                    FileUtils.set_contents(log_file.get_path(), "");
+                } catch (Error err) {
+                    log_file_error_msg = "Unable to reset private log file: %s".printf(err.message);
+                }
+            }
+
             // Append rather than truncate.  A second instance used to wipe the
             // first instance's crash log before it noticed that another copy
             // was already running.
@@ -54,6 +97,14 @@ namespace Debug {
             if(log_file_stream != null) {
                 log_out = log_file_stream;
                 log_err = log_file_stream;
+                active_log_file = log_file;
+                try {
+                    FileUtils.chmod(log_file.get_path(), 0600);
+                } catch (Error err) {
+                    // The log is still usable if permissions cannot be tightened.
+                }
+                set_log_privacy_marker(log_file,
+                    privacy_filter_enabled ? LogPrivacy.PRIVACY_VERSION : UNSAFE_MARKER);
             } else {
                 log_file_error_msg = "Unable to open or create log file %s".printf(log_file.get_path());
             }
@@ -109,11 +160,28 @@ namespace Debug {
     
     public static void terminate() {
     }
+
+    public static void flush() {
+        if (log_file_stream != null)
+            log_file_stream.flush();
+    }
+
+    public static File? get_active_log_file() {
+        return active_log_file;
+    }
+
+    public static bool is_privacy_filter_enabled() {
+        return privacy_filter_enabled;
+    }
     
     private bool is_enabled(LogLevelFlags flag) {
         return ((log_mask & flag) > 0);
     }
     
+    private string filter_message(string message) {
+        return privacy_filter_enabled ? LogPrivacy.sanitize(message) : message;
+    }
+
     private void log(FileStream stream, string prefix, string message) {
         time_t now = time_t();
         stream.printf("%s %d %s [%s] %s\n",
@@ -121,7 +189,7 @@ namespace Debug {
             Posix.getpid(),
             Time.local(now).to_string(),
             prefix,
-            message
+            filter_message(message)
         );
         stream.flush();
     }
@@ -153,7 +221,7 @@ namespace Debug {
 
     private void error_handler(string? domain, LogLevelFlags flags, string message) {
         log(log_err, "ERR", message);
-        stderr.printf("Shotbetter fatal error: %s\n", message);
+        stderr.printf("Shotbetter fatal error: %s\n", filter_message(message));
         stderr.flush();
     }
 }

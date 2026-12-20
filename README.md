@@ -391,7 +391,8 @@ Preferences are under **Edit > Preferences**. Settings are kept in
 
 - `~/.shotbetter/data/photo.db` is the photo catalogue.
 - `~/.shotbetter/thumbs` holds generated thumbnails.
-- `~/.cache/shotbetter/shotbetter.log` is written when logging is enabled.
+- `~/.cache/shotbetter/shotbetter.log` is written when logging is enabled. It is
+  privacy-filtered and readable only by your user.
 
 The catalogue uses SQLite's write-ahead log, so a `photo.db-wal` file can
 appear next to `photo.db` while Shotbetter is open. It is folded back into
@@ -445,7 +446,13 @@ To use a different log file:
 SHOTBETTER_LOG_FILE=/tmp/shotbetter.log shotbetter
 ```
 
-Send that file if you need help tracking down a problem.
+The log is filtered before it is written: photo paths and file names, home
+directory paths and map coordinates are replaced with placeholders such as
+`[path]`, `[file]` and `[coordinates]`. A log left by an older build is
+started afresh on the first run, so old entries are not submitted by mistake.
+Use **Help > Save Support Log...** to save a fresh, filtered copy to attach to
+a bug report. For local development only, `SHOTBETTER_LOG_UNSAFE=1` disables
+the filter; logs written that way are reset on the next normal start.
 
 **The applications menu entry does not update after installation.** Run
 `sudo update-desktop-database` and

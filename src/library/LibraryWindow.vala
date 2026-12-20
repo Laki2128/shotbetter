@@ -645,7 +645,7 @@ public class LibraryWindow : AppWindow {
     }
     
     private void on_library_monitor_installed(LibraryMonitor monitor) {
-        debug("on_library_monitor_installed: %s", monitor.get_root().get_path());
+        debug("on_library_monitor_installed");
         
         monitor.discovery_started.connect(on_library_monitor_discovery_started);
         monitor.discovery_completed.connect(on_library_monitor_discovery_completed);
@@ -656,7 +656,7 @@ public class LibraryWindow : AppWindow {
     }
     
     private void on_library_monitor_destroyed(LibraryMonitor monitor) {
-        debug("on_library_monitor_destroyed: %s", monitor.get_root().get_path());
+        debug("on_library_monitor_destroyed");
         
         monitor.discovery_started.disconnect(on_library_monitor_discovery_started);
         monitor.discovery_completed.disconnect(on_library_monitor_discovery_completed);
@@ -1405,8 +1405,7 @@ public class LibraryWindow : AppWindow {
         try {
             file.delete(null);
         } catch (Error err) {
-            message("Unable to delete temporary camera preview file %s: %s",
-                file.get_path(), err.message);
+            message("Unable to delete temporary camera preview file: %s", err.message);
         }
     }
     
