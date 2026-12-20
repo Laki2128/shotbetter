@@ -1,8 +1,9 @@
-name: Release
+name: Release mirror
 
-# A tag like v0.2.0 (or v0.2.0-2 for a packaging revision) builds the Debian
-# package, RPM, AppImage, portable tarball and source tarball, then publishes
-# them on a Gitea release.  Pushes to branches only run CI.
+# GitHub-hosted Actions is the canonical release builder.  This lightweight
+# job waits for the GitHub release for the same tag, downloads its verified
+# assets, and mirrors the release and assets to Gitea.  It does not compile
+# untrusted code and needs only curl, jq and the RELEASE_TOKEN secret.
 on:
   push:
     tags:
@@ -10,106 +11,35 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing v* tag to build and publish
+        description: Existing v* GitHub release tag to mirror
         required: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: mirror-release-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
-  SHOTBETTER_BUILDENV: ${{ vars.SHOTBETTER_BUILDENV }}
+  UPSTREAM_GH_REPO: Laki2128/shotbetter
 
 jobs:
-  release:
-    name: Build and publish release
+  mirror:
+    name: Mirror GitHub release
     runs-on: debian-trixie
-    timeout-minutes: 180
+    timeout-minutes: 60
     steps:
-      - name: Check out
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-          fetch-depth: 1
-
-      - name: Determine version from tag
+      - name: Determine tag
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            tag="${{ github.event.inputs.tag }}"
-          else
-            tag="${GITHUB_REF#refs/tags/}"
-          fi
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
           case "$tag" in
             v*) ;;
             *) echo "error: release tags must start with 'v' (got '$tag')" >&2; exit 1 ;;
           esac
-
-          version="${tag#v}"
-          release=1
-          case "$version" in
-            *-*)
-              release="${version##*-}"
-              version="${version%-*}"
-              ;;
-          esac
-
           echo "TAG=$tag" >> "$GITHUB_ENV"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "SHOTBETTER_VERSION=$version" >> "$GITHUB_ENV"
-          echo "SHOTBETTER_RELEASE=$release" >> "$GITHUB_ENV"
-          echo "Building $tag as version $version-$release"
 
-      - name: Check build environment
-        run: |
-          if [ ! -x "${SHOTBETTER_BUILDENV:-}/valac" ]; then
-            echo "error: SHOTBETTER_BUILDENV is not set or has no valac." >&2
-            exit 1
-          fi
-          "$SHOTBETTER_BUILDENV/valac" --version
-
-      - name: Run pure-logic tests
-        run: ./tests/run-tests.sh
-
-      - name: Fetch appimagetool
-        run: |
-          cache="${XDG_CACHE_HOME:-$HOME/.cache}/shotbetter-ci"
-          tool="$cache/appimagetool"
-          runtime="$cache/appimage-runtime-x86_64"
-          mkdir -p "$cache"
-          if [ ! -x "$tool" ]; then
-            curl -fsSL --retry 3 \
-              -o "$tool" \
-              https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-            chmod +x "$tool"
-          fi
-          if [ ! -f "$runtime" ]; then
-            curl -fsSL --retry 3 \
-              -o "$runtime" \
-              https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
-          fi
-          "$tool" --version || true
-          echo "APPIMAGETOOL=$tool" >> "$GITHUB_ENV"
-          echo "APPIMAGE_RUNTIME_FILE=$runtime" >> "$GITHUB_ENV"
-
-      - name: Build release packages
-        run: ./packaging/build-packages.sh
-
-      - name: Verify artifacts
-        run: |
-          ls -lh dist
-          missing=0
-          for pattern in '*.deb' '*.rpm' '*.AppImage' '*-source.tar.gz'; do
-            if ! compgen -G "dist/$pattern" >/dev/null; then
-              echo "error: no artifact matched dist/$pattern" >&2
-              missing=1
-            fi
-          done
-          [ "$missing" -eq 0 ]
-
-      - name: Publish Gitea release
+      - name: Wait for the GitHub release
         env:
           TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
@@ -117,45 +47,50 @@ jobs:
             echo "error: the RELEASE_TOKEN repository secret is not set." >&2
             exit 1
           fi
+          mkdir -p dist
+          api="https://api.github.com/repos/${UPSTREAM_GH_REPO}/releases/tags/${TAG}"
+          for attempt in $(seq 1 90); do
+            status="$(curl -sS -o github-release.json -w '%{http_code}' "$api")"
+            if [ "$status" = "200" ]; then
+              echo "Found GitHub release $TAG"
+              cat github-release.json | jq -r '.assets[].name'
+              exit 0
+            fi
+            if [ "$attempt" = "1" ] || [ $((attempt % 10)) = 0 ]; then
+              echo "Waiting for $api (HTTP $status, attempt $attempt/90)"
+            fi
+            sleep 20
+          done
+          echo "error: GitHub release $TAG was not published within 30 minutes." >&2
+          exit 1
+
+      - name: Download and verify assets
+        run: |
+          api="https://api.github.com/repos/${UPSTREAM_GH_REPO}/releases/tags/${TAG}"
+          curl -fsSL "$api" -o github-release.json
+          jq -r '.assets[] | [.name, .browser_download_url] | @tsv' github-release.json |
+            while IFS=$'\t' read -r name url; do
+              echo "downloading $name"
+              curl -fsSL --retry 3 -o "dist/$name" "$url"
+            done
+          test -f dist/SHA256SUMS
+          (cd dist && sha256sum -c SHA256SUMS)
+          ls -lh dist
+
+      - name: Publish Gitea release
+        env:
+          TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
           api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
+          name="$(jq -r '.name // empty' github-release.json)"
+          body="$(jq -r '.body // empty' github-release.json)"
+          prerelease="$(jq -r '.prerelease // false' github-release.json)"
+          [ -n "$name" ] || name="Shotbetter ${TAG#v}"
+          [ -n "$body" ] || body="Release assets built on GitHub Actions."
 
-          # The checkout is shallow, so build the change list from the API.
-          notes=""
-          previous="$(curl -sS -H "Authorization: token $TOKEN" \
-            "$api/releases?limit=1" | jq -r '.[0].tag_name // empty')"
-          if [ -n "$previous" ] && [ "$previous" != "$TAG" ]; then
-            notes="$(curl -sS -H "Authorization: token $TOKEN" \
-              "$api/compare/${previous}...${TAG}" \
-              | jq -r '.commits[]? | "- " + (.commit.message | split("\n")[0]) + " (" + (.sha[0:7]) + ")"' \
-              2>/dev/null || true)"
-          fi
-          if [ -z "$notes" ]; then
-            notes="$(curl -sS -H "Authorization: token $TOKEN" \
-              "$api/commits?sha=${TAG}&limit=100" \
-              | jq -r '.[]? | "- " + (.commit.message | split("\n")[0]) + " (" + (.sha[0:7]) + ")"' \
-              2>/dev/null || true)"
-          fi
-          if [ -z "$notes" ]; then
-            notes="- See the commit history for changes."
-          fi
-
-          body="$(
-            printf 'Shotbetter %s for Linux x86_64.\n\n' "$TAG"
-            printf 'Builds are produced on Debian 13 (trixie) and bundle the\n'
-            printf 'legacy GTK2/libgee runtime they need.\n\n'
-            printf '### Changes\n\n'
-            printf '%s\n' "$notes"
-            printf '\n### Downloads\n\n'
-            printf -- '- `shotbetter_%s-%s_amd64.deb` - Debian/Ubuntu package\n' "$VERSION" "$SHOTBETTER_RELEASE"
-            printf -- '- `shotbetter-%s-%s.x86_64.rpm` - Fedora/RHEL package\n' "$VERSION" "$SHOTBETTER_RELEASE"
-            printf -- '- `shotbetter-%s-%s.AppImage` - self-contained, no install\n' "$VERSION" "x86_64"
-            printf -- '- `shotbetter-%s-linux-x86_64.tar.gz` - portable tarball\n' "$VERSION"
-            printf -- '- `shotbetter-%s-source.tar.gz` - source tarball\n' "$VERSION"
-          )"
-
-          jq -n --arg tag "$TAG" --arg name "Shotbetter $VERSION" \
-                --arg body "$body" \
-                '{tag_name: $tag, name: $name, body: $body, draft: false, prerelease: false}' \
+          jq -n --arg tag "$TAG" --arg name "$name" --arg body "$body" \
+                --argjson prerelease "$prerelease" \
+                '{tag_name: $tag, name: $name, body: $body, draft: false, prerelease: $prerelease}' \
               > release.json
 
           status="$(curl -sS -o release-response.json -w '%{http_code}' \
@@ -179,16 +114,7 @@ jobs:
           esac
           id="$(jq -r '.id' release.json)"
 
-          shopt -s nullglob
-          assets=(
-            dist/*.deb
-            dist/*.rpm
-            dist/*.AppImage
-            "dist/shotbetter-$VERSION-linux-"*.tar.gz
-            "dist/shotbetter-$VERSION-source.tar.gz"
-            "dist/shotbetter-$VERSION-offline-installer-"*.tar.gz
-          )
-          for file in "${assets[@]}"; do
+          for file in dist/*; do
             name="$(basename "$file")"
             echo "uploading $name"
             upload_status="$(curl -sS -o /dev/null -w '%{http_code}' \

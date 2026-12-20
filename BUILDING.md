@@ -136,49 +136,39 @@ loader configuration.
 
 ## Continuous integration and releases
 
-CI runs on a self-hosted Gitea Actions runner on the development machine, not
-on the Gitea server. The runner executes jobs directly on the host (host
-mode), so it reuses the installed development packages and the
-`shotbetter-buildenv` directory. Register it with a repository runner token
-from **Settings → Actions → Runners**:
+GitHub-hosted Actions build and publish releases from `v*` tags.  The legacy
+Vala 0.56 / libgee 0.6 toolchain is downloaded from the pinned `buildenv-v1`
+release asset and verified against `packaging/buildenv.sha256`; the build runs
+in a Debian 13 container.  The workflow produces the `.deb`, `.rpm`, AppImage,
+portable, runtime, source and offline-installer tarballs plus `SHA256SUMS`.
+See `CI.md` for the one-time asset upload and release instructions.
 
-```sh
-./tools/setup-gitea-runner.sh <registration-token>
-```
+The Gitea instance at `git.lakiweb.net` remains the development remote.  Its
+self-hosted runner executes unit tests and repository hygiene checks directly
+on the development machine.  It must not run untrusted pull-request code, so
+Gitea PRs are reviewed and tested by the maintainer; GitHub PRs use hosted
+runners.
 
-The runner is labelled `debian-trixie` and installed as a systemd user
-service. The scripts check that the build environment exists before building.
-
-Repository configuration (Settings → Actions):
+Gitea repository configuration (Settings → Actions):
 
 - **Variable** `SHOTBETTER_BUILDENV` — absolute path to the directory that
   contains `valac` and `sysroot/`, for example
-  `/home/laki/Other/Programs/shotbetter-buildenv`. The workflows pass it to
-  `build.sh` and `tests/run-tests.sh`.
+  `/home/laki/Other/Programs/shotbetter-buildenv`.
 - **Secret** `RELEASE_TOKEN` — an access token with `write:repository` scope.
-  The release workflow uses it to create the release and upload assets. Any
-  Gitea token belonging to a user who can push to the repository works.
-
-`ci.yml` runs the unit tests and repository hygiene checks on every branch
-push. Pull requests are deliberately not built because host-mode jobs run
-untrusted code as your user.
-
-`release.yml` triggers on `v*` tags (or manually with an existing tag). It
-runs the tests, builds every package, and creates or updates the Gitea
-release with the `.deb`, `.rpm`, `.AppImage`, portable tarball, source
-tarball and offline installer attached. Tag `v0.2.0` means version `0.2.0`
-and release `1`; `v0.2.0-2` means version `0.2.0` and release `2`.
+  The lightweight Gitea release-mirror workflow uses it to publish the assets
+  that GitHub built.  It no longer compiles releases on the local machine.
 
 ```sh
-git tag -a v0.2.0 -m "Shotbetter 0.2.0"
-git push origin main --tags
+git tag -a v2.2.0 -m "Shotbetter 2.2.0"
+git push github main v2.2.0
+git push origin main v2.2.0
 ```
 
-The workflow needs network access to GitHub only once, to cache
-`appimagetool` under `~/.cache/shotbetter-ci/`.
+Tag `v2.2.0` means version `2.2.0` and release `1`; `v2.2.0-2` means version
+`2.2.0` and release `2`; a suffix such as `-rc1` produces a prerelease.
 
-`CI.md` is the day-to-day guide: cutting a release, re-running one, runner
-operations and troubleshooting.
+`CI.md` is the day-to-day guide: cutting a release, dry runs, the Gitea
+mirror, runner operations and troubleshooting.
 
 ## Notes for future work
 

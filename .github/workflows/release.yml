@@ -1,0 +1,194 @@
+name: Release
+
+# Builds the release packages on GitHub-hosted runners and publishes them as a
+# GitHub release.  The legacy Vala 0.56 / libgee 0.6 toolchain is fetched from
+# the pinned buildenv-v1 release asset and used inside a Debian 13 container,
+# matching the distribution the packages are built for.
+#
+# Trigger with a v* tag, or run the workflow manually against an existing tag.
+# Manual runs with publish=false only upload the packages as workflow artifacts.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing v* tag to build and publish
+        required: true
+      publish:
+        description: Publish a GitHub release
+        required: true
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: github-release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  BUILDENV_ASSET: shotbetter-buildenv-debian13-x86_64.tar.xz
+  BUILDENV_URL: https://github.com/Laki2128/shotbetter/releases/download/buildenv-v1/shotbetter-buildenv-debian13-x86_64.tar.xz
+
+jobs:
+  release:
+    name: Build and publish release
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 180
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Determine version from tag
+        shell: bash
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          case "$tag" in
+            v*) ;;
+            *) echo "error: release tags must start with 'v' (got '$tag')" >&2; exit 1 ;;
+          esac
+
+          version="${tag#v}"
+          release=1
+          case "$version" in
+            *-*)
+              release="${version##*-}"
+              version="${version%-*}"
+              ;;
+          esac
+
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "SHOTBETTER_VERSION=$version" >> "$GITHUB_ENV"
+          echo "SHOTBETTER_RELEASE=$release" >> "$GITHUB_ENV"
+          echo "Building $tag as version $version-$release"
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential pkg-config gettext ca-certificates curl jq gh \
+            libgtk2.0-dev libglib2.0-dev libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev libgexiv2-dev libsqlite3-dev \
+            libexif-dev libxml2-dev libgudev-1.0-dev libgphoto2-dev \
+            libraw-dev libcairo2-dev libcairo-gobject2 libjson-glib-dev \
+            libsoup-3.0-dev libgdk-pixbuf-2.0-dev librsvg2-bin \
+            rpm dpkg-dev fakeroot squashfs-tools file xz-utils libfuse2t64
+
+      - name: Fetch and verify legacy build environment
+        shell: bash
+        run: |
+          expected="$(awk '{print $1}' packaging/buildenv.sha256)"
+          envdir="$RUNNER_TEMP/shotbetter-buildenv"
+          archive="$RUNNER_TEMP/$BUILDENV_ASSET"
+          curl -fsSL --retry 3 -o "$archive" "$BUILDENV_URL"
+          echo "$expected  $archive" | sha256sum -c -
+          tar -C "$RUNNER_TEMP" -xJf "$archive"
+          test -x "$envdir/valac"
+          test -d "$envdir/sysroot"
+          echo "SHOTBETTER_BUILDENV=$envdir" >> "$GITHUB_ENV"
+          "$envdir/valac" --version
+
+      - name: Fetch appimagetool
+        shell: bash
+        run: |
+          cache="${XDG_CACHE_HOME:-$HOME/.cache}/shotbetter-ci"
+          tool="$cache/appimagetool"
+          runtime="$cache/appimage-runtime-x86_64"
+          mkdir -p "$cache"
+          curl -fsSL --retry 3 -o "$tool" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$tool"
+          curl -fsSL --retry 3 -o "$runtime" \
+            https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
+          echo "APPIMAGETOOL=$tool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_RUNTIME_FILE=$runtime" >> "$GITHUB_ENV"
+
+      - name: Run pure-logic tests
+        shell: bash
+        run: ./tests/run-tests.sh
+
+      - name: Build release packages
+        shell: bash
+        run: ./packaging/build-packages.sh
+
+      - name: Verify artifacts and write checksums
+        shell: bash
+        run: |
+          missing=0
+          for pattern in '*.deb' '*.rpm' '*.AppImage' '*-linux-*.tar.gz' \
+              '*-source.tar.gz' '*-offline-installer-*.tar.gz' \
+              '*-portable-runtime-*.tar.gz'; do
+            if ! compgen -G "dist/$pattern" >/dev/null; then
+              echo "error: no artifact matched dist/$pattern" >&2
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ]
+          (
+            cd dist
+            files=(
+              ./*.deb ./*.rpm ./*.AppImage
+              "shotbetter-$VERSION-linux-"*.tar.gz
+              "shotbetter-$VERSION-source.tar.gz"
+              "shotbetter-$VERSION-offline-installer-"*.tar.gz
+              "shotbetter-$VERSION-portable-runtime-"*.tar.gz
+            )
+            sha256sum "${files[@]}" > SHA256SUMS
+            cat SHA256SUMS
+          )
+          ls -lh dist
+
+      - name: Upload workflow artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shotbetter-${{ env.TAG }}-packages
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.AppImage
+            dist/*.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Publish GitHub release
+        if: github.event_name == 'push' || github.event.inputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          files=(
+            ./*.deb ./*.rpm ./*.AppImage
+            "shotbetter-$VERSION-linux-"*.tar.gz
+            "shotbetter-$VERSION-source.tar.gz"
+            "shotbetter-$VERSION-offline-installer-"*.tar.gz
+            "shotbetter-$VERSION-portable-runtime-"*.tar.gz
+            SHA256SUMS
+          )
+          prerelease=()
+          case "$TAG" in
+            *-*) prerelease=(--prerelease) ;;
+          esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" \
+              --title "Shotbetter $VERSION" \
+              --generate-notes "${prerelease[@]}"
+          fi
+          echo "Published ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/$TAG"

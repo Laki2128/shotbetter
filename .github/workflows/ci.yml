@@ -68,6 +68,7 @@ jobs:
           bash -n update-installed.sh
           bash -n packaging/build-packages.sh
           bash -n packaging/make-appimage.sh
+          bash -n packaging/make-buildenv-asset.sh
           bash -n packaging/make-offline-installer.sh
           bash -n packaging/make-portable-bundle.sh
           bash -n tests/run-tests.sh
