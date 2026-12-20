@@ -129,7 +129,17 @@ jobs:
 
       - name: Build release packages
         shell: bash
-        run: ./packaging/build-packages.sh
+        run: |
+          if ./packaging/build-packages.sh > build.log 2>&1; then
+            tail -n 40 build.log
+          else
+            rc=$?
+            tail -n 80 build.log
+            while IFS= read -r line; do
+              printf '::error::%s\n' "${line//%/%25}"
+            done < <(tail -n 30 build.log)
+            exit "$rc"
+          fi
 
       - name: Verify artifacts and write checksums
         shell: bash
