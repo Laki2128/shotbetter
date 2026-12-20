@@ -2,14 +2,41 @@ Shotbetter is a fork of Shotwell 0.10.1.
 
 Original Shotwell code, documentation, artwork and translations:
     Copyright 2009-2011 Yorba Foundation and Shotwell contributors
-    Licensed under the GNU Lesser General Public License, version 2.1 or later.
-    See COPYING for the full license text.
+    The original Shotwell project was licensed under the GNU Lesser General
+    Public License, version 2.1 or later.
 
 Shotbetter fork, rebranding, modifications and maintenance:
     Copyright 2026 laki <mail@lakiweb.net>
     Maintainer: laki <mail@lakiweb.net>
 
-This program is distributed in the hope that it will be useful, but WITHOUT
-ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
-FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public License for more
-details.
+License of this distribution:
+    Unless a file or asset says otherwise, Shotbetter source code,
+    documentation, translations, tests and build scripts are licensed under
+    the GNU General Public License, version 3 or later.  The GNU GPL is a
+    later-version conversion of the LGPL-2.1-or-later notices under LGPL 2.1
+    section 3; the original copyright notices and attribution are retained.
+    See COPYING for the full license text.
+
+    Some icons are third-party artwork licensed under Creative Commons
+    Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0), not the GPL.  They
+    remain under CC BY-SA 3.0; see COPYING.CC-BY-SA-3.0 and the credits below.
+
+    This program is distributed in the hope that it will be useful, but
+    WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+    or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+    for more details.
+
+Third-party icon credits:
+    Some of Shotwell's icons are copyright their respective authors:
+
+    * Human
+      https://launchpad.net/human-icon-theme
+      Licensed under Creative Commons Attribution ShareAlike 3.0
+
+    * Breathe Icon Set
+      https://launchpad.net/breathe-icon-set
+      Licensed under Creative Commons Attribution ShareAlike 3.0
+
+    * gnome-icon-theme
+      http://git.gnome.org/browse/gnome-icon-theme
+      Licensed under Creative Commons Attribution ShareAlike 3.0

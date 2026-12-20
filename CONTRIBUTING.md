@@ -28,8 +28,8 @@ public issue.
 - Run `./build.sh all`, `./build.sh test` and, for UI or import changes,
   `tools/check-menus.py` and `./build.sh check-integration` when you can.
 - Describe the user-visible change and how you tested it.
-- Contributions are accepted under the GNU LGPL version 2.1 or later, matching
-  the rest of the project.
+- Contributions are accepted under the GNU General Public License, version 3
+  or later, matching the rest of the project.
 
 GitHub pull requests are tested on GitHub-hosted runners. The Gitea runner
 runs directly on the maintainer's machine, so Gitea pull requests are reviewed

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <ui>
     <popup name="CollectionContextMenu">
         <menuitem name="ContextEnhance" action="Enhance" />

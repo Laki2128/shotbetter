@@ -1,4 +1,18 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 #
 # Build the release artifacts:
 #   - Debian package
@@ -17,7 +31,7 @@ STAGE="$DIST/stage"
 # Release builds set SHOTBETTER_VERSION from the pushed tag.  The application
 # version (compiled in by the Makefile) follows VERSION from the environment.
 VERSION="${SHOTBETTER_VERSION:-$(sed -n 's/^VERSION *[?:]*= *//p' "$ROOT/Makefile" | head -1)}"
-RELEASE="${SHOTBETTER_RELEASE:-3}"
+RELEASE="${SHOTBETTER_RELEASE:-1}"
 export VERSION
 ARCH="$(uname -m)"
 DEB_ARCH="$(dpkg --print-architecture 2>/dev/null || echo "$ARCH")"
@@ -60,7 +74,7 @@ chmod 755 "$STAGE/usr/lib/shotbetter/libgee.so.2"
 # Documentation
 mkdir -p "$STAGE/usr/share/doc/shotbetter"
 cp "$ROOT/README.md" "$ROOT/BUILDING.md" "$ROOT/NOTICE" "$ROOT/COPYING" \
-    "$STAGE/usr/share/doc/shotbetter/"
+    "$ROOT/COPYING.CC-BY-SA-3.0" "$STAGE/usr/share/doc/shotbetter/"
 
 strip_binaries() {
     for file in "$STAGE/usr/bin/shotbetter" \
@@ -136,7 +150,8 @@ cp -a "$STAGE/usr/bin" "$PORTABLE/bin"
 mkdir -p "$PORTABLE/lib"
 cp -a "$STAGE/usr/lib/shotbetter" "$PORTABLE/lib/shotbetter"
 cp -a "$STAGE/usr/share" "$PORTABLE/share"
-cp "$ROOT/README.md" "$ROOT/BUILDING.md" "$ROOT/NOTICE" "$ROOT/COPYING" "$PORTABLE/"
+cp "$ROOT/README.md" "$ROOT/BUILDING.md" "$ROOT/NOTICE" "$ROOT/COPYING" \
+    "$ROOT/COPYING.CC-BY-SA-3.0" "$PORTABLE/"
 cat > "$PORTABLE/install.sh" <<'INSTALL_EOF'
 #!/bin/sh
 # Install this portable copy under a prefix (default: /usr/local).
@@ -239,7 +254,7 @@ Name:           shotbetter
 Version:        $VERSION
 Release:        $RELEASE
 Summary:        GTK2 photo manager for the GNOME desktop
-License:        LGPLv2+
+License:        GPLv3+
 URL:            $HOMEPAGE
 Source0:        stage.tar.gz
 BuildArch:      $ARCH

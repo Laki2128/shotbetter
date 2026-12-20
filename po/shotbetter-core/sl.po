@@ -1,7 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # po/sl.po
 # Slovenian translation for Shotbetter
 # Copyright (C) 2010 Yorba Foundation
-# This file is distributed under the GNU LGPL, version 2.1.
+# This file is distributed under the GNU General Public License, version 3 or later.
 #
 msgid ""
 msgstr ""

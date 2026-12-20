@@ -17,7 +17,7 @@ when you import them unless you ask Shotbetter to copy them into its library.
 ### Debian or Ubuntu
 
 ```sh
-sudo apt install ./shotbetter_0.10.1-2_amd64.deb
+sudo apt install ./shotbetter_0.1.0-alpha_amd64.deb
 ```
 
 If `apt` refuses the local file, use `sudo dpkg -i` and then
@@ -26,13 +26,13 @@ If `apt` refuses the local file, use `sudo dpkg -i` and then
 ### Fedora, openSUSE or another RPM distribution
 
 ```sh
-sudo rpm -i shotbetter-0.10.1-2.x86_64.rpm
+sudo rpm -i shotbetter-0.1.0-alpha.x86_64.rpm
 ```
 
 or:
 
 ```sh
-sudo dnf install ./shotbetter-0.10.1-2.x86_64.rpm
+sudo dnf install ./shotbetter-0.1.0-alpha.x86_64.rpm
 ```
 
 ### Tarball
@@ -331,13 +331,17 @@ Debian file:
 
 ```sh
 ./packaging/build-packages.sh
-sudo apt install --reinstall ./dist/shotbetter_0.10.1-3_amd64.deb
+sudo apt install --reinstall ./dist/shotbetter_0.1.0-alpha_amd64.deb
 ```
 
 ## License and credits
 
 Shotbetter is based on Shotwell 0.10.1 by the Yorba Foundation and Shotwell
-contributors. The original code and artwork are licensed under the GNU Lesser
-General Public License, version 2.1 or later. See `COPYING` and `NOTICE`.
+contributors. Shotbetter source code, documentation, translations and scripts
+are licensed under the GNU General Public License, version 3 or later.
+See `COPYING` and `NOTICE`.
+
+Some third-party icons remain under Creative Commons Attribution-ShareAlike
+3.0 (CC BY-SA 3.0); see `COPYING.CC-BY-SA-3.0` and the credits in `NOTICE`.
 
 Fork changes and the Shotbetter branding are by laki.

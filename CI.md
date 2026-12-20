@@ -61,16 +61,16 @@ Releases are driven by tags.  The `Makefile` version is not edited for a
 release; the tag supplies the application version and package revision.
 
 ```sh
-git tag -a v2.2.0 -m "Shotbetter 2.2.0"
-git push github main v2.2.0
-git push origin main v2.2.0
+git tag -a v0.1.0-alpha -m "Shotbetter 0.1.0 Alpha"
+git push github main v0.1.0-alpha
+git push origin main v0.1.0-alpha
 ```
 
 | Tag             | Package version | Package release |
 |-----------------|-----------------|-----------------|
-| `v2.2.0`        | `2.2.0`         | `1`             |
-| `v2.2.0-2`      | `2.2.0`         | `2`             |
-| `v2.2.0-rc1`    | `2.2.0`         | `rc1`           |
+| `v0.1.0-alpha`  | `0.1.0`         | `alpha`         |
+| `v0.1.0`        | `0.1.0`         | `1`             |
+| `v0.1.0-2`      | `0.1.0`         | `2`             |
 
 A tag with a `-` suffix after the version is published as a GitHub
 prerelease.
@@ -119,14 +119,14 @@ was already created.
 
 ```sh
 # Debian / Ubuntu
-sudo apt install ./shotbetter_2.1-1_amd64.deb
+sudo apt install ./shotbetter_0.1.0-alpha_amd64.deb
 
 # Fedora / RHEL
-sudo dnf install ./shotbetter-2.1-1.x86_64.rpm
+sudo dnf install ./shotbetter-0.1.0-alpha.x86_64.rpm
 
 # AppImage (no installation, includes its runtime libraries)
-chmod +x shotbetter-2.1-x86_64.AppImage
-./shotbetter-2.1-x86_64.AppImage
+chmod +x shotbetter-0.1.0-x86_64.AppImage
+./shotbetter-0.1.0-x86_64.AppImage
 ```
 
 The portable tarball is for a prefix install (`./install.sh`), and the offline
@@ -227,7 +227,7 @@ The GitHub-hosted workflow calls the same packaging scripts, so a release can
 still be reproduced locally:
 
 ```sh
-SHOTBETTER_VERSION=2.2.0 SHOTBETTER_RELEASE=1 \
+SHOTBETTER_VERSION=0.1.0 SHOTBETTER_RELEASE=alpha \
   ./packaging/build-packages.sh
 ```
 

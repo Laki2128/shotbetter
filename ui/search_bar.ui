@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <ui>
     <popup name="FilterPopupMenu" action="CommonFilterPhotos">
         <menuitem name="DisplayFiveOrHigher" action="CommonDisplayFiveOrHigher" />

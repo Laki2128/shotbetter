@@ -1,7 +1,18 @@
-/* Copyright 2026
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright 2026
  *
- * This software is licensed under the GNU Lesser General Public License
- * (version 2.1 or later).  See the COPYING file in this distribution.
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 private void expect_clean(string input, string must_not_contain, string must_contain) {
@@ -40,7 +51,7 @@ int main(string[] args) {
     expect_clean("GPS 52°22'13.2\"N 4°53'42.6\"E", "52°22", "[coordinates]");
     expect_clean("location near 37.7749°N", "37.7749", "[coordinates]");
 
-    expect_clean("Database schema version 21 created by app version 2.1", "", "Database schema version 21");
+    expect_clean("Database schema version 21 created by app version 0.1.0", "", "Database schema version 21");
     expect_clean("Unable to store embedding for photo 42: SQLITE_BUSY", "", "photo 42: SQLITE_BUSY");
     expect_clean("People clustering: 12 people, 3 unnamed, 1 singleton(s)", "", "12 people");
     expect_clean("Content search: 4 result(s)", "", "Content search: 4 result(s)");

@@ -115,10 +115,10 @@ The script builds and stages everything and writes these files to `dist/`:
 - `shotbetter-<version>-buildenv-<arch>.tar.xz`
 
 The default version comes from the `Makefile` and the release number defaults
-to 3. Release builds override both:
+to 1. Release builds override both:
 
 ```sh
-SHOTBETTER_VERSION=0.2.0 SHOTBETTER_RELEASE=1 ./packaging/build-packages.sh
+SHOTBETTER_VERSION=0.1.0 SHOTBETTER_RELEASE=alpha ./packaging/build-packages.sh
 ```
 
 `SHOTBETTER_VERSION` is exported so the `Makefile` compiles the same version
@@ -159,13 +159,13 @@ Gitea repository configuration (Settings → Actions):
   that GitHub built.  It no longer compiles releases on the local machine.
 
 ```sh
-git tag -a v2.2.0 -m "Shotbetter 2.2.0"
-git push github main v2.2.0
-git push origin main v2.2.0
+git tag -a v0.1.0-alpha -m "Shotbetter 0.1.0 Alpha"
+git push github main v0.1.0-alpha
+git push origin main v0.1.0-alpha
 ```
 
-Tag `v2.2.0` means version `2.2.0` and release `1`; `v2.2.0-2` means version
-`2.2.0` and release `2`; a suffix such as `-rc1` produces a prerelease.
+Tag `v0.1.0-alpha` means version `0.1.0` and release `alpha`, and is
+published as a prerelease. `v0.2.0` means version `0.2.0` and release `1`.
 
 `CI.md` is the day-to-day guide: cutting a release, dry runs, the Gitea
 mirror, runner operations and troubleshooting.
@@ -176,9 +176,11 @@ mirror, runner operations and troubleshooting.
   the separate `shotbetter-plugins` repository and are installed by the
   in-application plugin store.  See `../shotbetter-plugins/GUIDE.md` for the
   plugin-development guide.
-- The original source is licensed under the LGPL 2.1 or later. Keep the
-  original copyright notices in source files. Fork attribution lives in
-  `NOTICE`, `AUTHORS` and `MAINTAINERS`.
+- Shotbetter source code, documentation, translations and scripts are licensed
+  under the GNU GPL, version 3 or later; this is a conversion of the original
+  LGPL-2.1-or-later notices under LGPL 2.1 section 3. Keep the original
+  copyright notices in source files. Fork attribution lives in `NOTICE`,
+  `AUTHORS` and `MAINTAINERS`. Third-party icons remain CC BY-SA 3.0.
 - Configuration is stored in `~/.config/shotbetter/settings.ini`. The old
   GConf backend has been replaced with a small GLib keyfile store.
 - The legacy web-publishing plugins have been removed. Sharing uses the

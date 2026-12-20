@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <ui>
     
     <accelerator name="LeaveFullscreen" action="LeaveFullscreen" />

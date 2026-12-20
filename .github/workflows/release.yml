@@ -67,11 +67,18 @@ jobs:
               ;;
           esac
 
+          title="Shotbetter $version"
+          if [ "$release" != "1" ]; then
+            suffix="${release^}"
+            title="$title $suffix"
+          fi
+
           echo "TAG=$tag" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TITLE=$title" >> "$GITHUB_ENV"
           echo "SHOTBETTER_VERSION=$version" >> "$GITHUB_ENV"
           echo "SHOTBETTER_RELEASE=$release" >> "$GITHUB_ENV"
-          echo "Building $tag as version $version-$release"
+          echo "Building $tag as $title (package $version-$release)"
 
       - name: Install build dependencies
         shell: bash
@@ -188,7 +195,7 @@ jobs:
             gh release upload "$TAG" "${files[@]}" --clobber
           else
             gh release create "$TAG" "${files[@]}" \
-              --title "Shotbetter $VERSION" \
+              --title "$TITLE" \
               --generate-notes "${prerelease[@]}"
           fi
           echo "Published ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/$TAG"

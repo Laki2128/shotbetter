@@ -428,7 +428,7 @@ repository only contains the host side and the SDK.  In short:
 ## Editing conventions
 
 - Match surrounding code style: Vala 0.56 syntax, 4-space indentation,
-  existing naming and comment style, LGPL headers retained on modified files.
+  existing naming and comment style, GPLv3-or-later headers retained on modified files.
 - The compiler runs with `--fatal-warnings`; unused variables or nullable
   misuse fail the build.
 - Avoid modern Vala features such as `owned`, newer `async` patterns, or

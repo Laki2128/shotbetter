@@ -1,7 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # po/shotbetter-core/shotbetter.pot
 # PO message string template file for Shotbetter Core Components
 # Copyright (C) 2009-2011 Yorba Foundation
-# This file is distributed under the GNU LGPL, version 2.1.
+# This file is distributed under the GNU General Public License, version 3 or later.
 # 
 # ప్రవీణ్ యిళ్ళ <mail2ipn@gmail.com>, 2011
 msgid ""

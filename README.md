@@ -30,7 +30,7 @@ Download the package for your system from the
 ### Debian or Ubuntu
 
 ```sh
-sudo apt install ./shotbetter_2.1-1_amd64.deb
+sudo apt install ./shotbetter_0.1.0-alpha_amd64.deb
 ```
 
 If `apt` refuses the local file, use `sudo dpkg -i` and then
@@ -39,25 +39,25 @@ If `apt` refuses the local file, use `sudo dpkg -i` and then
 ### Fedora, openSUSE or another RPM distribution
 
 ```sh
-sudo rpm -i shotbetter-2.1-1.x86_64.rpm
+sudo rpm -i shotbetter-0.1.0-alpha.x86_64.rpm
 ```
 
 or:
 
 ```sh
-sudo dnf install ./shotbetter-2.1-1.x86_64.rpm
+sudo dnf install ./shotbetter-0.1.0-alpha.x86_64.rpm
 ```
 
 ### Another machine (including older distributions)
 
-Copy `dist/shotbetter-2.1-portable-runtime-x86_64.tar.gz` to the machine,
-extract it, and run `./shotbetter-2.1/shotbetter`. It contains the application,
+Copy `dist/shotbetter-0.1.0-portable-runtime-x86_64.tar.gz` to the machine,
+extract it, and run `./shotbetter-0.1.0/shotbetter`. It contains the application,
 GTK2, GStreamer, image loaders, camera drivers and a private glibc, so it does
-not install packages or compile anything. Run `./shotbetter-2.1/install.sh`
+not install packages or compile anything. Run `./shotbetter-0.1.0/install.sh`
 to link it into `~/.local/bin`.
 
 If the machine is not x86_64, use
-`dist/shotbetter-2.1-offline-installer-x86_64.tar.gz` instead: it builds
+`dist/shotbetter-0.1.0-offline-installer-x86_64.tar.gz` instead: it builds
 against the target machine's libraries. See `BUILDING.md` for options.
 
 ### Tarball
@@ -65,8 +65,8 @@ against the target machine's libraries. See `BUILDING.md` for options.
 The portable tarball can run from any directory:
 
 ```sh
-tar xzf shotbetter-2.1-linux-x86_64.tar.gz
-cd shotbetter-2.1
+tar xzf shotbetter-0.1.0-linux-x86_64.tar.gz
+cd shotbetter-0.1.0
 ./bin/shotbetter
 ```
 
@@ -541,13 +541,14 @@ Releases are built and published by GitHub Actions on GitHub-hosted runners.
 Push a `v*` tag; the tag name supplies the version and packaging revision:
 
 ```sh
-git tag -a v2.2.0 -m "Shotbetter 2.2.0"
-git push github main v2.2.0
+git tag -a v0.1.0-alpha -m "Shotbetter 0.1.0 Alpha"
+git push github main v0.1.0-alpha
 ```
 
-`v2.2.0` becomes version `2.2.0`, package release `1`. A tag with a
-revision suffix such as `v2.2.0-2` increments the package release. The
-workflow runs the tests, builds the Debian package, RPM, AppImage, portable,
+`v0.1.0-alpha` becomes version `0.1.0`, package release `alpha`, and is
+published as a prerelease. A tag without a suffix such as `v0.2.0` uses
+package release `1`. The workflow runs the tests, builds the Debian package,
+RPM, AppImage, portable,
 runtime, source and offline-installer tarballs plus `SHA256SUMS`, and attaches
 them to the GitHub release. A Gitea Actions workflow then mirrors the verified
 assets to the Gitea release. Both workflows can also be started manually with
@@ -556,7 +557,7 @@ an existing tag.
 Build locally with the same version numbers:
 
 ```sh
-SHOTBETTER_VERSION=2.2.0 SHOTBETTER_RELEASE=1 ./packaging/build-packages.sh
+SHOTBETTER_VERSION=0.1.0 SHOTBETTER_RELEASE=alpha ./packaging/build-packages.sh
 ```
 
 The `origin` remote is the Gitea development repository at
@@ -588,14 +589,18 @@ Debian file:
 
 ```sh
 ./packaging/build-packages.sh
-sudo apt install --reinstall ./dist/shotbetter_2.1-1_amd64.deb
+sudo apt install --reinstall ./dist/shotbetter_0.1.0-alpha_amd64.deb
 ```
 
 ## License and credits
 
 Shotbetter is based on Shotwell 0.10.1 by the Yorba Foundation and Shotwell
-contributors. The original code and artwork are licensed under the GNU Lesser
-General Public License, version 2.1 or later. See `COPYING` and `NOTICE`.
+contributors. Shotbetter source code, documentation, translations and scripts
+are licensed under the GNU General Public License, version 3 or later.
+See `COPYING` and `NOTICE`.
+
+Some third-party icons remain under Creative Commons Attribution-ShareAlike
+3.0 (CC BY-SA 3.0); see `COPYING.CC-BY-SA-3.0` and the credits in `NOTICE`.
 
 Shotbetter is maintained by laki <mail@lakiweb.net>. Fork changes and the
 Shotbetter branding are by laki.
