@@ -130,6 +130,8 @@ jobs:
       - name: Build release packages
         shell: bash
         run: |
+          printf 'set -x\n' > /tmp/shotbetter-build-trace.sh
+          export BASH_ENV=/tmp/shotbetter-build-trace.sh
           if ./packaging/build-packages.sh > build.log 2>&1; then
             tail -n 40 build.log
           else
