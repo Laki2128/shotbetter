@@ -1,7 +1,7 @@
 PROGRAM = shotbetter
 PROGRAM_THUMBNAILER = shotbetter-video-thumbnailer
 
-VERSION ?= 2.1
+VERSION ?= 0.1.0
 GETTEXT_PACKAGE = $(PROGRAM)
 BUILD_ROOT = 1
 
