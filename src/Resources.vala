@@ -19,6 +19,7 @@ namespace Resources {
     public const string APP_GETTEXT_PACKAGE = GETTEXT_PACKAGE;
     
     public const string WEBSITE_URL = "https://lakiweb.net/article/gtk2/shotbetter/index.html";
+    public const string ISSUES_URL = "https://github.com/Laki2128/shotbetter/issues";
     public const string WIKI_URL = "https://lakiweb.net/article/gtk2/shotbetter/wiki.html";
     public const string FAQ_URL = "https://lakiweb.net/article/gtk2/shotbetter/faq.html";
     public const string DIR_PATTERN_URI_SYSWIDE = "ghelp:shotbetter?other-files";
@@ -32,7 +33,7 @@ namespace Resources {
     public const int DEFAULT_ICON_SCALE = 24;
     
     public const string[] AUTHORS = {
-        "laki",
+        "laki — maintainer and developer",
         null
     };
 
@@ -77,7 +78,6 @@ along with Shotbetter; if not, write to the Free Software Foundation, Inc.,
     
     public const string APP_ICONS[] = { ICON_APP, ICON_APP16, ICON_APP24 };
     
-    public const string ICON_ABOUT_LOGO = "shotbetter-street.jpg";
     public const string ICON_GENERIC_PLUGIN = "generic-plugin.png";
     public const string ICON_SLIDESHOW_EXTENSION_POINT = "slideshow-extension-point";
     public const string ICON_RATING_REJECTED = "rejected.svg";

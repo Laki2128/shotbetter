@@ -21,8 +21,8 @@ RELEASE="${SHOTBETTER_RELEASE:-3}"
 export VERSION
 ARCH="$(uname -m)"
 DEB_ARCH="$(dpkg --print-architecture 2>/dev/null || echo "$ARCH")"
-MAINTAINER="laki"
-HOMEPAGE="https://github.com/laki/shotbetter"
+MAINTAINER="laki <mail@lakiweb.net>"
+HOMEPAGE="https://github.com/Laki2128/shotbetter"
 
 say() {
     printf '\n==> %s\n' "$*"

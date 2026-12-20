@@ -187,7 +187,6 @@ ICON_FILES = \
 	shotbetter-16.svg \
 	shotbetter-24.svg \
 	shotbetter.ico \
-	shotbetter-street.jpg \
 	shotbetter.svg \
 	sprocket.png \
 	three-star-filter-plus.svg \

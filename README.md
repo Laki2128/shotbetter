@@ -563,4 +563,5 @@ Shotbetter is based on Shotwell 0.10.1 by the Yorba Foundation and Shotwell
 contributors. The original code and artwork are licensed under the GNU Lesser
 General Public License, version 2.1 or later. See `COPYING` and `NOTICE`.
 
-Fork changes and the Shotbetter branding are by laki.
+Shotbetter is maintained by laki <mail@lakiweb.net>. Fork changes and the
+Shotbetter branding are by laki.

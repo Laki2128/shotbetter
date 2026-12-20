@@ -505,7 +505,7 @@ public abstract class AppWindow : PageWindow {
             "license", Resources.LICENSE,
             "website-label", _("Visit the Shotbetter web site"),
             "authors", Resources.AUTHORS,
-            "logo", Resources.get_icon(Resources.ICON_ABOUT_LOGO, -1),
+            "logo", Resources.get_icon(Resources.ICON_APP, 128),
             "translator-credits", _("translator-credits"),
             null
         );
