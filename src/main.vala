@@ -17,6 +17,7 @@
 
 private Timer startup_timer = null;
 private double startup_stage_mark = 0.0;
+private bool shutdown_checkpoint_succeeded = false;
 
 // Logs the time spent since the previous startup stage.  The helper is silent
 // unless SHOTBETTER_DEBUG is set, so normal runs pay only a getenv call.
@@ -246,6 +247,7 @@ bool library_exec(string[] mounts) {
     ThumbnailCache.terminate();
     Video.terminate();
 
+    shutdown_checkpoint_succeeded = DatabaseTable.checkpoint();
     Library.app_terminate();
 
     return true;
@@ -479,7 +481,7 @@ void main(string[] args) {
     // Back up db on successful run so we have something to roll back to if
     // it gets corrupted in the next session.  Don't do this if another shotbetter
     // holds the instance lock or if we're in direct mode.
-    if (is_string_empty(filename) && primary_library_instance) {
+    if (is_string_empty(filename) && primary_library_instance && shutdown_checkpoint_succeeded) {
         File db_file = AppDirs.get_data_subdir("data").get_child("photo.db");
         if (db_file.query_exists(null)) {
             File backup_file = File.new_for_path(db_file.get_path() + ".bak");

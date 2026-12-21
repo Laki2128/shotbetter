@@ -274,33 +274,17 @@ public class ZoomBuffer : Object {
                 Gdk.Rectangle curr_rect = zoom_state.get_viewing_rectangle_wrt_content();
                 Gdk.Rectangle pre_rect =
                     demand_transform_zoom_state.get_viewing_rectangle_wrt_content();
-                Gdk.Rectangle transfer_src_rect = {0};
-                Gdk.Rectangle transfer_dest_rect = {0};
-                                 
-                transfer_src_rect.x = (curr_rect.x - pre_rect.x).clamp(0, pre_rect.width);
-                transfer_src_rect.y = (curr_rect.y - pre_rect.y).clamp(0, pre_rect.height);
-                int transfer_src_right = ((curr_rect.x + curr_rect.width) - pre_rect.width).clamp(0,
-                    pre_rect.width);
-                transfer_src_rect.width = transfer_src_right - transfer_src_rect.x;
-                int transfer_src_bottom = ((curr_rect.y + curr_rect.height) - pre_rect.width).clamp(
-                    0, pre_rect.height);
-                transfer_src_rect.height = transfer_src_bottom - transfer_src_rect.y;
-                
-                transfer_dest_rect.x = (pre_rect.x - curr_rect.x).clamp(0, curr_rect.width);
-                transfer_dest_rect.y = (pre_rect.y - curr_rect.y).clamp(0, curr_rect.height);
-                int transfer_dest_right = (transfer_dest_rect.x + transfer_src_rect.width).clamp(0,
-                    curr_rect.width);
-                transfer_dest_rect.width = transfer_dest_right - transfer_dest_rect.x;
-                int transfer_dest_bottom = (transfer_dest_rect.y + transfer_src_rect.height).clamp(0,
-                    curr_rect.height);
-                transfer_dest_rect.height = transfer_dest_bottom - transfer_dest_rect.y;
+                int src_x, src_y, dest_x, dest_y, copy_width, copy_height;
+                if (PanGeometry.compute_copy_rects(pre_rect.x, pre_rect.y,
+                    pre_rect.width, pre_rect.height, curr_rect.x, curr_rect.y,
+                    curr_rect.width, curr_rect.height, out src_x, out src_y,
+                    out dest_x, out dest_y, out copy_width, out copy_height)) {
+                    Gdk.Pixbuf composited_result = get_zoom_preview_image_internal(zoom_state);
+                    demand_transform_cached_pixbuf.copy_area(src_x, src_y, copy_width,
+                        copy_height, composited_result, dest_x, dest_y);
 
-                Gdk.Pixbuf composited_result = get_zoom_preview_image_internal(zoom_state);
-                demand_transform_cached_pixbuf.copy_area (transfer_src_rect.x,
-                    transfer_src_rect.y, transfer_dest_rect.width, transfer_dest_rect.height,
-                    composited_result, transfer_dest_rect.x, transfer_dest_rect.y);
-
-                return composited_result;
+                    return composited_result;
+                }
             }
         }
 
@@ -922,6 +906,9 @@ public abstract class EditingHostPage : SinglePhotoPage {
     }
 
     protected override void restore_zoom_state() {
+        if (!is_zoom_state_saved())
+            return;
+
         base.restore_zoom_state();
 
         zoom_slider.value_changed.disconnect(on_zoom_slider_value_changed);
@@ -1329,6 +1316,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
         }
 
         deactivate_tool();
+        discard_saved_zoom_state();
+        saved_slider_val = 0.0;
         
         // swap out new photo and old photo and process change
         Photo old_photo = get_photo();
@@ -3363,6 +3352,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
 
     private void rotate(Rotation rotation, string name, string description) {
         cancel_zoom();
+        discard_saved_zoom_state();
+        saved_slider_val = 0.0;
 
         deactivate_tool();
         
@@ -3409,6 +3400,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
         }
         
         cancel_zoom();
+        discard_saved_zoom_state();
+        saved_slider_val = 0.0;
 
         set_photo_missing(false);
         
@@ -3439,12 +3432,14 @@ public abstract class EditingHostPage : SinglePhotoPage {
         AdjustDateTimeDialog dialog = new AdjustDateTimeDialog(get_photo(), 1, !(this is DirectPhotoPage));
 
         int64 time_shift;
-        bool keep_relativity, modify_originals;
-        if (dialog.execute(out time_shift, out keep_relativity, out modify_originals)) {
+        bool keep_relativity, modify_originals, set_absolute;
+        time_t absolute_time;
+        if (dialog.execute(out time_shift, out keep_relativity, out modify_originals,
+            out set_absolute, out absolute_time)) {
             get_view().get_selected();
             
             AdjustDateTimePhotoCommand command = new AdjustDateTimePhotoCommand(get_photo(),
-                time_shift, modify_originals);
+                time_shift, modify_originals, set_absolute, absolute_time);
             get_command_manager().execute(command);
         }
     }
@@ -3521,6 +3516,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private void on_tool_applied(Command? command, Gdk.Pixbuf? new_pixbuf, Dimensions new_max_dim,
         bool needs_improvement) {
         deactivate_tool(command, new_pixbuf, new_max_dim, needs_improvement);
+        discard_saved_zoom_state();
+        saved_slider_val = 0.0;
     }
     
     private void on_tool_cancelled() {
@@ -3532,6 +3529,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
 
     private void on_tool_aborted() {
         deactivate_tool();
+        discard_saved_zoom_state();
+        saved_slider_val = 0.0;
         set_photo_missing(true);
     }
 

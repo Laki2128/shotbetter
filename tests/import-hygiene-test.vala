@@ -54,6 +54,16 @@ private int main(string[] args) {
     time_t local_evening = (time_t) new DateTime.local(2026, 1, 1, 23, 30, 0).to_unix();
     check(ImportHygiene.format_import_directory_pattern("%Y/%m/%d", local_evening)
         == "2026/01/01", "import directory uses local calendar date");
+    check(ImportHygiene.safe_import_directory_pattern("%Y/%m/%d", local_evening)
+        == "2026/01/01", "safe import pattern keeps normal relative path");
+    check(ImportHygiene.safe_import_directory_pattern("../outside", local_evening) == null,
+        "import pattern with parent traversal is rejected");
+    check(ImportHygiene.safe_import_directory_pattern("%Y/../../outside", local_evening)
+        == null, "formatted import pattern cannot escape upward");
+    check(ImportHygiene.safe_import_directory_pattern("/absolute", local_evening) == null,
+        "absolute import pattern is rejected");
+    check(ImportHygiene.safe_import_directory_pattern("%Y\\..\\escape", local_evening)
+        == null, "import pattern with backslash is rejected");
 
     uint8[] avif_major = make_ftyp("avif", {});
     check(ImportHygiene.bmff_ftyp_matches(avif_major, { "avif", "avis" }),

@@ -32,7 +32,8 @@
   tiles. The plugin's **Download Maps…** dialog loads a JSON catalogue URL
   (saved in plugin config), suggests regional packs containing photo
   locations, and downloads over HTTPS/localhost with progress, SHA-256
-  verification and atomic replacement. No catalogue endpoint is bundled and
+  verification and atomic replacement. Redirects are handled manually and
+  every target URL is revalidated as HTTPS/localhost before it is requested. No catalogue endpoint is bundled and
   the built-in map is not populated by bulk-downloading OSM tiles.
 - Plugin views open photos through `HostInterface.open_photo()` /
   `LibraryWindow.open_photo_by_id()`. If the library's current search/filter

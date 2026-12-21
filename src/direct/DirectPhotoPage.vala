@@ -401,11 +401,12 @@ public class DirectPhotoPage : EditingHostPage {
         if (response == Gtk.ResponseType.YES)
             photo.remove_all_transformations();
         else if (response == Gtk.ResponseType.NO) {
-            if (is_writeable)
-                save(photo.get_file(), 0, ScaleConstraint.ORIGINAL, Jpeg.Quality.HIGH,
-                    get_photo().get_file_format());
-            else
-                on_save_as();
+            bool saved = is_writeable
+                ? save(photo.get_file(), 0, ScaleConstraint.ORIGINAL, Jpeg.Quality.HIGH,
+                    get_photo().get_file_format())
+                : save_as();
+            if (!saved)
+                return false;
         } else if ((response == Gtk.ResponseType.CANCEL) || (response == Gtk.ResponseType.DELETE_EVENT) ||
             (response == Gtk.ResponseType.CLOSE)) {
             return false;
@@ -422,7 +423,7 @@ public class DirectPhotoPage : EditingHostPage {
         return (old_photo != null) ? check_ok_to_close_photo(old_photo) : true;
     }
     
-    private void save(File dest, int scale, ScaleConstraint constraint, Jpeg.Quality quality,
+    private bool save(File dest, int scale, ScaleConstraint constraint, Jpeg.Quality quality,
         PhotoFileFormat format, bool copy_unmodified = false) {
         Scaling scaling = Scaling.for_constraint(constraint, scale, false);
         
@@ -432,13 +433,30 @@ public class DirectPhotoPage : EditingHostPage {
             AppWindow.error_message(_("Error while saving to %s: %s").printf(dest.get_path(),
                 err.message));
             
-            return;
+            return false;
         }
         
-        // Fetch the DirectPhoto and reimport.
-        DirectPhoto photo = DirectPhoto.global.get_file_source(dest);
-        DirectPhoto.global.reimport_photo(photo);
+        // Fetch the DirectPhoto and reimport.  A Save As destination is not in
+        // the in-memory collection yet, so import it instead of dereferencing
+        // a missing lookup result.
+        DirectPhoto? existing = DirectPhoto.global.get_file_source(dest);
+        DirectPhoto photo;
+        if (existing == null) {
+            string? reason = DirectPhoto.global.fetch(dest, out photo, false);
+            if (reason != null) {
+                AppWindow.error_message(_("Error while loading saved file %s: %s").printf(
+                    dest.get_path(), reason));
+
+                return false;
+            }
+        } else {
+            photo = existing;
+            DirectPhoto.global.reimport_photo(photo);
+        }
+
         display_mirror_of(view_controller, photo);
+
+        return true;
     }
     
     private void on_save() {
@@ -447,18 +465,19 @@ public class DirectPhotoPage : EditingHostPage {
             return;
 
         // save full-sized version right on top of the current file
-        save(get_photo().get_file(), 0, ScaleConstraint.ORIGINAL, Jpeg.Quality.HIGH,
-            get_photo().get_file_format());
+        if (!save(get_photo().get_file(), 0, ScaleConstraint.ORIGINAL, Jpeg.Quality.HIGH,
+            get_photo().get_file_format()))
+            return;
     }
     
-    private void on_save_as() {
+    private bool save_as() {
         ExportDialog export_dialog = new ExportDialog(_("Save As"));
         
         int scale;
         ScaleConstraint constraint;
         ExportFormatParameters export_params = ExportFormatParameters.last();
         if (!export_dialog.execute(out scale, out constraint, ref export_params))
-            return;
+            return false;
 
         string filename = get_photo().get_export_basename_for_parameters(export_params);
         PhotoFileFormat effective_export_format =
@@ -484,18 +503,32 @@ public class DirectPhotoPage : EditingHostPage {
         save_as_dialog.set_local_only(false);
         
         int response = save_as_dialog.run();
-        if (response == Gtk.ResponseType.OK) {
-            // flag to prevent asking user about losing changes to the old file (since they'll be
-            // loaded right into the new one)
-            drop_if_dirty = true;
-            save(File.new_for_uri(save_as_dialog.get_uri()), scale, constraint, export_params.quality,
-                effective_export_format, export_params.mode == ExportFormatMode.UNMODIFIED);
-            drop_if_dirty = false;
-
-            current_save_dir = File.new_for_path(save_as_dialog.get_current_folder());
-        }
-        
+        string? uri = (response == Gtk.ResponseType.OK) ? save_as_dialog.get_uri() : null;
+        string? folder = (response == Gtk.ResponseType.OK)
+            ? save_as_dialog.get_current_folder() : null;
         save_as_dialog.destroy();
+
+        if (response != Gtk.ResponseType.OK || uri == null)
+            return false;
+
+        // flag to prevent asking user about losing changes to the old file (since they'll be
+        // loaded right into the new one)
+        drop_if_dirty = true;
+        bool saved = save(File.new_for_uri(uri), scale, constraint, export_params.quality,
+            effective_export_format, export_params.mode == ExportFormatMode.UNMODIFIED);
+        drop_if_dirty = false;
+
+        if (!saved)
+            return false;
+
+        if (folder != null)
+            current_save_dir = File.new_for_path(folder);
+
+        return true;
+    }
+
+    private void on_save_as() {
+        save_as();
     }
     
     private void on_send_to() {

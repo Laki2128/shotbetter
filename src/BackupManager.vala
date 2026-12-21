@@ -718,28 +718,55 @@ public static void apply_pending_restore() {
 
     File data_dir = AppDirs.get_data_subdir("data");
     File current_db = data_dir.get_child(PHOTO_DB_NAME);
-
-    // Remove stale WAL/SHM files before swapping in the restored catalogue.
-    remove_if_exists(data_dir.get_child(PHOTO_DB_NAME + "-wal"));
-    remove_if_exists(data_dir.get_child(PHOTO_DB_NAME + "-shm"));
+    File current_wal = data_dir.get_child(PHOTO_DB_NAME + "-wal");
+    File current_shm = data_dir.get_child(PHOTO_DB_NAME + "-shm");
 
     string stamp = new DateTime.now_local().format("%Y%m%d-%H%M%S");
+    File? kept_wal = null;
+    File? kept_shm = null;
 
-    // Copy rather than move the current catalogue: photo.db must exist at every
-    // point in case the process dies halfway through the swap.
+    // Copy rather than move the current catalogue, including any live WAL
+    // sidecars, before touching the live files.  Recent commits may still
+    // exist only in the WAL, so deleting it first can lose user data.
     if (current_db.query_exists(null)) {
         File kept_db = data_dir.get_child("%s.pre-restore-%s".printf(PHOTO_DB_NAME, stamp));
         if (!copy_file(current_db, kept_db, out error_message)) {
             warning("Unable to keep the current catalogue before restoring: %s", error_message);
             return;
         }
+
+        if (current_wal.query_exists(null)) {
+            kept_wal = File.new_for_path(kept_db.get_path() + "-wal");
+            if (!copy_file(current_wal, kept_wal, out error_message)) {
+                warning("Unable to keep the current catalogue WAL before restoring: %s",
+                    error_message);
+                return;
+            }
+        }
+        if (current_shm.query_exists(null)) {
+            kept_shm = File.new_for_path(kept_db.get_path() + "-shm");
+            if (!copy_file(current_shm, kept_shm, out error_message)) {
+                warning("Unable to keep the current catalogue shared memory before restoring: %s",
+                    error_message);
+                return;
+            }
+        }
         message("Previous catalogue kept as %s", kept_db.get_path());
     }
+
+    // Only remove stale WAL/SHM files after the current catalogue and its WAL
+    // are safely preserved.  They must not be applied to the restored catalogue.
+    remove_if_exists(current_wal);
+    remove_if_exists(current_shm);
 
     // Rename replaces the old photo.db atomically, so the next database open
     // always sees either the complete old catalogue or the complete new one.
     if (!move_file(staged_db, current_db, out error_message)) {
         warning("Unable to install the restored catalogue: %s", error_message);
+        if (kept_wal != null && kept_wal.query_exists(null))
+            copy_file(kept_wal, current_wal, null);
+        if (kept_shm != null && kept_shm.query_exists(null))
+            copy_file(kept_shm, current_shm, null);
         return;
     }
 

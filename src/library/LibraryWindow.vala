@@ -1017,9 +1017,8 @@ public class LibraryWindow : AppWindow {
         to_remove.add_all(LibraryPhoto.global.get_trashcan_contents());
         to_remove.add_all(Video.global.get_trashcan_contents());
         
-        remove_from_app(to_remove, _("Empty Trash"),  _("Emptying Trash..."));
-        
-        AppWindow.get_command_manager().reset();
+        if (remove_from_app(to_remove, _("Empty Trash"),  _("Emptying Trash...")))
+            AppWindow.get_command_manager().reset();
     }
     
     private void on_new_search() {

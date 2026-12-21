@@ -145,14 +145,27 @@ class AppDirs {
     
     // Library folder + photo folder, based on user's prefered directory pattern.
     public static File get_baked_import_dir(time_t tm) {
+        string default_pattern = "%Y" + Path.DIR_SEPARATOR_S + "%m"
+            + Path.DIR_SEPARATOR_S + "%d";
         string? pattern = Config.get_instance().get_directory_pattern();
         if (is_string_empty(pattern))
             pattern = Config.get_instance().get_directory_pattern_custom();
         if (is_string_empty(pattern))
-            pattern = "%Y" + Path.DIR_SEPARATOR_S + "%m" + Path.DIR_SEPARATOR_S + "%d"; // default
-            
-        string baked = ImportHygiene.format_import_directory_pattern(pattern, tm);
-        return File.new_for_path(get_import_dir().get_path() + Path.DIR_SEPARATOR_S + baked);
+            pattern = default_pattern;
+
+        string? baked = ImportHygiene.safe_import_directory_pattern(pattern, tm);
+        if (baked == null)
+            baked = ImportHygiene.safe_import_directory_pattern(default_pattern, tm);
+        if (baked == null)
+            baked = "1970" + Path.DIR_SEPARATOR_S + "01" + Path.DIR_SEPARATOR_S + "01";
+
+        // Build the child path component by component so an unsafe pattern can
+        // never escape the import root even if validation grows more relaxed.
+        File dir = get_import_dir();
+        foreach (string component in baked.split(Path.DIR_SEPARATOR_S))
+            dir = dir.get_child(component);
+
+        return dir;
     }
     
     // Returns true if the File is in or is equal to the library/import directory.

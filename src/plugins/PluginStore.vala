@@ -546,6 +546,8 @@ public class StoreClient : Object {
         try {
             ssize_t count;
             while ((count = input.read(buffer, null)) > 0) {
+                if (count > STORE_MAX_ASSET_BYTES - done)
+                    throw new IOError.FAILED("download is too large");
                 output.write(buffer[0:(size_t) count], null);
                 done += count;
                 if (total > 0) {
@@ -565,8 +567,6 @@ public class StoreClient : Object {
         if (total > 0)
             report_progress(progress_base + progress_span,
                 download_message(progress_label, done, total));
-        if (done > STORE_MAX_ASSET_BYTES)
-            throw new IOError.FAILED("download is too large");
 
         string actual = sha256_file(target);
         if (actual.down() != sha256.down())

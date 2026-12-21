@@ -8,10 +8,12 @@
   enforces that only one can be enabled at a time and at startup.  The
   Tesseract pluggable ID `org.laki.shotbetter.ocr.tesseract` is deliberately
   the old provider's ID so existing settings survive.
-- `Analysis.analyze_with(descriptor, item, cancellable)` is the single-provider
-  path used by OCR.  `OcrIndexer` resolves exactly one active descriptor per
-  batch; never call `Analysis.analyze()` (the run-every-provider path) from OCR
-  or two engines will write duplicate rows.
+- `Analysis.analyze_with_checked(descriptor, item, cancellable)` is the
+  single-provider path used by OCR.  `OcrIndexer` resolves exactly one active
+  descriptor per batch, checks `supports()` and propagates provider failures;
+  never call `Analysis.analyze()` (the run-every-provider path) from OCR or two
+  engines will write duplicate rows.  Failed or unsupported jobs leave existing
+  rows and the scan ledger untouched.
 - `OcrLineTable` stores `provider_id`/`engine_key`, block/paragraph/line
   indices, normalized boxes, confidence and language; `OcrScanTable` records
   empty results as well, so zero-text photos are not rescanned forever.

@@ -26,7 +26,9 @@ UNIT_DIR := db
 # NOTE: Do *not* include the unit's master file, i.e. UNIT_NAME.vala.
 UNIT_FILES := \
     DatabaseTable.vala \
+    SchemaUpgrade.vala \
     TransactionManager.vala \
+    WalCheckpoint.vala \
     PhotoTable.vala \
     FaceDetectionTable.vala \
     FaceScanTable.vala \

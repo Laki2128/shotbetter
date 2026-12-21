@@ -169,6 +169,45 @@ for table in FaceDetectionTable FaceScanTable PersonTable FaceConstraintTable \
 done
 echo "ok   - schema upgrade preserved rows and added new columns/tables"
 
+echo "Running OCR preservation migration tests (schemas 18-20 -> current) ..."
+for old_version in 18 19 20; do
+    OCR="$TMP/ocr-$old_version"
+    mkdir -p "$OCR/data/data"
+    cp "$MIGRATED_DB" "$OCR/data/data/photo.db"
+    python3 - "$OCR/data/data/photo.db" "$old_version" <<'PY'
+import sqlite3
+import sys
+
+connection = sqlite3.connect(sys.argv[1])
+try:
+    version = int(sys.argv[2])
+    connection.execute("UPDATE VersionTable SET schema_version=?", (version,))
+    connection.execute("CREATE TABLE OcrLineTable (id INTEGER PRIMARY KEY, text TEXT)")
+    connection.execute("INSERT INTO OcrLineTable (id, text) VALUES (1, 'kept')")
+    connection.execute("CREATE TABLE OcrScanTable (photo_id INTEGER, engine_key TEXT)")
+    connection.execute("INSERT INTO OcrScanTable VALUES (1, 'engine')")
+    connection.execute("CREATE TABLE OcrFtsTable (text TEXT)")
+    connection.execute("INSERT INTO OcrFtsTable VALUES ('kept')")
+    connection.commit()
+finally:
+    connection.close()
+PY
+    if ! run_shotbetter "$MIGRATION/home" "$OCR/log.txt" \
+            --datadir="$OCR/data" --import="$MIGRATION/empty"; then
+        fail "Shotbetter exited non-zero upgrading from schema $old_version"
+    fi
+    OCR_DB="$OCR/data/data/photo.db"
+    [ "$(db_query "$OCR_DB" "SELECT schema_version FROM VersionTable ORDER BY schema_version DESC LIMIT 1")" = "21" ] \
+        || fail "schema $old_version was not upgraded to 21"
+    [ "$(db_query "$OCR_DB" "SELECT text FROM OcrLineTable WHERE id=1")" = "kept" ] \
+        || fail "OCR lines were dropped upgrading from schema $old_version"
+    [ "$(db_query "$OCR_DB" "SELECT COUNT(*) FROM OcrScanTable WHERE engine_key='engine'")" = "1" ] \
+        || fail "OCR scan ledger was dropped upgrading from schema $old_version"
+    [ "$(db_has_table "$OCR_DB" OcrFtsTable)" = "yes" ] \
+        || fail "OCR FTS table was dropped upgrading from schema $old_version"
+done
+echo "ok   - schemas 18-20 preserve OCR tables during upgrade"
+
 # ------------------------------------------------------------------- import --
 
 IMPORT="$TMP/import"

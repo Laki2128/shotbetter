@@ -538,7 +538,7 @@ public class OcrIndexer : Object {
 
         bool cancelled = background_job.is_cancelled();
 
-        if (!cancelled && !job.failed) {
+        if (OcrResultPolicy.should_store_result(cancelled, job.failed, job.supported)) {
             try {
                 OcrLineTable.get_instance().replace_for_photo(job.photo.get_photo_id(),
                     job.provider_id, job.engine_key, job.lines);
@@ -552,11 +552,11 @@ public class OcrIndexer : Object {
                 else
                     set_status(id, OcrStatus.DONE);
             } catch (DatabaseError err) {
-                warning("Unable to store OCR data for %s: %s",
-                    job.photo.get_file().get_path(), err.message);
+                warning("Unable to store OCR data for photo %s: %s",
+                    id.to_string(), err.message);
                 set_status(id, OcrStatus.FAILED);
             }
-        } else if (job.failed) {
+        } else if (!cancelled && job.failed) {
             set_status(id, OcrStatus.FAILED);
         } else {
             set_status(id, OcrStatus.NONE);
@@ -644,6 +644,7 @@ private class OcrJob : BackgroundJob {
     public bool thorough;
     public bool automatic;
     public bool failed = false;
+    public bool supported = false;
     public int generation;
     private OcrIndexer indexer;
 
@@ -678,8 +679,26 @@ private class OcrJob : BackgroundJob {
             dimensions.height, photo.get_title(), (int) photo.get_orientation(),
             thorough);
 
-        Gee.Collection<Spit.MediaAnalysis.Result> results = analyze_with(descriptor,
-            item, get_cancellable());
+        if (!descriptor.supports(item))
+            return;
+
+        supported = true;
+
+        Gee.Collection<Spit.MediaAnalysis.Result> results;
+        try {
+            results = analyze_with_checked(descriptor, item, get_cancellable());
+        } catch (Error err) {
+            if (!is_cancelled()) {
+                failed = true;
+                warning("Media analysis provider %s failed on photo %s: %s",
+                    descriptor.get_id(), photo.get_photo_id().id.to_string(), err.message);
+            }
+
+            return;
+        }
+
+        if (is_cancelled())
+            return;
 
         int fallback_line = 0;
         int fallback_paragraph = 0;

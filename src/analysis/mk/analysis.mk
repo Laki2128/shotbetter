@@ -32,6 +32,7 @@ UNIT_FILES := \
 	LabelIndexer.vala \
 	OcrNaming.vala \
 	OcrIndexer.vala \
+	OcrResultPolicy.vala \
 	OcrText.vala
 
 # Any unit this unit relies upon (and should be initialized before it's initialized) should

@@ -17,9 +17,11 @@ See `AGENTS.md` for the always-applicable plugin rules and `../shotbetter-plugin
   The hidden `.runtime/` directory holds shared native libraries.
 - Downloads are HTTPS-only (plain HTTP is accepted only for exact loopback
   hosts `localhost`, `127.0.0.1` and `::1`; every redirect is revalidated),
-  SHA-256 verified, and installs go through a staging directory.  Online and
-  local bundles share `PluginArchive` validation: safe unique paths, no links
-  or special files, and file-count/expanded-size limits.  There is no signing
+  SHA-256 verified, download size is enforced while reading, and installs go
+  through a staging directory.  Online and local bundles share `PluginArchive`
+  validation: safe unique paths, no links or special files, and file-count and
+  expanded-size limits checked from the archive listing before extraction.
+  There is no signing
   layer; the release is trusted through TLS plus the per-file hash in
   `store.json`.
 - Installing or removing enables/disables the pluggable IDs and asks the user

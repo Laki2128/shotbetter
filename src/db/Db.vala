@@ -86,6 +86,8 @@ private VerifyResult upgrade_database(int version) {
     // No upgrade available from version 1.
     if (version == 1)
         return VerifyResult.NO_UPGRADE_AVAILABLE;
+
+    int starting_version = version;
     
     message("Upgrading database from schema version %d to %d", version, DatabaseTable.SCHEMA_VERSION);
     
@@ -322,11 +324,14 @@ private VerifyResult upgrade_database(int version) {
     //   on older builds the now-unused column is simply left in place.
     //
 
-    DatabaseTable.drop_table("OcrFtsTable");
-    DatabaseTable.drop_table("OcrLineTable");
-    if (DatabaseTable.has_column("PhotoTable", "ocr_text")
-        && !DatabaseTable.drop_column("PhotoTable", "ocr_text")) {
-        message("upgrade_database: leaving unused ocr_text column in PhotoTable");
+    if (SchemaUpgrade.should_remove_legacy_ocr(starting_version)) {
+        DatabaseTable.drop_table("OcrFtsTable");
+        DatabaseTable.drop_table("OcrLineTable");
+        DatabaseTable.drop_table("OcrScanTable");
+        if (DatabaseTable.has_column("PhotoTable", "ocr_text")
+            && !DatabaseTable.drop_column("PhotoTable", "ocr_text")) {
+            message("upgrade_database: leaving unused ocr_text column in PhotoTable");
+        }
     }
 
     version = 18;

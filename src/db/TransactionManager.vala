@@ -38,8 +38,6 @@ public class TransactionManager : Object {
         int res = db.exec(sql);
         if (res == Sqlite.OK)
             depth = level + 1;
-        else
-            depth = 0;
 
         return res;
     }
@@ -53,14 +51,13 @@ public class TransactionManager : Object {
             int res = db.exec("RELEASE SAVEPOINT %s".printf(savepoint_name(level)));
             if (res == Sqlite.OK)
                 depth = level;
-            else
-                depth = 0;
 
             return res;
         }
 
         int res = db.exec("COMMIT TRANSACTION");
-        depth = 0;
+        if (res == Sqlite.OK)
+            depth = 0;
 
         return res;
     }
@@ -77,14 +74,13 @@ public class TransactionManager : Object {
                 res = db.exec("RELEASE SAVEPOINT %s".printf(name));
             if (res == Sqlite.OK)
                 depth = level;
-            else
-                depth = 0;
 
             return res;
         }
 
         int res = db.exec("ROLLBACK TRANSACTION");
-        depth = 0;
+        if (res == Sqlite.OK)
+            depth = 0;
 
         return res;
     }

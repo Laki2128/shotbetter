@@ -122,9 +122,10 @@ public abstract class DatabaseTable {
         if (db == null)
             return false;
 
-        int res = db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-        if (res != Sqlite.OK) {
-            GLib.warning("Unable to checkpoint database: %d", res);
+        int busy, log_frames, checkpointed_frames;
+        if (!WalCheckpoint.checkpoint(db, out busy, out log_frames, out checkpointed_frames)) {
+            GLib.warning("Unable to checkpoint database (busy=%d, log=%d, checkpointed=%d)",
+                busy, log_frames, checkpointed_frames);
             return false;
         }
 

@@ -514,7 +514,10 @@ public class QuestionParams {
 
 public bool import_has_photos(Gee.Collection<BatchImportResult> import_collection) {
     foreach (BatchImportResult current_result in import_collection) {
-        if (PhotoFileFormat.get_by_file_extension(current_result.file) != PhotoFileFormat.UNKNOWN)
+        string identifier = (current_result.file != null)
+            ? current_result.file.get_basename()
+            : Path.get_basename(current_result.src_identifier);
+        if (PhotoFileFormat.get_by_basename_extension(identifier) != PhotoFileFormat.UNKNOWN)
             return true;
     }
     return false;
@@ -522,7 +525,10 @@ public bool import_has_photos(Gee.Collection<BatchImportResult> import_collectio
 
 public bool import_has_videos(Gee.Collection<BatchImportResult> import_collection) {
     foreach (BatchImportResult current_result in import_collection) {
-        if (VideoReader.is_supported_video_file(current_result.file))
+        string identifier = (current_result.file != null)
+            ? current_result.file.get_basename()
+            : Path.get_basename(current_result.src_identifier);
+        if (VideoReader.is_supported_video_filename(identifier))
             return true;
     }
     return false;
@@ -1442,16 +1448,20 @@ public class AdjustDateTimeDialog : Gtk.Dialog {
     }
 
     public bool execute(out int64 time_shift, out bool keep_relativity, 
-        out bool modify_originals) {
+        out bool modify_originals, out bool set_absolute, out time_t absolute_time) {
         show_all();
 
         bool response = false;
+        time_shift = 0;
+        keep_relativity = false;
+        modify_originals = false;
+        set_absolute = no_original_time;
+        absolute_time = 0;
 
         if (run() == Gtk.ResponseType.OK) {
-            if (no_original_time)
-                time_shift = (int64) get_time();
-            else
-                time_shift = (int64) (get_time() - original_time);
+            time_t target_time = get_time();
+            time_shift = DateAdjust.shift_for(target_time, original_time);
+            absolute_time = target_time;
 
             keep_relativity = relativity_radio_button.get_active();
 
@@ -1758,8 +1768,9 @@ public class WelcomeDialog : Gtk.Dialog {
         if (ok)
             show_dialog = !hide_button.get_active();
         
-        do_system_pictures_import = 
-            (system_pictures_import_check != null) ? system_pictures_import_check.get_active() : false;
+        do_system_pictures_import = ok
+            && system_pictures_import_check != null
+            && system_pictures_import_check.get_active();
 
         destroy();
 
@@ -3172,8 +3183,11 @@ public class PreferencesDialog {
     }
     
     private void on_dir_pattern_entry_changed() {
-         string example = example_date.format(dir_pattern_entry.text);
-         if (is_string_empty(example) && !is_string_empty(dir_pattern_entry.text)) {
+         string? example = ImportHygiene.safe_import_directory_pattern(
+             dir_pattern_entry.text, (time_t) example_date.to_unix());
+         bool invalid = is_string_empty(example)
+             && !is_string_empty(dir_pattern_entry.text);
+         if (invalid) {
             // Invalid pattern.
             dir_pattern_example.set_text(_("Invalid pattern"));
             dir_pattern_entry.set_icon_from_stock(Gtk.EntryIconPosition.SECONDARY, Gtk.Stock.DIALOG_ERROR);
@@ -3181,7 +3195,7 @@ public class PreferencesDialog {
             set_allow_closing(false);
          } else {
             // Valid pattern.
-            dir_pattern_example.set_text(example);
+            dir_pattern_example.set_text(example ?? "");
             dir_pattern_entry.set_icon_from_stock(Gtk.EntryIconPosition.SECONDARY, null);
             set_allow_closing(true);
          }
@@ -3276,10 +3290,10 @@ public void remove_photos_from_library(Gee.Collection<LibraryPhoto> photos) {
         (photos.size == 1) ? _("Removing Photo From Library") : _("Removing Photos From Library"));
 }
 
-public void remove_from_app(Gee.Collection<MediaSource> sources, string dialog_title, 
+public bool remove_from_app(Gee.Collection<MediaSource> sources, string dialog_title, 
     string progress_dialog_text) {
     if (sources.size == 0)
-        return;
+        return false;
     
     Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
     Gee.ArrayList<Video> videos = new Gee.ArrayList<Video>();
@@ -3303,7 +3317,7 @@ public void remove_from_app(Gee.Collection<MediaSource> sources, string dialog_t
     Gtk.ResponseType result = remove_from_library_dialog(AppWindow.get_instance(), dialog_title,
         user_message, sources.size);
     if (result != Gtk.ResponseType.YES && result != Gtk.ResponseType.NO)
-        return;
+        return false;
     
     bool delete_backing = (result == Gtk.ResponseType.YES);
     
@@ -3356,5 +3370,7 @@ public void remove_from_app(Gee.Collection<MediaSource> sources, string dialog_t
         progress.close();
     
     AppWindow.get_instance().set_normal_cursor();
+
+    return true;
 }
 

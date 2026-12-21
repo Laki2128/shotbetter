@@ -334,6 +334,37 @@ private void test_archive_extraction() {
     check(!Plugins.PluginArchive.is_within_limits(1, (int64) 2 * 1024 * 1024 * 1024 + 1),
         "archive: expanded byte limit enforced");
 
+    int listed_files = 0;
+    int64 listed_bytes = 0;
+    string? list_error = null;
+    check(Plugins.PluginArchive.parse_tar_listing(
+        "-rw-r--r-- user/group 10 2026-12-21 12:00 a.txt\n"
+        + "drwxr-xr-x user/group 0 2026-12-21 12:00 dir/\n",
+        out listed_files, out listed_bytes, out list_error)
+        && listed_files == 1 && listed_bytes == 10,
+        "archive: tar listing sums regular file sizes");
+    check(!Plugins.PluginArchive.parse_tar_listing(
+        "-rw-r--r-- user/group 2147483649 2026-12-21 12:00 big.bin\n",
+        out listed_files, out listed_bytes, out list_error) && list_error != null,
+        "archive: tar listing rejects oversized expanded size before extraction");
+    check(Plugins.PluginArchive.parse_zip_listing(
+        "Archive:  test.zip\nZip file size: 100 bytes, number of entries: 1\n"
+        + "-rw-r--r--  3.0 unx       12 tx       8 defN 26-Dec-21 12:00 a.txt\n"
+        + "1 file, 12 bytes uncompressed, 8 bytes compressed: 33.3%\n",
+        out listed_files, out listed_bytes, out list_error)
+        && listed_files == 1 && listed_bytes == 12,
+        "archive: zip listing sums regular file sizes");
+    check(!Plugins.PluginArchive.parse_zip_listing(
+        "Archive:  test.zip\n"
+        + "-rw-r--r--  3.0 unx 2147483649 tx 8 defN 26-Dec-21 12:00 big.bin\n",
+        out listed_files, out listed_bytes, out list_error) && list_error != null,
+        "archive: zip listing rejects oversized expanded size before extraction");
+    check(!Plugins.PluginArchive.parse_zip_listing(
+        "Archive:  test.zip\n"
+        + "lrwxrwxrwx  3.0 unx        3 tx        3 stor 26-Dec-21 12:00 link\n",
+        out listed_files, out listed_bytes, out list_error) && list_error != null,
+        "archive: zip listing rejects links before extraction");
+
     remove_test_tree(File.new_for_path(tmp));
 }
 

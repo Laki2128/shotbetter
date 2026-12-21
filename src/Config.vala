@@ -348,11 +348,11 @@ public class Config {
     private int get_int(string path, int def) {
         try {
             if (!client.has(path))
-                return def;
+                return SettingsRules.resolve_int(false, 0, def);
             
             int value = client.get_int(path);
             
-            return (value != 0.0) ? value : def;
+            return SettingsRules.resolve_int(true, value, def);
         } catch (GLib.Error err) {
             report_read_error(path, err);
             
@@ -375,11 +375,11 @@ public class Config {
     private double get_double(string path, double def) {
         try {
             if (!client.has(path))
-                return def;
+                return SettingsRules.resolve_double(false, 0.0, def);
             
             double value = client.get_double(path);
             
-            return (value != 0.0) ? value : def;
+            return SettingsRules.resolve_double(true, value, def);
         } catch (GLib.Error err) {
             report_read_error(path, err);
             

@@ -28,12 +28,15 @@ UNIT_FILES := \
 	CameraInfo.vala \
 	CrashReport.vala \
 	CrashReporter.vala \
+	DateAdjust.vala \
 	DateBoundary.vala \
 	Float32Codec.vala \
 	file.vala \
 	ImportHygiene.vala \
 	image.vala \
 	misc.vala \
+	PanGeometry.vala \
+	SettingsRules.vala \
 	string.vala \
 	system.vala \
 	KeyValueMap.vala \

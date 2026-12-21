@@ -19,6 +19,9 @@ transactions, and ready sources are integrated in batches of 64 on the GTK main
 loop. Photo membership changes must not trigger whole-library People keyword
 refreshes; face/person changes use `People.Notifier.changed`, while add/remove
 uses `photos_changed` and participants coalesce keyword alterations.
+Custom import directory patterns are validated as safe relative paths:
+absolute paths, backslashes and `.`/`..` components are rejected or fall back
+to the default date pattern, so imports cannot escape the library root.
 Automatic label, face and OCR analysis is gated by `Analysis.ImportGate`:
 `BatchImport` active imports, LibraryMonitor auto-import queues and a 1.5 s
 settle period pause all analyzers (independent of user pause/resume), and

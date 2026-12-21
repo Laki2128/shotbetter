@@ -1085,32 +1085,50 @@ public class AdjustDateTimePhotoCommand : SingleDataSourceCommand {
     private Dateable dateable;
     private int64 time_shift;
     private bool modify_original;
+    private bool set_absolute;
+    private time_t absolute_time;
+    private time_t old_time;
+    private bool applied = false;
 
-    public AdjustDateTimePhotoCommand(Dateable dateable, int64 time_shift, bool modify_original) {
+    public AdjustDateTimePhotoCommand(Dateable dateable, int64 time_shift, bool modify_original,
+        bool set_absolute = false, time_t absolute_time = 0) {
         base(dateable, Resources.ADJUST_DATE_TIME_LABEL, "");
 
         this.dateable = dateable;
         this.time_shift = time_shift;
         this.modify_original = modify_original;
+        this.set_absolute = set_absolute;
+        this.absolute_time = absolute_time;
+        this.old_time = dateable.get_exposure_time();
     }
 
     public override void execute() {
-        set_time(dateable, dateable.get_exposure_time() + (time_t) time_shift);
+        time_t target = set_absolute
+            ? absolute_time
+            : (time_t) (((int64) old_time) + time_shift);
+        applied = set_time(dateable, target);
     }
 
     public override void undo() {
-        set_time(dateable, dateable.get_exposure_time() - (time_t) time_shift);
+        if (!applied)
+            return;
+
+        set_time(dateable, old_time);
+        applied = false;
     }
 
-    private void set_time(Dateable dateable, time_t exposure_time) {
+    private bool set_time(Dateable dateable, time_t exposure_time) {
         if (modify_original && dateable is Photo) {
             try {
                 ((Photo)dateable).set_exposure_time_persistent(exposure_time);
+                return true;
             } catch(GLib.Error err) {
                 AppWindow.error_message(_("Original photo could not be adjusted."));
+                return false;
             }
         } else {
             dateable.set_exposure_time(exposure_time);
+            return true;
         }
     }
 }
@@ -1119,33 +1137,42 @@ public class AdjustDateTimePhotosCommand : MultipleDataSourceCommand {
     private int64 time_shift;
     private bool keep_relativity;
     private bool modify_originals;
+    private bool set_absolute;
+    private time_t absolute_time;
 
     // used when photos are batch changed instead of shifted uniformly
-    private time_t? new_time = null;
-    private Gee.HashMap<Dateable, time_t?> old_times;
+    private time_t new_time = 0;
+    private Gee.HashMap<Dateable, time_t?> old_times =
+        new Gee.HashMap<Dateable, time_t?>();
+    private Gee.HashMap<Dateable, bool> applied =
+        new Gee.HashMap<Dateable, bool>();
     private Gee.ArrayList<Dateable> error_list;
 
     public AdjustDateTimePhotosCommand(Gee.Iterable<DataView> iter, int64 time_shift,
-        bool keep_relativity, bool modify_originals) {
+        bool keep_relativity, bool modify_originals, bool set_absolute = false,
+        time_t absolute_time = 0) {
         base(iter, _("Adjusting Date and Time"), _("Undoing Date and Time Adjustment"),
             Resources.ADJUST_DATE_TIME_LABEL, "");
 
         this.time_shift = time_shift;
         this.keep_relativity = keep_relativity;
         this.modify_originals = modify_originals;
+        this.set_absolute = set_absolute;
+        this.absolute_time = absolute_time;
 
-        // TODO: implement modify originals option
-
-        // this should be replaced by a first function when we migrate to Gee's List
-        foreach (DataView view in iter) { 
-           if (new_time == null) {
-                new_time = ((Dateable) view.get_source()).get_exposure_time() +
-                    (time_t) time_shift;
-                break;
-            }            
+        bool have_first = false;
+        time_t first_time = 0;
+        foreach (DataView view in iter) {
+            Dateable dateable = (Dateable) view.get_source();
+            old_times.set(dateable, dateable.get_exposure_time());
+            if (!have_first) {
+                first_time = dateable.get_exposure_time();
+                have_first = true;
+            }
         }
 
-        old_times = new Gee.HashMap<Dateable, time_t?>();
+        new_time = DateAdjust.batch_target(first_time, time_shift, set_absolute,
+            absolute_time);
     }
 
     public override void execute() {
@@ -1172,43 +1199,43 @@ public class AdjustDateTimePhotosCommand : MultipleDataSourceCommand {
         }
     }
 
-    private void set_time(Dateable dateable, time_t exposure_time) {
+    private bool set_time(Dateable dateable, time_t exposure_time) {
         // set_exposure_time_persistent wouldn't work on videos,
         // since we can't actually write them from inside shotbetter,
         // so check whether we're working on a Photo or a Video
         if (modify_originals && (dateable is Photo)) {
             try {
                 ((Photo) dateable).set_exposure_time_persistent(exposure_time);
+                return true;
             } catch(GLib.Error err) {
                 error_list.add(dateable);
+                return false;
             }
         } else {
             // modifying originals is disabled, or this is a
             // video
             dateable.set_exposure_time(exposure_time);
+            return true;
         }
     }
 
     public override void execute_on_source(DataSource source) {
         Dateable dateable = ((Dateable) source);
-
-        if (keep_relativity && dateable.get_exposure_time() != 0) {
-            set_time(dateable, dateable.get_exposure_time() + (time_t) time_shift);
-        } else {
-            old_times.set(dateable, dateable.get_exposure_time());
-            set_time(dateable, new_time);
-        }
+        time_t target = DateAdjust.adjusted_time(dateable.get_exposure_time(), time_shift,
+            keep_relativity, new_time);
+        applied.set(dateable, set_time(dateable, target));
     }
 
     public override void undo_on_source(DataSource source) {
         Dateable photo = ((Dateable) source);
 
-        if (old_times.has_key(photo)) {
+        if (!applied.has_key(photo) || !applied.get(photo))
+            return;
+
+        if (old_times.has_key(photo))
             set_time(photo, old_times.get(photo));
-            old_times.unset(photo);
-        } else {
-            set_time(photo, photo.get_exposure_time() - (time_t) time_shift);
-        }
+
+        applied.set(photo, false);
     }
 }
 
@@ -1447,6 +1474,8 @@ public class ModifyTagsCommand : SingleDataSourceCommand {
 public class TagUntagPhotosCommand : SimpleProxyableCommand {
     private Gee.Collection<MediaSource> sources;
     private bool attach;
+    private Gee.HashMap<MediaSource, bool> old_presence =
+        new Gee.HashMap<MediaSource, bool>();
     
     public TagUntagPhotosCommand(Tag tag, Gee.Collection<MediaSource> sources, int count, bool attach) {
         base (tag,
@@ -1457,6 +1486,9 @@ public class TagUntagPhotosCommand : SimpleProxyableCommand {
         
         this.sources = sources;
         this.attach = attach;
+
+        foreach (MediaSource source in sources)
+            old_presence.set(source, tag.contains(source));
         
         LibraryPhoto.global.item_destroyed.connect(on_source_destroyed);
         Video.global.item_destroyed.connect(on_source_destroyed);
@@ -1468,17 +1500,25 @@ public class TagUntagPhotosCommand : SimpleProxyableCommand {
     }
     
     public override void execute_on_source(DataSource source) {
-        if (attach)
-            ((Tag) source).attach_many(sources);
-        else
-            ((Tag) source).detach_many(sources);
+        Tag tag = (Tag) source;
+        foreach (MediaSource media in sources) {
+            bool was_present = old_presence.has_key(media) && old_presence.get(media);
+            if (attach && !was_present)
+                tag.attach(media);
+            else if (!attach && was_present)
+                tag.detach(media);
+        }
     }
     
     public override void undo_on_source(DataSource source) {
-        if (attach)
-            ((Tag) source).detach_many(sources);
-        else
-            ((Tag) source).attach_many(sources);
+        Tag tag = (Tag) source;
+        foreach (MediaSource media in sources) {
+            bool was_present = old_presence.has_key(media) && old_presence.get(media);
+            if (was_present)
+                tag.attach(media);
+            else
+                tag.detach(media);
+        }
     }
     
     private void on_source_destroyed(DataSource source) {
@@ -1643,6 +1683,8 @@ public class TrashUntrashPhotosCommand : PageCommand {
 
 public class FlagUnflagCommand : MultipleDataSourceAtOnceCommand {
     private bool flag;
+    private Gee.HashMap<DataSource, bool> old_flags =
+        new Gee.HashMap<DataSource, bool>();
     
     public FlagUnflagCommand(Gee.Collection<MediaSource> sources, bool flag) {
         base (sources,
@@ -1651,6 +1693,12 @@ public class FlagUnflagCommand : MultipleDataSourceAtOnceCommand {
                 _("Remove the selected photos from Favorites"));
         
         this.flag = flag;
+
+        foreach (MediaSource source in sources) {
+            Flaggable? flaggable = source as Flaggable;
+            if (flaggable != null)
+                old_flags.set(source, flaggable.is_flagged());
+        }
     }
     
     public override void execute_on_all(Gee.Collection<DataSource> sources) {
@@ -1659,8 +1707,10 @@ public class FlagUnflagCommand : MultipleDataSourceAtOnceCommand {
     }
     
     public override void undo_on_all(Gee.Collection<DataSource> sources) {
-        foreach (DataSource source in sources)
-            flag_unflag(source, !flag);
+        foreach (DataSource source in sources) {
+            if (old_flags.has_key(source))
+                flag_unflag(source, old_flags.get(source));
+        }
     }
     
     private void flag_unflag(DataSource source, bool flag) {

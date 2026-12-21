@@ -250,50 +250,121 @@ public class PluginArchive : Object {
         return true;
     }
 
-    private static bool validate_tar_types(string verbose, out string? error) {
-        error = null;
-        foreach (string raw in verbose.split("\n")) {
-            if (raw.strip() == "")
-                continue;
-            char type = raw[0];
-            if (type != '-' && type != 'd') {
-                error = "archive contains a link or special file";
+    private static bool token_at(string line, int token_index, out string token) {
+        token = "";
+        int index = 0;
+        for (int current = 0; current <= token_index; current++) {
+            while (index < line.length && line[index].isspace())
+                index++;
+            int start = index;
+            while (index < line.length && !line[index].isspace())
+                index++;
+            if (start == index)
                 return false;
-            }
+            if (current == token_index)
+                token = line.substring(start, index - start);
         }
+
         return true;
     }
 
-    private static bool validate_zip_types(string verbose, out string? error) {
-        error = null;
-        foreach (string raw in verbose.split("\n")) {
-            if (raw.length < 10)
-                continue;
-            char type = raw[0];
-            if (type == 'l' || type == 'h' || type == 'b' || type == 'c'
-                || type == 'p' || type == 's') {
-                error = "archive contains a link or special file";
+    private static bool parse_listing_size(string line, int token_index, out int64 size) {
+        size = 0;
+        string token;
+        if (!token_at(line, token_index, out token) || token == "")
+            return false;
+
+        for (int i = 0; i < token.length; i++) {
+            if (!token[i].isdigit())
                 return false;
-            }
         }
+
+        return int64.try_parse(token, out size) && size >= 0;
+    }
+
+    private static bool check_listed_entry(char type, int64 size, ref int files,
+        ref int64 bytes, out string? error) {
+        error = null;
+        if (type != '-' && type != 'd') {
+            error = "archive contains a link or special file";
+            return false;
+        }
+
+        if (type == '-') {
+            files++;
+            if (size > int64.MAX - bytes)
+                bytes = int64.MAX;
+            else
+                bytes += size;
+        }
+
+        if (!is_within_limits(files, bytes)) {
+            if (files > BUNDLE_MAX_FILES)
+                error = "archive contains too many files";
+            else
+                error = "archive expands to more than %s".printf(
+                    GLib.format_size(BUNDLE_MAX_BYTES));
+            return false;
+        }
+
         return true;
     }
 
-    private static bool zip_total_size(string totals, out int64 bytes) {
+    // Parses the output of `tar -tvzf` before extraction, rejecting links or
+    // special files and enforcing the expanded size/file limits up front.
+    public static bool parse_tar_listing(string verbose, out int files, out int64 bytes,
+        out string? error) {
+        files = 0;
         bytes = 0;
-        int marker = totals.index_of(" bytes uncompressed");
-        if (marker < 0)
-            return false;
-        int end = marker - 1;
-        while (end >= 0 && (totals[end] == ' ' || totals[end] == '\t'))
-            end--;
-        int start = end;
-        while (start >= 0 && totals[start].isdigit())
-            start--;
-        if (start >= end)
-            return false;
-        string number = totals.substring(start + 1, end - start);
-        bytes = int64.parse(number);
+        error = null;
+
+        foreach (string raw in verbose.split("\n")) {
+            string line = raw.strip();
+            if (line == "")
+                continue;
+
+            int64 size;
+            if (!parse_listing_size(line, 2, out size)) {
+                error = "invalid archive listing";
+                return false;
+            }
+            if (!check_listed_entry(line[0], size, ref files, ref bytes, out error))
+                return false;
+        }
+
+        return true;
+    }
+
+    // Parses the output of `zipinfo -l` before extraction, rejecting links or
+    // special files and enforcing the expanded size/file limits up front.
+    public static bool parse_zip_listing(string verbose, out int files, out int64 bytes,
+        out string? error) {
+        files = 0;
+        bytes = 0;
+        error = null;
+
+        foreach (string raw in verbose.split("\n")) {
+            string line = raw.strip();
+            if (line == "")
+                continue;
+            if (line.has_prefix("Archive:") || line.has_prefix("Zip file size:")
+                || line.contains(" bytes uncompressed,"))
+                continue;
+
+            string kind;
+            if (!token_at(line, 2, out kind) || kind != "unx") {
+                error = "invalid archive listing";
+                return false;
+            }
+            int64 size;
+            if (!parse_listing_size(line, 3, out size)) {
+                error = "invalid archive listing";
+                return false;
+            }
+            if (!check_listed_entry(line[0], size, ref files, ref bytes, out error))
+                return false;
+        }
+
         return true;
     }
 
@@ -340,19 +411,11 @@ public class PluginArchive : Object {
                     error = "invalid zip archive: %s".printf(stderr_text.strip());
                     return false;
                 }
-                if (!validate_zip_types(stdout_text, out error))
+                int listed_files;
+                int64 listed_bytes;
+                if (!parse_zip_listing(stdout_text, out listed_files, out listed_bytes,
+                    out error))
                     return false;
-
-                if (run(new string[] { "zipinfo", "-t", archive.get_path() },
-                    out stdout_text, out stderr_text, out status) && status == 0) {
-                    int64 bytes;
-                    if (zip_total_size(stdout_text, out bytes)
-                        && !is_within_limits(0, bytes)) {
-                        error = "archive expands to more than %s".printf(
-                            GLib.format_size(BUNDLE_MAX_BYTES));
-                        return false;
-                    }
-                }
 
                 if (!run(new string[] { "unzip", "-qq", "-o", archive.get_path(),
                     "-d", destination.get_path() }, out stdout_text, out stderr_text,
@@ -374,7 +437,10 @@ public class PluginArchive : Object {
                     error = "invalid archive: %s".printf(stderr_text.strip());
                     return false;
                 }
-                if (!validate_tar_types(stdout_text, out error))
+                int listed_files;
+                int64 listed_bytes;
+                if (!parse_tar_listing(stdout_text, out listed_files, out listed_bytes,
+                    out error))
                     return false;
 
                 if (!run(new string[] { "tar", "-xzf", archive.get_path(),

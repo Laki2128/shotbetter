@@ -125,6 +125,9 @@ public class Exporter : Object {
     private Cancellable cancellable;
     private bool replace_all = false;
     private bool aborted = false;
+    private bool queue_complete = false;
+    private bool completion_notified = false;
+    private int jobs_pending = 0;
     private ExportFormatParameters export_params;
 
     public Exporter(Gee.Collection<MediaSource> to_export, File? dir, Scaling scaling,
@@ -155,54 +158,62 @@ public class Exporter : Object {
         this.monitor = monitor;
         this.cancellable = cancellable ?? new Cancellable();
         
-        if (!process_queue())
-            export_completed();
+        process_queue();
+        queue_complete = true;
+        maybe_complete_export();
     }
     
     private void on_exported(BackgroundJob j) {
         ExportJob job = (ExportJob) j;
         
+        if (jobs_pending > 0)
+            jobs_pending--;
         completed_count++;
         
-        // because the monitor spins the event loop, and so it's possible this function will be
-        // re-entered, decide now if this is the last job
-        bool completed = completed_count == to_export.size;
+        if (aborted) {
+            maybe_complete_export();
+            return;
+        }
         
-        if (!aborted && job.err != null) {
+        if (job.err != null) {
             if (!error_callback(this, job.dest, to_export.size - completed_count, job.err)) {
                 aborted = true;
-                
-                if (!completed)
-                    return;
+                cancellable.cancel();
             }
         }
         
         if (!aborted && monitor != null) {
             if (!monitor(completed_count, to_export.size)) {
                 aborted = true;
-                
-                if (!completed)
-                    return;
+                cancellable.cancel();
             } else {
                 exported_files += job.dest;
             }
         }
         
-        if (completed)
-            export_completed();
+        maybe_complete_export();
     }
     
     private void on_export_cancelled(BackgroundJob j) {
-        if (++completed_count == to_export.size)
-            export_completed();
+        if (jobs_pending > 0)
+            jobs_pending--;
+        completed_count++;
+        maybe_complete_export();
+    }
+
+    private void maybe_complete_export() {
+        if (completion_notified || !queue_complete || jobs_pending > 0)
+            return;
+
+        completion_notified = true;
+        completion_callback(this);
     }
     
     public File[] get_exported_files() {
         return exported_files;
     }
     
-    private bool process_queue() {
-        int submitted = 0;
+    private void process_queue() {
         foreach (MediaSource source in to_export) {
             File? use_source_file = null;
             PhotoFileFormat real_export_format = PhotoFileFormat.get_system_default_format();
@@ -239,7 +250,7 @@ public class Exporter : Object {
                     if (!monitor(completed_count, to_export.size)) {
                         cancellable.cancel();
                         
-                        return false;
+                        return;
                     }
                 }
                 
@@ -275,7 +286,7 @@ public class Exporter : Object {
                         case Overwrite.CANCEL:
                             cancellable.cancel();
                             
-                            return false;
+                            return;
                         
                         case Overwrite.NO:
                         default:
@@ -284,7 +295,7 @@ public class Exporter : Object {
                                 if (!monitor(completed_count, to_export.size)) {
                                     cancellable.cancel();
                                     
-                                    return false;
+                                    return;
                                 }
                             }
                             
@@ -293,16 +304,10 @@ public class Exporter : Object {
                 }
             }
 
+            jobs_pending++;
             workers.enqueue(new ExportJob(this, source, dest, scaling, export_params.quality,
                 real_export_format, cancellable, export_params.mode == ExportFormatMode.UNMODIFIED));
-            submitted++;
         }
-        
-        return submitted > 0;
-    }
-    
-    private void export_completed() {
-        completion_callback(this);
     }
 }
 
@@ -311,6 +316,7 @@ public class ExporterUI {
     private Cancellable cancellable = new Cancellable();
     private ProgressDialog? progress_dialog = null;
     private Exporter.CompletionCallback? completion_callback = null;
+    private bool completed = false;
     
     public ExporterUI(Exporter exporter) {
         this.exporter = exporter;
@@ -318,15 +324,23 @@ public class ExporterUI {
     
     public void export(Exporter.CompletionCallback completion_callback) {
         this.completion_callback = completion_callback;
+        this.completed = false;
         
         AppWindow.get_instance().set_busy_cursor();
         
         progress_dialog = new ProgressDialog(AppWindow.get_instance(), _("Exporting"), cancellable);
+        progress_dialog.destroy.connect(() => {
+            progress_dialog = null;
+        });
         exporter.export(on_export_completed, on_export_failed, on_export_overwrite, cancellable,
             progress_dialog.monitor);
     }
     
     private void on_export_completed(Exporter exporter) {
+        if (completed)
+            return;
+
+        completed = true;
         if (progress_dialog != null) {
             progress_dialog.close();
             progress_dialog = null;

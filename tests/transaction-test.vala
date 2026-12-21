@@ -85,6 +85,25 @@ private int main(string[] args) {
         "new transaction begins after rollback");
     check(manager.commit() == Sqlite.OK && manager.depth == 0,
         "new transaction commits after depth reset");
+
+    // A failed outer COMMIT leaves the transaction open; keep the nesting
+    // depth so a following rollback can still close it.
+    check(db.exec("PRAGMA foreign_keys=ON") == Sqlite.OK, "foreign keys enabled");
+    check(db.exec("CREATE TABLE parent (id INTEGER PRIMARY KEY)") == Sqlite.OK,
+        "parent table created");
+    check(db.exec("CREATE TABLE child (parent_id INTEGER REFERENCES parent(id) "
+        + "DEFERRABLE INITIALLY DEFERRED)") == Sqlite.OK, "child table created");
+    check(manager.begin() == Sqlite.OK && manager.depth == 1,
+        "transaction with deferred violation begins");
+    check(insert_item(db, 10) == Sqlite.OK, "existing table insert succeeds");
+    check(db.exec("INSERT INTO child VALUES (999)") == Sqlite.OK,
+        "deferred foreign-key child insert succeeds");
+    int commit_res = manager.commit();
+    check(commit_res != Sqlite.OK && manager.depth == 1,
+        "failed commit keeps nesting depth");
+    check(manager.rollback() == Sqlite.OK && manager.depth == 0,
+        "rollback closes transaction after failed commit");
+
     check(manager.depth == 0, "depth is zero after all transactions");
 
     db = null;

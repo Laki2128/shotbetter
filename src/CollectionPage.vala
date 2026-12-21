@@ -856,10 +856,13 @@ public abstract class CollectionPage : MediaPage {
             get_view().get_selected_count());
 
         int64 time_shift;
-        bool keep_relativity, modify_originals;
-        if (dialog.execute(out time_shift, out keep_relativity, out modify_originals)) {
+        bool keep_relativity, modify_originals, set_absolute;
+        time_t absolute_time;
+        if (dialog.execute(out time_shift, out keep_relativity, out modify_originals,
+            out set_absolute, out absolute_time)) {
             AdjustDateTimePhotosCommand command = new AdjustDateTimePhotosCommand(
-                get_view().get_selected(), time_shift, keep_relativity, modify_originals);
+                get_view().get_selected(), time_shift, keep_relativity, modify_originals,
+                set_absolute, absolute_time);
             get_command_manager().execute(command);
         }
     }

@@ -26,6 +26,29 @@ public class ImportHygiene : Object {
         return date.format(pattern);
     }
 
+    public static bool is_safe_relative_import_path(string path) {
+        if (path == null || path == "")
+            return false;
+        if (path.has_prefix(Path.DIR_SEPARATOR_S) || path.contains("\\"))
+            return false;
+
+        string[] components = path.split(Path.DIR_SEPARATOR_S);
+        foreach (string component in components) {
+            if (component == "" || component == "." || component == "..")
+                return false;
+        }
+
+        return true;
+    }
+
+    public static string? safe_import_directory_pattern(string pattern, time_t tm) {
+        string baked = format_import_directory_pattern(pattern, tm);
+        if (!is_safe_relative_import_path(baked))
+            return null;
+
+        return baked;
+    }
+
     private static uint32 read_u32(uint8[] data, int offset) {
         return ((uint32) data[offset] << 24)
             | ((uint32) data[offset + 1] << 16)

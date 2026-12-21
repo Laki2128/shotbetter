@@ -2067,6 +2067,14 @@ public abstract class SinglePhotoPage : Page {
         saved_zoom_state = static_zoom_state;
         has_saved_zoom_state = true;
     }
+
+    protected bool is_zoom_state_saved() {
+        return has_saved_zoom_state;
+    }
+
+    protected void discard_saved_zoom_state() {
+        has_saved_zoom_state = false;
+    }
     
     protected virtual void restore_zoom_state() {
         if (!has_saved_zoom_state)

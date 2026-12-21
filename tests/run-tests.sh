@@ -296,6 +296,24 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling batch 1 state-safety tests with $("$VALAC" --version | awk '{print $2}') ..."
+BATCH1_LOG="$BUILD_DIR/batch1-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    --pkg sqlite3 \
+    -o "$BUILD_DIR/batch1-logic-test" \
+    "$ROOT/tests/batch1-logic-test.vala" \
+    "$ROOT/src/util/SettingsRules.vala" \
+    "$ROOT/src/util/DateAdjust.vala" \
+    "$ROOT/src/util/PanGeometry.vala" \
+    "$ROOT/src/db/SchemaUpgrade.vala" \
+    "$ROOT/src/db/WalCheckpoint.vala" \
+    "$ROOT/src/analysis/OcrResultPolicy.vala" >"$BATCH1_LOG" 2>&1; then
+    cat "$BATCH1_LOG" >&2
+    echo "Batch 1 test compilation failed." >&2
+    exit 1
+fi
+
 echo "Compiling search query tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
 SEARCH_QUERY_LOG="$BUILD_DIR/search-query-compile.log"
 if ! "$VALAC" \
@@ -349,4 +367,5 @@ run_test "$BUILD_DIR/analysis-generation-test"
 run_test "$BUILD_DIR/sorted-list-test"
 run_test "$BUILD_DIR/util-correctness-test"
 run_test "$BUILD_DIR/transaction-test"
+run_test "$BUILD_DIR/batch1-logic-test"
 run_test "$BUILD_DIR/search-query-test"
