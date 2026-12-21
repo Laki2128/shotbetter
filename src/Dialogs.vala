@@ -1798,6 +1798,157 @@ public class WelcomeDialog : Gtk.Dialog {
     }
 }
 
+// Shared scan controls for the Faces, Photo Content Search and OCR preference
+// sections.  Section-specific widgets (grouping controls, OCR engine summary
+// and engine actions) stay with their callers.
+private class AnalysisScanPanel {
+    public delegate bool BoolFunc();
+    public delegate void VoidFunc();
+
+    public Gtk.ProgressBar progress;
+    public Gtk.Label status;
+    public Gtk.Button scan_button;
+    public Gtk.Button pause_button;
+    public Gtk.Button delete_button;
+
+    private BoolFunc can_scan;
+    private BoolFunc is_active;
+    private BoolFunc is_paused;
+    private BoolFunc confirm_and_delete;
+    private VoidFunc toggle_pause;
+    private VoidFunc scan_action;
+    private VoidFunc update_extra;
+    private string idle_text;
+    private string paused_text;
+    private string deleted_text;
+    private string disabled_tooltip;
+
+    public AnalysisScanPanel(Gtk.VBox page, Gtk.Widget? before_progress,
+        string idle_text, string paused_text, string deleted_text,
+        string disabled_tooltip, string delete_label, bool wrap_status) {
+        this.idle_text = idle_text;
+        this.paused_text = paused_text;
+        this.deleted_text = deleted_text;
+        this.disabled_tooltip = disabled_tooltip;
+
+        scan_button = new Gtk.Button.with_mnemonic(_("_Scan Existing Library"));
+        scan_button.clicked.connect(on_scan_clicked);
+        page.pack_start(scan_button, false, false, 4);
+
+        if (before_progress != null)
+            page.pack_start(before_progress, false, false, 0);
+
+        Gtk.Label progress_heading = new Gtk.Label(_("Scan progress"));
+        progress_heading.set_alignment(0, 0.5f);
+        page.pack_start(progress_heading, false, false, 8);
+
+        Gtk.HBox progress_row = new Gtk.HBox(false, 6);
+        progress = new Gtk.ProgressBar();
+        progress.set_fraction(0.0);
+        progress_row.pack_start(progress, true, true, 0);
+
+        pause_button = new Gtk.Button.with_mnemonic(_("_Pause"));
+        pause_button.clicked.connect(on_pause_clicked);
+        progress_row.pack_start(pause_button, false, false, 0);
+        page.pack_start(progress_row, false, false, 0);
+
+        status = new Gtk.Label(idle_text);
+        status.set_alignment(0, 0.5f);
+        status.set_line_wrap(wrap_status);
+        page.pack_start(status, false, false, 0);
+
+        delete_button = new Gtk.Button.with_mnemonic(delete_label);
+        delete_button.clicked.connect(on_delete_clicked);
+        page.pack_start(delete_button, false, false, 12);
+    }
+
+    public void set_actions(BoolFunc can_scan, BoolFunc is_active, BoolFunc is_paused,
+        VoidFunc toggle_pause, VoidFunc scan_action, BoolFunc confirm_and_delete) {
+        this.can_scan = can_scan;
+        this.is_active = is_active;
+        this.is_paused = is_paused;
+        this.toggle_pause = toggle_pause;
+        this.scan_action = scan_action;
+        this.confirm_and_delete = confirm_and_delete;
+    }
+
+    public void set_update_extra(VoidFunc update_extra) {
+        this.update_extra = update_extra;
+    }
+
+    public void update_controls() {
+        if (scan_button == null)
+            return;
+
+        bool available = can_scan != null && can_scan();
+        bool active = is_active != null && is_active();
+
+        scan_button.set_sensitive(available);
+        scan_button.set_tooltip_text(available ? null : disabled_tooltip);
+        pause_button.set_sensitive(active);
+        pause_button.set_label((is_paused != null && is_paused()) ? _("_Resume") : _("_Pause"));
+
+        if (!active && progress.get_fraction() <= 0.0)
+            status.set_text(idle_text);
+
+        if (update_extra != null)
+            update_extra();
+    }
+
+    public void show_started(string text) {
+        progress.set_fraction(0.0);
+        status.set_text(text);
+        update_controls();
+    }
+
+    public void show_progress(int completed, int total, string text) {
+        if (total > 0)
+            progress.set_fraction((double) completed / (double) total);
+        status.set_text(text);
+        update_controls();
+    }
+
+    public void show_finished(string text) {
+        progress.set_fraction(1.0);
+        status.set_text(text);
+        update_controls();
+    }
+
+    public void show_paused(bool paused, string text) {
+        update_controls();
+
+        if (paused)
+            status.set_text(text);
+    }
+
+    public void show_deleted(string text) {
+        progress.set_fraction(0.0);
+        update_controls();
+        status.set_text(text);
+    }
+
+    private void on_scan_clicked() {
+        if (scan_action != null)
+            scan_action();
+        update_controls();
+    }
+
+    private void on_pause_clicked() {
+        if (toggle_pause != null)
+            toggle_pause();
+        update_controls();
+    }
+
+    private void on_delete_clicked() {
+        if (confirm_and_delete == null || !confirm_and_delete())
+            return;
+
+        progress.set_fraction(0.0);
+        update_controls();
+        status.set_text(deleted_text);
+    }
+}
+
 public class PreferencesDialog {
     private class PathFormat {
         public PathFormat(string name, string? pattern) {
@@ -1833,22 +1984,10 @@ public class PreferencesDialog {
     private Gtk.Button blocked_folders_remove;
     private Plugins.ManifestWidgetMediator plugins_mediator = new Plugins.ManifestWidgetMediator();
     private Gtk.Notebook notebook;
-    private Gtk.ProgressBar face_progress;
-    private Gtk.Label face_status;
-    private Gtk.Button face_scan_button;
-    private Gtk.Button face_pause_button;
-    private Gtk.Button face_delete_button;
-    private Gtk.ProgressBar label_progress;
-    private Gtk.Label label_status;
-    private Gtk.Button label_scan_button;
-    private Gtk.Button label_pause_button;
-    private Gtk.Button label_delete_button;
-    private Gtk.ProgressBar ocr_progress;
-    private Gtk.Label ocr_status;
+    private AnalysisScanPanel face_panel;
+    private AnalysisScanPanel label_panel;
+    private AnalysisScanPanel ocr_panel;
     private Gtk.Label ocr_engine;
-    private Gtk.Button ocr_scan_button;
-    private Gtk.Button ocr_pause_button;
-    private Gtk.Button ocr_delete_button;
     private Gtk.Button ocr_rescan_button;
     private Gtk.Button ocr_delete_engine_button;
     private Gtk.ListStore sidebar_order_store;
@@ -2063,63 +2202,51 @@ public class PreferencesDialog {
         
         page.pack_start(grouping, false, false, 4);
         
-        face_scan_button = new Gtk.Button.with_mnemonic(_("_Scan Existing Library"));
-        face_scan_button.clicked.connect(on_scan_existing_faces);
-        page.pack_start(face_scan_button, false, false, 4);
-        
-        Gtk.Label progress_heading = new Gtk.Label(_("Scan progress"));
-        progress_heading.set_alignment(0, 0.5f);
-        page.pack_start(progress_heading, false, false, 8);
-        
-        Gtk.HBox progress_row = new Gtk.HBox(false, 6);
-        face_progress = new Gtk.ProgressBar();
-        face_progress.set_fraction(0.0);
-        progress_row.pack_start(face_progress, true, true, 0);
-        
-        face_pause_button = new Gtk.Button.with_mnemonic(_("_Pause"));
-        face_pause_button.clicked.connect(on_toggle_face_pause);
-        progress_row.pack_start(face_pause_button, false, false, 0);
-        page.pack_start(progress_row, false, false, 0);
-        
-        face_status = new Gtk.Label(_("No face scan running."));
-        face_status.set_alignment(0, 0.5f);
-        page.pack_start(face_status, false, false, 0);
-        
-        face_delete_button = new Gtk.Button.with_mnemonic(_("Delete All Face _Data"));
-        face_delete_button.clicked.connect(on_delete_face_data);
-        page.pack_start(face_delete_button, false, false, 12);
-        
+        face_panel = new AnalysisScanPanel(page, null,
+            _("No face scan running."), _("Face analysis paused."),
+            _("Face data deleted."),
+            _("Enable Face Analysis in Plugins to scan photos."),
+            _("Delete All Face _Data"), false);
         face_settings_widget = page;
         
         Analysis.FaceIndexer indexer = Analysis.FaceIndexer.get_instance();
-        indexer.started.connect(on_face_scan_started);
-        indexer.progress.connect(on_face_scan_progress);
-        indexer.finished.connect(on_face_scan_finished);
-        indexer.paused_changed.connect(on_face_scan_paused_changed);
+        face_panel.set_actions(
+            () => (Analysis.get_capabilities()
+                & Spit.MediaAnalysis.Capabilities.FACES) != 0,
+            () => indexer.is_active(),
+            () => indexer.is_paused(),
+            () => {
+                if (indexer.is_paused())
+                    indexer.resume();
+                else
+                    indexer.pause();
+            },
+            () => indexer.scan_existing_library(),
+            () => {
+                if (!Dialogs.confirm_delete_face_data())
+                    return false;
+                indexer.delete_all_face_data();
+                return true;
+            });
+        indexer.started.connect((total) => face_panel.show_started(
+            ngettext("Analysing %d photo...", "Analysing %d photos...",
+                total).printf(total)));
+        indexer.progress.connect((completed, total) => face_panel.show_progress(
+            completed, total, ngettext("Analysed %d of %d photo.",
+                "Analysed %d of %d photos.", total).printf(completed, total)));
+        indexer.finished.connect((total) => face_panel.show_finished(
+            _("Face analysis finished.")));
+        indexer.paused_changed.connect((paused) => face_panel.show_paused(
+            paused, _("Face analysis paused.")));
         Plugins.Notifier.get_instance().pluggable_activation.connect(
             on_face_pluggable_activation);
         
         page.show_all();
-        update_face_controls();
+        face_panel.update_controls();
     }
     
     private void update_face_controls() {
-        if (face_scan_button == null)
-            return;
-        
-        bool has_faces = (Analysis.get_capabilities()
-            & Spit.MediaAnalysis.Capabilities.FACES) != 0;
-        Analysis.FaceIndexer indexer = Analysis.FaceIndexer.get_instance();
-        bool active = indexer.is_active();
-        
-        face_scan_button.set_sensitive(has_faces);
-        face_scan_button.set_tooltip_text(has_faces ? null
-            : _("Enable Face Analysis in Plugins to scan photos."));
-        face_pause_button.set_sensitive(active);
-        face_pause_button.set_label(indexer.is_paused() ? _("_Resume") : _("_Pause"));
-        
-        if (!active && face_progress.get_fraction() <= 0.0)
-            face_status.set_text(_("No face scan running."));
+        face_panel.update_controls();
     }
     
     private void on_face_pluggable_activation(Spit.Pluggable pluggable, bool enabled) {
@@ -2139,59 +2266,6 @@ public class PreferencesDialog {
         Config.get_instance().set_people_unnamed_merge_threshold(spin.get_value());
     }
     
-    private void on_scan_existing_faces() {
-        Analysis.FaceIndexer.get_instance().scan_existing_library();
-        update_face_controls();
-    }
-    
-    private void on_toggle_face_pause() {
-        Analysis.FaceIndexer indexer = Analysis.FaceIndexer.get_instance();
-        if (indexer.is_paused())
-            indexer.resume();
-        else
-            indexer.pause();
-        
-        update_face_controls();
-    }
-    
-    private void on_delete_face_data() {
-        if (!Dialogs.confirm_delete_face_data())
-            return;
-        
-        Analysis.FaceIndexer.get_instance().delete_all_face_data();
-        face_progress.set_fraction(0.0);
-        update_face_controls();
-        face_status.set_text(_("Face data deleted."));
-    }
-    
-    private void on_face_scan_started(int total) {
-        face_progress.set_fraction(0.0);
-        face_status.set_text(ngettext("Analysing %d photo...", "Analysing %d photos...",
-            total).printf(total));
-        update_face_controls();
-    }
-    
-    private void on_face_scan_progress(int completed, int total) {
-        if (total > 0)
-            face_progress.set_fraction((double) completed / (double) total);
-        face_status.set_text(ngettext("Analysed %d of %d photo.",
-            "Analysed %d of %d photos.", total).printf(completed, total));
-        update_face_controls();
-    }
-    
-    private void on_face_scan_finished(int total) {
-        face_progress.set_fraction(1.0);
-        face_status.set_text(_("Face analysis finished."));
-        update_face_controls();
-    }
-    
-    private void on_face_scan_paused_changed(bool paused) {
-        update_face_controls();
-        
-        if (paused)
-            face_status.set_text(_("Face analysis paused."));
-    }
-    
     private void setup_content_search_section() {
         Gtk.VBox page = new Gtk.VBox(false, 8);
         page.set_border_width(12);
@@ -2204,134 +2278,68 @@ public class PreferencesDialog {
             "embeddings are never uploaded.  Enable Label Analysis in Plugins to use it."));
         page.pack_start(note, false, false, 0);
         
-        label_scan_button = new Gtk.Button.with_mnemonic(_("_Scan Existing Library"));
-        label_scan_button.clicked.connect(on_scan_existing_labels);
-        page.pack_start(label_scan_button, false, false, 4);
-        
-        Gtk.Label progress_heading = new Gtk.Label(_("Scan progress"));
-        progress_heading.set_alignment(0, 0.5f);
-        page.pack_start(progress_heading, false, false, 8);
-        
-        Gtk.HBox progress_row = new Gtk.HBox(false, 6);
-        label_progress = new Gtk.ProgressBar();
-        label_progress.set_fraction(0.0);
-        progress_row.pack_start(label_progress, true, true, 0);
-        
-        label_pause_button = new Gtk.Button.with_mnemonic(_("_Pause"));
-        label_pause_button.clicked.connect(on_toggle_label_pause);
-        progress_row.pack_start(label_pause_button, false, false, 0);
-        page.pack_start(progress_row, false, false, 0);
-        
-        label_status = new Gtk.Label(_("No content search running."));
-        label_status.set_alignment(0, 0.5f);
-        page.pack_start(label_status, false, false, 0);
-        
-        label_delete_button = new Gtk.Button.with_mnemonic(
-            _("Delete All Content-Search _Data"));
-        label_delete_button.clicked.connect(on_delete_label_data);
-        page.pack_start(label_delete_button, false, false, 12);
-        
+        label_panel = new AnalysisScanPanel(page, null,
+            _("No content search running."), _("Content-search indexing paused."),
+            _("Content-search data deleted."),
+            _("Enable Label Analysis in Plugins to scan photos."),
+            _("Delete All Content-Search _Data"), false);
         label_settings_widget = page;
         
         Analysis.LabelIndexer indexer = Analysis.LabelIndexer.get_instance();
-        indexer.started.connect(on_label_scan_started);
-        indexer.progress.connect(on_label_scan_progress);
-        indexer.finished.connect(on_label_scan_finished);
-        indexer.paused_changed.connect(on_label_scan_paused_changed);
+        label_panel.set_actions(
+            () => (Analysis.get_capabilities()
+                & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
+                | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0,
+            () => indexer.is_active(),
+            () => indexer.is_paused(),
+            () => {
+                if (indexer.is_paused())
+                    indexer.resume();
+                else
+                    indexer.pause();
+            },
+            () => indexer.scan_existing_library(),
+            () => {
+                if (!Dialogs.confirm_delete_content_search_data())
+                    return false;
+                indexer.delete_all_content_data();
+                return true;
+            });
+        indexer.started.connect((total) => label_panel.show_started(
+            ngettext("Analysing %d photo...", "Analysing %d photos...",
+                total).printf(total)));
+        indexer.progress.connect((completed, total) => label_panel.show_progress(
+            completed, total, ngettext("Analysed %d of %d photo.",
+                "Analysed %d of %d photos.", total).printf(completed, total)));
+        indexer.finished.connect((total) => {
+            Analysis.LabelIndexSummary summary = indexer.get_index_summary();
+            if (summary.eligible > 0 && summary.failed > 0) {
+                label_panel.show_finished(
+                    _("Analysed %d of %d photos; %d could not be analysed.").printf(
+                        summary.analysed, summary.eligible, summary.failed));
+            } else if (summary.eligible > 0 && summary.unattempted > 0) {
+                label_panel.show_finished(
+                    _("Analysed %d of %d photos.").printf(
+                        summary.analysed, summary.eligible));
+            } else {
+                label_panel.show_finished(_("Content-search indexing finished."));
+            }
+        });
+        indexer.paused_changed.connect((paused) => label_panel.show_paused(
+            paused, _("Content-search indexing paused.")));
         Plugins.Notifier.get_instance().pluggable_activation.connect(
             on_label_pluggable_activation);
         
         page.show_all();
-        update_label_controls();
+        label_panel.update_controls();
     }
     
     private void update_label_controls() {
-        if (label_scan_button == null)
-            return;
-        
-        bool has_labels = (Analysis.get_capabilities()
-            & (Spit.MediaAnalysis.Capabilities.OBJECT_LABELS
-            | Spit.MediaAnalysis.Capabilities.SCENE_LABELS)) != 0;
-        Analysis.LabelIndexer indexer = Analysis.LabelIndexer.get_instance();
-        bool active = indexer.is_active();
-        
-        label_scan_button.set_sensitive(has_labels);
-        label_scan_button.set_tooltip_text(has_labels ? null
-            : _("Enable Label Analysis in Plugins to scan photos."));
-        label_pause_button.set_sensitive(active);
-        label_pause_button.set_label(indexer.is_paused() ? _("_Resume") : _("_Pause"));
-        
-        if (!active && label_progress.get_fraction() <= 0.0)
-            label_status.set_text(_("No content search running."));
+        label_panel.update_controls();
     }
     
     private void on_label_pluggable_activation(Spit.Pluggable pluggable, bool enabled) {
         update_label_controls();
-    }
-    
-    private void on_scan_existing_labels() {
-        Analysis.LabelIndexer.get_instance().scan_existing_library();
-        update_label_controls();
-    }
-    
-    private void on_toggle_label_pause() {
-        Analysis.LabelIndexer indexer = Analysis.LabelIndexer.get_instance();
-        if (indexer.is_paused())
-            indexer.resume();
-        else
-            indexer.pause();
-        
-        update_label_controls();
-    }
-    
-    private void on_delete_label_data() {
-        if (!Dialogs.confirm_delete_content_search_data())
-            return;
-        
-        Analysis.LabelIndexer.get_instance().delete_all_content_data();
-        label_progress.set_fraction(0.0);
-        update_label_controls();
-        label_status.set_text(_("Content-search data deleted."));
-    }
-    
-    private void on_label_scan_started(int total) {
-        label_progress.set_fraction(0.0);
-        label_status.set_text(ngettext("Analysing %d photo...", "Analysing %d photos...",
-            total).printf(total));
-        update_label_controls();
-    }
-    
-    private void on_label_scan_progress(int completed, int total) {
-        if (total > 0)
-            label_progress.set_fraction((double) completed / (double) total);
-        label_status.set_text(ngettext("Analysed %d of %d photo.",
-            "Analysed %d of %d photos.", total).printf(completed, total));
-        update_label_controls();
-    }
-    
-    private void on_label_scan_finished(int total) {
-        label_progress.set_fraction(1.0);
-        Analysis.LabelIndexSummary summary =
-            Analysis.LabelIndexer.get_instance().get_index_summary();
-        if (summary.eligible > 0 && summary.failed > 0) {
-            label_status.set_text(
-                _("Analysed %d of %d photos; %d could not be analysed.").printf(
-                    summary.analysed, summary.eligible, summary.failed));
-        } else if (summary.eligible > 0 && summary.unattempted > 0) {
-            label_status.set_text(
-                _("Analysed %d of %d photos.").printf(
-                    summary.analysed, summary.eligible));
-        } else {
-            label_status.set_text(_("Content-search indexing finished."));
-        }
-        update_label_controls();
-    }
-    
-    private void on_label_scan_paused_changed(bool paused) {
-        update_label_controls();
-        
-        if (paused)
-            label_status.set_text(_("Content-search indexing paused."));
     }
     
     private void setup_ocr_section() {
@@ -2373,10 +2381,6 @@ public class PreferencesDialog {
         });
         page.pack_start(screenshot_check, false, false, 0);
         
-        ocr_scan_button = new Gtk.Button.with_mnemonic(_("_Scan Existing Library"));
-        ocr_scan_button.clicked.connect(on_scan_existing_ocr);
-        page.pack_start(ocr_scan_button, false, false, 4);
-        
         Gtk.HBox engine_actions = new Gtk.HBox(false, 6);
         ocr_rescan_button = new Gtk.Button.with_mnemonic(_("_Rescan This Engine"));
         ocr_rescan_button.clicked.connect(on_rescan_ocr_engine);
@@ -2385,117 +2389,86 @@ public class PreferencesDialog {
             _("Delete This Engine's Data"));
         ocr_delete_engine_button.clicked.connect(on_delete_ocr_engine_data);
         engine_actions.pack_start(ocr_delete_engine_button, false, false, 0);
-        page.pack_start(engine_actions, false, false, 0);
         
-        Gtk.Label progress_heading = new Gtk.Label(_("Scan progress"));
-        progress_heading.set_alignment(0, 0.5f);
-        page.pack_start(progress_heading, false, false, 8);
-        
-        Gtk.HBox progress_row = new Gtk.HBox(false, 6);
-        ocr_progress = new Gtk.ProgressBar();
-        ocr_progress.set_fraction(0.0);
-        progress_row.pack_start(ocr_progress, true, true, 0);
-        
-        ocr_pause_button = new Gtk.Button.with_mnemonic(_("_Pause"));
-        ocr_pause_button.clicked.connect(on_toggle_ocr_pause);
-        progress_row.pack_start(ocr_pause_button, false, false, 0);
-        page.pack_start(progress_row, false, false, 0);
-        
-        ocr_status = new Gtk.Label(_("No OCR scan running."));
-        ocr_status.set_alignment(0, 0.5f);
-        ocr_status.set_line_wrap(true);
-        page.pack_start(ocr_status, false, false, 0);
-        
-        ocr_delete_button = new Gtk.Button.with_mnemonic(_("Delete All OCR _Data"));
-        ocr_delete_button.clicked.connect(on_delete_ocr_data);
-        page.pack_start(ocr_delete_button, false, false, 12);
-        
+        ocr_panel = new AnalysisScanPanel(page, engine_actions,
+            _("No OCR scan running."), _("OCR indexing paused."),
+            _("OCR data deleted."),
+            _("Enable an OCR plugin in Plugins to scan photos."),
+            _("Delete All OCR _Data"), true);
         ocr_settings_widget = page;
         
         Analysis.OcrIndexer indexer = Analysis.OcrIndexer.get_instance();
-        indexer.started.connect(on_ocr_scan_started);
-        indexer.progress.connect(on_ocr_scan_progress);
-        indexer.finished.connect(on_ocr_scan_finished);
-        indexer.paused_changed.connect(on_ocr_scan_paused_changed);
+        ocr_panel.set_actions(
+            () => indexer.get_active_descriptor() != null,
+            () => indexer.is_active(),
+            () => indexer.is_paused(),
+            () => {
+                if (indexer.is_paused())
+                    indexer.resume();
+                else
+                    indexer.pause();
+            },
+            () => indexer.scan_existing_library(),
+            () => {
+                if (!Dialogs.confirm_delete_ocr_data())
+                    return false;
+                indexer.delete_all_ocr_data();
+                return true;
+            });
+        ocr_panel.set_update_extra(() => {
+            Spit.MediaAnalysis.Descriptor? descriptor = indexer.get_active_descriptor();
+            bool has_ocr = descriptor != null;
+            bool active = indexer.is_active();
+            string? engine_key = indexer.get_active_engine_key();
+            
+            if (descriptor == null) {
+                ocr_engine.set_text(_("No OCR engine is enabled."));
+            } else {
+                int indexed = (engine_key != null) ? OcrScanTable.get_instance().count(
+                    engine_key) : 0;
+                ocr_engine.set_text(
+                    _("Active engine: %s (%s)\nIndexed photos: %d, failures: %d").printf(
+                    descriptor.get_pluggable_name(),
+                    (engine_key != null) ? engine_key : _("no engine key"),
+                    indexed, indexer.get_failed_count()));
+            }
+            
+            ocr_rescan_button.set_sensitive(has_ocr && !active);
+            ocr_delete_engine_button.set_sensitive(has_ocr && engine_key != null
+                && !active && OcrScanTable.get_instance().count(engine_key) > 0);
+            
+            bool has_data = OcrScanTable.get_instance().count() > 0
+                || OcrLineTable.get_instance().has_any();
+            ocr_panel.delete_button.set_sensitive(has_data);
+        });
+        indexer.started.connect((total) => ocr_panel.show_started(
+            ngettext("Recognizing text in %d photo...",
+                "Recognizing text in %d photos...", total).printf(total)));
+        indexer.progress.connect((completed, total) => ocr_panel.show_progress(
+            completed, total, ngettext("Recognized %d of %d photo.",
+                "Recognized %d of %d photos.", total).printf(completed, total)));
+        indexer.finished.connect((total) => ocr_panel.show_finished(
+            _("OCR indexing finished.")));
+        indexer.paused_changed.connect((paused) => ocr_panel.show_paused(
+            paused, _("OCR indexing paused.")));
         Plugins.Notifier.get_instance().pluggable_activation.connect(
             on_ocr_pluggable_activation);
         
         page.show_all();
-        update_ocr_controls();
+        ocr_panel.update_controls();
     }
     
     private void update_ocr_controls() {
-        if (ocr_scan_button == null)
-            return;
-        
-        Analysis.OcrIndexer indexer = Analysis.OcrIndexer.get_instance();
-        Spit.MediaAnalysis.Descriptor? descriptor = indexer.get_active_descriptor();
-        bool has_ocr = descriptor != null;
-        bool active = indexer.is_active();
-        
-        string? engine_key = indexer.get_active_engine_key();
-        if (descriptor == null) {
-            ocr_engine.set_text(_("No OCR engine is enabled."));
-        } else {
-            int indexed = (engine_key != null) ? OcrScanTable.get_instance().count(
-                engine_key) : 0;
-            ocr_engine.set_text(
-                _("Active engine: %s (%s)\nIndexed photos: %d, failures: %d").printf(
-                descriptor.get_pluggable_name(),
-                (engine_key != null) ? engine_key : _("no engine key"),
-                indexed, indexer.get_failed_count()));
-        }
-        
-        ocr_scan_button.set_sensitive(has_ocr);
-        ocr_scan_button.set_tooltip_text(has_ocr ? null
-            : _("Enable an OCR plugin in Plugins to scan photos."));
-        ocr_pause_button.set_sensitive(active);
-        ocr_pause_button.set_label(indexer.is_paused() ? _("_Resume") : _("_Pause"));
-        
-        ocr_rescan_button.set_sensitive(has_ocr && !active);
-        ocr_delete_engine_button.set_sensitive(has_ocr && engine_key != null
-            && !indexer.is_active() && OcrScanTable.get_instance().count(engine_key) > 0);
-        
-        bool has_data = OcrScanTable.get_instance().count() > 0
-            || OcrLineTable.get_instance().has_any();
-        ocr_delete_button.set_sensitive(has_data);
-        
-        if (!active && ocr_progress.get_fraction() <= 0.0)
-            ocr_status.set_text(_("No OCR scan running."));
+        ocr_panel.update_controls();
     }
     
     private void on_ocr_pluggable_activation(Spit.Pluggable pluggable, bool enabled) {
         update_ocr_controls();
     }
     
-    private void on_scan_existing_ocr() {
-        Analysis.OcrIndexer.get_instance().scan_existing_library();
-        update_ocr_controls();
-    }
-    
-    private void on_toggle_ocr_pause() {
-        Analysis.OcrIndexer indexer = Analysis.OcrIndexer.get_instance();
-        if (indexer.is_paused())
-            indexer.resume();
-        else
-            indexer.pause();
-        
-        update_ocr_controls();
-    }
-    
-    private void on_delete_ocr_data() {
-        if (!Dialogs.confirm_delete_ocr_data())
-            return;
-        
-        Analysis.OcrIndexer.get_instance().delete_all_ocr_data();
-        ocr_progress.set_fraction(0.0);
-        update_ocr_controls();
-        ocr_status.set_text(_("OCR data deleted."));
-    }
-    
     private void on_rescan_ocr_engine() {
         Analysis.OcrIndexer.get_instance().rescan_active_engine();
-        update_ocr_controls();
+        ocr_panel.update_controls();
     }
     
     private void on_delete_ocr_engine_data() {
@@ -2508,37 +2481,7 @@ public class PreferencesDialog {
             return;
         
         indexer.delete_engine_data(engine_key);
-        ocr_progress.set_fraction(0.0);
-        update_ocr_controls();
-        ocr_status.set_text(_("Data for the active OCR engine was deleted."));
-    }
-    
-    private void on_ocr_scan_started(int total) {
-        ocr_progress.set_fraction(0.0);
-        update_ocr_controls();
-        ocr_status.set_text(ngettext("Recognizing text in %d photo...",
-            "Recognizing text in %d photos...", total).printf(total));
-    }
-    
-    private void on_ocr_scan_progress(int completed, int total) {
-        if (total > 0)
-            ocr_progress.set_fraction((double) completed / (double) total);
-        update_ocr_controls();
-        ocr_status.set_text(ngettext("Recognized %d of %d photo.",
-            "Recognized %d of %d photos.", total).printf(completed, total));
-    }
-    
-    private void on_ocr_scan_finished(int total) {
-        ocr_progress.set_fraction(1.0);
-        update_ocr_controls();
-        ocr_status.set_text(_("OCR indexing finished."));
-    }
-    
-    private void on_ocr_scan_paused_changed(bool paused) {
-        update_ocr_controls();
-        
-        if (paused)
-            ocr_status.set_text(_("OCR indexing paused."));
+        ocr_panel.show_deleted(_("Data for the active OCR engine was deleted."));
     }
     
     private bool has_analysis_settings(Spit.Pluggable pluggable) {
