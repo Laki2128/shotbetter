@@ -248,15 +248,37 @@ public class StoreDialog : Gtk.Dialog {
         reload_local_state();
     }
 
+    private void begin_progress(string message) {
+        set_busy(true);
+        status_label.set_text(message);
+        progress_bar.set_text(message);
+        start_progress_pulse();
+    }
+
+    private void finish_status(string message) {
+        set_busy(false);
+        status_label.set_text(message);
+    }
+
+    private void show_error_message(string message) {
+        Gtk.MessageDialog dialog = new Gtk.MessageDialog(this, Gtk.DialogFlags.MODAL,
+            Gtk.MessageType.ERROR, Gtk.ButtonsType.CLOSE, message);
+        dialog.run();
+        dialog.destroy();
+    }
+
+    private void show_warning_message(string message) {
+        Gtk.MessageDialog dialog = new Gtk.MessageDialog(this, Gtk.DialogFlags.MODAL,
+            Gtk.MessageType.WARNING, Gtk.ButtonsType.CLOSE, message);
+        dialog.run();
+        dialog.destroy();
+    }
+
     private void on_refresh_clicked() {
         if (busy)
             return;
 
-        set_busy(true);
-        string message = _("Loading the plugin catalogue from the Internet...");
-        status_label.set_text(message);
-        progress_bar.set_text(message);
-        start_progress_pulse();
+        begin_progress(_("Loading the plugin catalogue from the Internet..."));
         client.fetch_index();
     }
 
@@ -264,8 +286,7 @@ public class StoreDialog : Gtk.Dialog {
         if (closing)
             return;
         if (error != null) {
-            set_busy(false);
-            status_label.set_text(index == null
+            finish_status(index == null
                 ? _("Unable to load the plugin store: %s").printf(error)
                 : _("Unable to reload the plugin catalogue: %s").printf(error));
             update_buttons();
@@ -273,8 +294,7 @@ public class StoreDialog : Gtk.Dialog {
         }
 
         if (store_index == null) {
-            set_busy(false);
-            status_label.set_text(_("The plugin store returned no data."));
+            finish_status(_("The plugin store returned no data."));
             update_buttons();
             return;
         }
@@ -758,12 +778,9 @@ public class StoreDialog : Gtk.Dialog {
             return;
         if (plugin.min_app_version != null
             && StoreVersion.compare(plugin.min_app_version, _VERSION) > 0) {
-            Gtk.MessageDialog dialog = new Gtk.MessageDialog(this, Gtk.DialogFlags.MODAL,
-                Gtk.MessageType.WARNING, Gtk.ButtonsType.CLOSE,
+            show_warning_message(
                 _("This plugin requires Shotbetter %s or newer.").printf(
                     plugin.min_app_version));
-            dialog.run();
-            dialog.destroy();
             return;
         }
 
@@ -776,13 +793,10 @@ public class StoreDialog : Gtk.Dialog {
         if (variant.runtime != null && index != null) {
             StoreRuntime? runtime = index.get_runtime(variant.runtime);
             if (runtime != null && runtime.arch != StoreClient.current_arch()) {
-                Gtk.MessageDialog dialog = new Gtk.MessageDialog(this, Gtk.DialogFlags.MODAL,
-                    Gtk.MessageType.WARNING, Gtk.ButtonsType.CLOSE,
+                show_warning_message(
                     _("The self-contained download is for %s, but this computer is %s. "
                       + "Choose the lean download or install the system libraries."
                       ).printf(runtime.arch, StoreClient.current_arch()));
-                dialog.run();
-                dialog.destroy();
                 return;
             }
         }
@@ -803,13 +817,10 @@ public class StoreDialog : Gtk.Dialog {
             }
 
             if (missing.len > 0) {
-                Gtk.MessageDialog dialog = new Gtk.MessageDialog(this, Gtk.DialogFlags.MODAL,
-                    Gtk.MessageType.WARNING, Gtk.ButtonsType.CLOSE,
+                show_warning_message(
                     _("The selected download needs additional software: %s.\n\n"
                       + "Choose the self-contained download instead, or install the "
                       + "missing packages and try again.").printf(missing.str));
-                dialog.run();
-                dialog.destroy();
                 return;
             }
         }
@@ -840,11 +851,7 @@ public class StoreDialog : Gtk.Dialog {
             return;
 
         pending_archive = archive;
-        set_busy(true);
-        string message = _("Inspecting %s...").printf(archive.get_basename());
-        status_label.set_text(message);
-        progress_bar.set_text(message);
-        start_progress_pulse();
+        begin_progress(_("Inspecting %s...").printf(archive.get_basename()));
         client.inspect_local(archive);
     }
 
@@ -854,11 +861,9 @@ public class StoreDialog : Gtk.Dialog {
         set_busy(false);
         if (info == null || pending_archive == null) {
             pending_archive = null;
-            Gtk.MessageDialog dialog = new Gtk.MessageDialog(this, Gtk.DialogFlags.MODAL,
-                Gtk.MessageType.ERROR, Gtk.ButtonsType.CLOSE,
-                _("Unable to install the selected bundle:\n%s").printf(error ?? _("invalid bundle")));
-            dialog.run();
-            dialog.destroy();
+            show_error_message(
+                _("Unable to install the selected bundle:\n%s").printf(
+                    error ?? _("invalid bundle")));
             return;
         }
 
@@ -888,11 +893,7 @@ public class StoreDialog : Gtk.Dialog {
             return;
         }
 
-        set_busy(true);
-        string message = _("Installing %s...").printf(info.name);
-        status_label.set_text(message);
-        progress_bar.set_text(message);
-        start_progress_pulse();
+        begin_progress(_("Installing %s...").printf(info.name));
         client.install_local(pending_archive);
     }
 
@@ -900,14 +901,9 @@ public class StoreDialog : Gtk.Dialog {
         if (closing)
             return;
         pending_archive = null;
-        set_busy(false);
-        status_label.set_text(message);
+        finish_status(message);
         if (!success || info == null) {
-            Gtk.MessageDialog dialog = new Gtk.MessageDialog(this, Gtk.DialogFlags.MODAL,
-                Gtk.MessageType.ERROR, Gtk.ButtonsType.CLOSE,
-                _("Unable to install the plugin bundle:\n%s").printf(message));
-            dialog.run();
-            dialog.destroy();
+            show_error_message(_("Unable to install the plugin bundle:\n%s").printf(message));
             return;
         }
 
@@ -977,14 +973,10 @@ public class StoreDialog : Gtk.Dialog {
     private void on_install_finished(StorePlugin plugin, bool success, string message) {
         if (closing)
             return;
-        set_busy(false);
-        status_label.set_text(message);
+        finish_status(message);
         if (!success) {
-            Gtk.MessageDialog dialog = new Gtk.MessageDialog(this, Gtk.DialogFlags.MODAL,
-                Gtk.MessageType.ERROR, Gtk.ButtonsType.CLOSE,
+            show_error_message(
                 _("Unable to install %s:\n%s").printf(plugin.name, message));
-            dialog.run();
-            dialog.destroy();
             return;
         }
 
@@ -1000,8 +992,7 @@ public class StoreDialog : Gtk.Dialog {
     private void on_remove_finished(PluginBundleInfo plugin, bool success, string message) {
         if (closing)
             return;
-        set_busy(false);
-        status_label.set_text(message);
+        finish_status(message);
         if (success) {
             foreach (string id in plugin.pluggable_ids)
                 Config.get_instance().set_plugin_enabled(id, false);
@@ -1013,11 +1004,8 @@ public class StoreDialog : Gtk.Dialog {
         } else {
             reload_local_state();
             status_label.set_text(message);
-            Gtk.MessageDialog dialog = new Gtk.MessageDialog(this, Gtk.DialogFlags.MODAL,
-                Gtk.MessageType.ERROR, Gtk.ButtonsType.CLOSE,
+            show_error_message(
                 _("Unable to remove %s:\n%s").printf(plugin.name, message));
-            dialog.run();
-            dialog.destroy();
         }
     }
 
