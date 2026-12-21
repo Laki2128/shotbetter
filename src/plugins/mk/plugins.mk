@@ -21,15 +21,20 @@ UNIT_NAME := Plugins
 # lowercase.  The name of this file should be UNIT_DIR.mk.
 UNIT_DIR := plugins
 
-# All Vala files in the unit should be listed here with no subdirectory prefix.
-#
-# NOTE: Do *not* include the unit's master file, i.e. UNIT_NAME.vala.
-UNIT_FILES := \
+# Canonical list of the public plugin interface sources.  interfaces.mk derives
+# the SDK input list from this so the main build and SDK cannot drift.
+PLUGIN_INTERFACE_FILES := \
 	SpitInterfaces.vala \
 	AnalysisInterfaces.vala \
 	ViewInterfaces.vala \
 	TransitionsInterfaces.vala \
-	VideoInterfaces.vala \
+	VideoInterfaces.vala
+
+# All Vala files in the unit should be listed here with no subdirectory prefix.
+#
+# NOTE: Do *not* include the unit's master file, i.e. UNIT_NAME.vala.
+UNIT_FILES := \
+	$(PLUGIN_INTERFACE_FILES) \
 	StandardHostInterface.vala \
 	ManifestWidget.vala \
 	PluginStoreIndex.vala \

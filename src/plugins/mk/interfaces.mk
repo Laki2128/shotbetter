@@ -13,12 +13,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 
-PLUGIN_INTERFACES := \
-	src/plugins/SpitInterfaces.vala \
-	src/plugins/AnalysisInterfaces.vala \
-	src/plugins/ViewInterfaces.vala \
-	src/plugins/TransitionsInterfaces.vala \
-	src/plugins/VideoInterfaces.vala
+PLUGIN_INTERFACES := $(foreach file,$(PLUGIN_INTERFACE_FILES),src/plugins/$(file))
 
 PLUGIN_PKG_REQS := \
 	gobject-2.0 \
