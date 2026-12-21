@@ -17,14 +17,6 @@
 
 namespace Analysis {
 
-public enum OcrStatus {
-    NONE,
-    QUEUED,
-    RUNNING,
-    DONE,
-    EMPTY,
-    FAILED
-}
 
 /**
  * Runs the single active OCR provider over library photos and stores the
@@ -45,7 +37,7 @@ public class OcrIndexer : Object {
     public signal void progress(int completed, int total);
     public signal void finished(int total);
     public signal void paused_changed(bool paused);
-    public signal void status_changed(int64 photo_id, OcrStatus status);
+    public signal void status_changed(int64 photo_id, PhotoStatus status);
     public signal void changed();
     // Emitted after one photo's stored OCR rows changed, so visible panels
     // can refresh only when they are showing that photo.
@@ -60,8 +52,8 @@ public class OcrIndexer : Object {
     private Gee.HashSet<int64?> queued =
         new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
     private OcrJob? current_job = null;
-    private Gee.HashMap<int64?, OcrStatus> statuses =
-        new Gee.HashMap<int64?, OcrStatus>(Int64Keys.hash, Int64Keys.equal);
+    private Gee.HashMap<int64?, PhotoStatus> statuses =
+        new Gee.HashMap<int64?, PhotoStatus>(Int64Keys.hash, Int64Keys.equal);
     private int batch_total = 0;
     private int batch_completed = 0;
     private bool active = false;
@@ -93,34 +85,18 @@ public class OcrIndexer : Object {
     }
 
     /**
-     * Returns the one active OCR descriptor.  get_ocr_descriptors() is sorted,
-     * so the choice is deterministic; more than one enabled provider is logged
+     * Returns the one active OCR descriptor.  Analyzers are sorted by name, so
+     * the choice is deterministic; more than one enabled provider is logged
      * because the host should have prevented it.
      */
     private Spit.MediaAnalysis.Descriptor? resolve_descriptor() {
-        Spit.MediaAnalysis.Descriptor? descriptor = null;
-        foreach (Spit.MediaAnalysis.Descriptor candidate in get_ocr_descriptors()) {
-            if (descriptor == null) {
-                descriptor = candidate;
-            } else {
-                warning("Multiple OCR providers are enabled; using %s and ignoring %s",
-                    descriptor.get_id(), candidate.get_id());
-            }
-        }
-
-        return descriptor;
+        return Analysis.resolve_single_descriptor(
+            Spit.MediaAnalysis.Capabilities.OCR, "OCR");
     }
 
     private bool provider_is_current() {
-        if (!active || batch_descriptor == null || batch_engine_key == null)
-            return true;
-
-        Spit.MediaAnalysis.Descriptor? descriptor = resolve_descriptor();
-        if (descriptor == null)
-            return false;
-
-        return descriptor == batch_descriptor
-            && Analysis.get_scan_key(descriptor) == batch_engine_key;
+        return Analysis.descriptor_is_current(active, batch_descriptor,
+            batch_engine_key, resolve_descriptor());
     }
 
     /**
@@ -169,8 +145,8 @@ public class OcrIndexer : Object {
      */
     public int get_failed_count() {
         int count = 0;
-        foreach (OcrStatus status in statuses.values) {
-            if (status == OcrStatus.FAILED)
+        foreach (PhotoStatus status in statuses.values) {
+            if (status == PhotoStatus.FAILED)
                 count++;
         }
         
@@ -238,12 +214,7 @@ public class OcrIndexer : Object {
      * Queues every photo that has not been scanned for the active engine key.
      */
     public void scan_existing_library() {
-        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
-        foreach (DataObject object in LibraryPhoto.global.get_all()) {
-            LibraryPhoto? photo = object as LibraryPhoto;
-            if (photo != null && !Config.get_instance().is_file_blocked(photo.get_file()))
-                photos.add(photo);
-        }
+        Gee.ArrayList<LibraryPhoto> photos = Analysis.get_indexable_library_photos();
 
         bool force = OcrScanTable.get_instance().count() == 0;
         index_photos(photos, force, false, false);
@@ -288,7 +259,7 @@ public class OcrIndexer : Object {
 
             pending.add(new OcrQueueItem(photo, thorough, automatic));
             queued.add(id);
-            set_status(id, OcrStatus.QUEUED);
+            set_status(id, PhotoStatus.QUEUED);
             added++;
         }
 
@@ -313,8 +284,8 @@ public class OcrIndexer : Object {
         start_next();
     }
 
-    public OcrStatus get_status(int64 photo_id) {
-        return statuses.has_key(photo_id) ? statuses.get(photo_id) : OcrStatus.NONE;
+    public PhotoStatus get_status(int64 photo_id) {
+        return statuses.has_key(photo_id) ? statuses.get(photo_id) : PhotoStatus.NONE;
     }
 
     public void pause() {
@@ -349,7 +320,7 @@ public class OcrIndexer : Object {
             pending.remove_at(ctr);
             queued.remove(photo_id);
             batch_total--;
-            set_status(photo_id, OcrStatus.NONE);
+            set_status(photo_id, PhotoStatus.NONE);
             finish_if_idle();
 
             break;
@@ -360,7 +331,7 @@ public class OcrIndexer : Object {
         foreach (OcrQueueItem item in pending) {
             int64 id = item.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, OcrStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
         }
 
         batch_total -= pending.size;
@@ -384,14 +355,14 @@ public class OcrIndexer : Object {
         if (current_job != null) {
             int64 id = current_job.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, OcrStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
             current_job.cancel();
         }
 
         foreach (OcrQueueItem item in pending) {
             int64 id = item.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, OcrStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
         }
 
         pending.clear();
@@ -442,12 +413,7 @@ public class OcrIndexer : Object {
         if ((Analysis.get_capabilities() & Spit.MediaAnalysis.Capabilities.OCR) == 0)
             return;
         
-        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
-        foreach (DataObject object in LibraryPhoto.global.get_all()) {
-            LibraryPhoto? photo = object as LibraryPhoto;
-            if (photo != null && !Config.get_instance().is_file_blocked(photo.get_file()))
-                photos.add(photo);
-        }
+        Gee.ArrayList<LibraryPhoto> photos = Analysis.get_indexable_library_photos();
         
         index_photos(photos, true, false, false);
     }
@@ -461,14 +427,14 @@ public class OcrIndexer : Object {
         foreach (OcrQueueItem item in pending) {
             int64 id = item.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, OcrStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
         }
         pending.clear();
 
         if (job != null) {
             int64 id = job.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, OcrStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
         }
 
         int total = batch_total;
@@ -525,7 +491,7 @@ public class OcrIndexer : Object {
     internal void mark_running(int64 photo_id, int job_generation) {
         Idle.add(() => {
             if (generations.owns(job_generation) && queued.contains(photo_id))
-                set_status(photo_id, OcrStatus.RUNNING);
+                set_status(photo_id, PhotoStatus.RUNNING);
 
             return false;
         });
@@ -556,18 +522,18 @@ public class OcrIndexer : Object {
                 changed();
 
                 if (job.lines.size == 0)
-                    set_status(id, OcrStatus.EMPTY);
+                    set_status(id, PhotoStatus.EMPTY);
                 else
-                    set_status(id, OcrStatus.DONE);
+                    set_status(id, PhotoStatus.DONE);
             } catch (DatabaseError err) {
                 warning("Unable to store OCR data for photo %s: %s",
                     id.to_string(), err.message);
-                set_status(id, OcrStatus.FAILED);
+                set_status(id, PhotoStatus.FAILED);
             }
         } else if (!cancelled && job.failed) {
-            set_status(id, OcrStatus.FAILED);
+            set_status(id, PhotoStatus.FAILED);
         } else {
-            set_status(id, OcrStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
         }
 
         batch_completed++;
@@ -589,7 +555,7 @@ public class OcrIndexer : Object {
             return;
 
         queued.remove(id);
-        set_status(id, OcrStatus.NONE);
+        set_status(id, PhotoStatus.NONE);
 
         batch_completed++;
 
@@ -615,7 +581,7 @@ public class OcrIndexer : Object {
         debug("OCR indexing finished");
     }
 
-    private void set_status(int64 photo_id, OcrStatus status) {
+    private void set_status(int64 photo_id, PhotoStatus status) {
         statuses.set(photo_id, status);
         status_changed(photo_id, status);
     }

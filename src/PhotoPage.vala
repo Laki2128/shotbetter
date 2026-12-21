@@ -2429,17 +2429,17 @@ public abstract class EditingHostPage : SinglePhotoPage {
             repaint();
     }
     
-    private void on_ocr_status_changed(int64 photo_id, Analysis.OcrStatus status) {
+    private void on_ocr_status_changed(int64 photo_id, Analysis.PhotoStatus status) {
         if (photo_text_panel == null || !has_photo())
             return;
         
         if (photo_id != get_photo().get_photo_id().id)
             return;
         
-        if (status == Analysis.OcrStatus.RUNNING) {
+        if (status == Analysis.PhotoStatus.RUNNING) {
             photo_text_status.set_text(_("Recognizing text..."));
             photo_text_rerun.set_sensitive(false);
-        } else if (status == Analysis.OcrStatus.QUEUED) {
+        } else if (status == Analysis.PhotoStatus.QUEUED) {
             photo_text_status.set_text(_("Waiting to recognize text..."));
             photo_text_rerun.set_sensitive(false);
         } else {
@@ -2559,7 +2559,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
             photo_text_copy_all.set_sensitive(false);
             photo_text_rerun.set_sensitive(
                 Analysis.OcrIndexer.get_instance().get_status(photo.get_photo_id().id)
-                != Analysis.OcrStatus.RUNNING);
+                != Analysis.PhotoStatus.RUNNING);
             replace_text_paragraphs(new_paragraphs, preserve_scroll);
             
             return;

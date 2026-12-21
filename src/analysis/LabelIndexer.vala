@@ -17,14 +17,6 @@
 
 namespace Analysis {
 
-public enum LabelStatus {
-    NONE,
-    QUEUED,
-    RUNNING,
-    DONE,
-    EMPTY,
-    FAILED
-}
 
 /**
  * Catalogue-wide content-search coverage for one model.  "Analysed" means an
@@ -60,7 +52,7 @@ public class LabelIndexer : Object {
     public signal void progress(int completed, int total);
     public signal void finished(int total);
     public signal void paused_changed(bool paused);
-    public signal void status_changed(int64 photo_id, LabelStatus status);
+    public signal void status_changed(int64 photo_id, PhotoStatus status);
     public signal void changed();
     
     private static LabelIndexer? instance = null;
@@ -73,8 +65,8 @@ public class LabelIndexer : Object {
         Int64Keys.equal);
     private Gee.ArrayList<LabelJob> active_jobs = new Gee.ArrayList<LabelJob>();
     private LabelModelJob? model_job = null;
-    private Gee.HashMap<int64?, LabelStatus> statuses =
-        new Gee.HashMap<int64?, LabelStatus>(Int64Keys.hash, Int64Keys.equal);
+    private Gee.HashMap<int64?, PhotoStatus> statuses =
+        new Gee.HashMap<int64?, PhotoStatus>(Int64Keys.hash, Int64Keys.equal);
     private int batch_total = 0;
     private int batch_completed = 0;
     private bool active = false;
@@ -206,12 +198,7 @@ public class LabelIndexer : Object {
             return;
         }
         
-        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
-        foreach (DataObject object in LibraryPhoto.global.get_all()) {
-            LibraryPhoto? photo = object as LibraryPhoto;
-            if (photo != null && !Config.get_instance().is_file_blocked(photo.get_file()))
-                photos.add(photo);
-        }
+        Gee.ArrayList<LibraryPhoto> photos = Analysis.get_indexable_library_photos();
         
         // If nothing has ever been embedded, previous attempts may have run while
         // the helper or model pack was missing.  Treat that as a full pass.
@@ -242,7 +229,7 @@ public class LabelIndexer : Object {
             // popped rather than here.
             pending.add(new LabelQueueItem(photo, automatic, force));
             queued.add(id);
-            set_status(id, LabelStatus.QUEUED);
+            set_status(id, PhotoStatus.QUEUED);
             added++;
         }
         
@@ -272,8 +259,8 @@ public class LabelIndexer : Object {
         start_next();
     }
     
-    public LabelStatus get_status(int64 photo_id) {
-        return statuses.has_key(photo_id) ? statuses.get(photo_id) : LabelStatus.NONE;
+    public PhotoStatus get_status(int64 photo_id) {
+        return statuses.has_key(photo_id) ? statuses.get(photo_id) : PhotoStatus.NONE;
     }
     
     public void pause() {
@@ -310,7 +297,7 @@ public class LabelIndexer : Object {
             pending.remove_at(ctr);
             queued.remove(photo_id);
             batch_total--;
-            set_status(photo_id, LabelStatus.NONE);
+            set_status(photo_id, PhotoStatus.NONE);
             finish_if_idle();
             
             break;
@@ -323,7 +310,7 @@ public class LabelIndexer : Object {
         foreach (LabelJob job in active_jobs) {
             int64 id = job.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, LabelStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
             job.cancel();
         }
         active_jobs.clear();
@@ -333,7 +320,7 @@ public class LabelIndexer : Object {
         foreach (LabelQueueItem item in pending) {
             int64 id = item.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, LabelStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
         }
         
         pending.clear();
@@ -359,7 +346,7 @@ public class LabelIndexer : Object {
         foreach (LabelJob job in active_jobs) {
             int64 id = job.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, LabelStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
             job.cancel();
         }
         active_jobs.clear();
@@ -369,7 +356,7 @@ public class LabelIndexer : Object {
         foreach (LabelQueueItem item in pending) {
             int64 id = item.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, LabelStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
         }
         
         pending.clear();
@@ -451,7 +438,7 @@ public class LabelIndexer : Object {
     internal void mark_running(int64 photo_id, int job_generation) {
         Idle.add(() => {
             if (generations.owns(job_generation) && queued.contains(photo_id))
-                set_status(photo_id, LabelStatus.RUNNING);
+                set_status(photo_id, PhotoStatus.RUNNING);
             
             return false;
         });
@@ -520,11 +507,11 @@ public class LabelIndexer : Object {
                 LabelScanTable.get_instance().mark_scanned(job.photo.get_photo_id(),
                     job.model_id);
                 changed();
-                set_status(id, LabelStatus.DONE);
+                set_status(id, PhotoStatus.DONE);
             } catch (DatabaseError err) {
                 warning("Unable to store embedding for %s: %s",
                     job.photo.get_file().get_path(), err.message);
-                set_status(id, LabelStatus.FAILED);
+                set_status(id, PhotoStatus.FAILED);
             }
         } else {
             // Record the attempt when a provider supported this photo, so it
@@ -543,7 +530,7 @@ public class LabelIndexer : Object {
                 }
             }
 
-            set_status(id, job.failed ? LabelStatus.FAILED : LabelStatus.EMPTY);
+            set_status(id, job.failed ? PhotoStatus.FAILED : PhotoStatus.EMPTY);
         }
         
         batch_completed++;
@@ -563,7 +550,7 @@ public class LabelIndexer : Object {
             return;
         
         queued.remove(id);
-        set_status(id, LabelStatus.NONE);
+        set_status(id, PhotoStatus.NONE);
 
         batch_completed++;
         
@@ -599,7 +586,7 @@ public class LabelIndexer : Object {
         debug("Content-search indexing finished");
     }
     
-    private void set_status(int64 photo_id, LabelStatus status) {
+    private void set_status(int64 photo_id, PhotoStatus status) {
         statuses.set(photo_id, status);
         status_changed(photo_id, status);
     }

@@ -17,14 +17,6 @@
 
 namespace Analysis {
 
-public enum FaceStatus {
-    NONE,
-    QUEUED,
-    RUNNING,
-    DONE,
-    EMPTY,
-    FAILED
-}
 
 /**
  * Runs enabled FACES providers over library photos and stores the results.
@@ -39,7 +31,7 @@ public class FaceIndexer : Object {
     public signal void progress(int completed, int total);
     public signal void finished(int total);
     public signal void paused_changed(bool paused);
-    public signal void status_changed(int64 photo_id, FaceStatus status);
+    public signal void status_changed(int64 photo_id, PhotoStatus status);
     public signal void changed();
     
     // Fallback model identifier when a provider does not report one.  The scan
@@ -60,8 +52,8 @@ public class FaceIndexer : Object {
     private Gee.HashSet<int64?> queued = new Gee.HashSet<int64?>(Int64Keys.hash,
         Int64Keys.equal);
     private Gee.ArrayList<FaceJob> active_jobs = new Gee.ArrayList<FaceJob>();
-    private Gee.HashMap<int64?, FaceStatus> statuses =
-        new Gee.HashMap<int64?, FaceStatus>(Int64Keys.hash, Int64Keys.equal);
+    private Gee.HashMap<int64?, PhotoStatus> statuses =
+        new Gee.HashMap<int64?, PhotoStatus>(Int64Keys.hash, Int64Keys.equal);
     private int batch_total = 0;
     private int batch_completed = 0;
     private bool active = false;
@@ -97,30 +89,13 @@ public class FaceIndexer : Object {
     }
 
     private Spit.MediaAnalysis.Descriptor? resolve_descriptor() {
-        Spit.MediaAnalysis.Descriptor? descriptor = null;
-        foreach (Spit.MediaAnalysis.Descriptor candidate in
-            Analysis.get_analyzers(Spit.MediaAnalysis.Capabilities.FACES)) {
-            if (descriptor == null) {
-                descriptor = candidate;
-            } else {
-                warning("Multiple FACES providers are enabled; using %s and ignoring %s",
-                    descriptor.get_id(), candidate.get_id());
-            }
-        }
-
-        return descriptor;
+        return Analysis.resolve_single_descriptor(
+            Spit.MediaAnalysis.Capabilities.FACES, "FACES");
     }
 
     private bool provider_is_current() {
-        if (!active || batch_descriptor == null || batch_engine_key == null)
-            return true;
-
-        Spit.MediaAnalysis.Descriptor? descriptor = resolve_descriptor();
-        if (descriptor == null)
-            return false;
-
-        return descriptor == batch_descriptor
-            && Analysis.get_scan_key(descriptor) == batch_engine_key;
+        return Analysis.descriptor_is_current(active, batch_descriptor,
+            batch_engine_key, resolve_descriptor());
     }
     
     public static FaceIndexer get_instance() {
@@ -183,12 +158,7 @@ public class FaceIndexer : Object {
      * Queues every photo that has not been analysed by the current model.
      */
     public void scan_existing_library() {
-        Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
-        foreach (DataObject object in LibraryPhoto.global.get_all()) {
-            LibraryPhoto? photo = object as LibraryPhoto;
-            if (photo != null && !Config.get_instance().is_file_blocked(photo.get_file()))
-                photos.add(photo);
-        }
+        Gee.ArrayList<LibraryPhoto> photos = Analysis.get_indexable_library_photos();
         
         // If the library has no face rows at all, earlier scans may have run
         // while the helper or models were unavailable (those zero-face scans
@@ -236,7 +206,7 @@ public class FaceIndexer : Object {
             
             pending.add(new FaceQueueItem(photo, thorough, automatic));
             queued.add(id);
-            set_status(id, FaceStatus.QUEUED);
+            set_status(id, PhotoStatus.QUEUED);
             added++;
         }
         
@@ -261,8 +231,8 @@ public class FaceIndexer : Object {
         start_next();
     }
     
-    public FaceStatus get_status(int64 photo_id) {
-        return statuses.has_key(photo_id) ? statuses.get(photo_id) : FaceStatus.NONE;
+    public PhotoStatus get_status(int64 photo_id) {
+        return statuses.has_key(photo_id) ? statuses.get(photo_id) : PhotoStatus.NONE;
     }
     
     public void pause() {
@@ -299,7 +269,7 @@ public class FaceIndexer : Object {
             pending.remove_at(ctr);
             queued.remove(photo_id);
             batch_total--;
-            set_status(photo_id, FaceStatus.NONE);
+            set_status(photo_id, PhotoStatus.NONE);
             finish_if_idle();
             
             break;
@@ -310,7 +280,7 @@ public class FaceIndexer : Object {
         foreach (FaceQueueItem item in pending) {
             int64 id = item.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, FaceStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
         }
         
         batch_total -= pending.size;
@@ -337,7 +307,7 @@ public class FaceIndexer : Object {
         foreach (FaceJob job in active_jobs) {
             int64 id = job.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, FaceStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
             job.cancel();
         }
         active_jobs.clear();
@@ -345,7 +315,7 @@ public class FaceIndexer : Object {
         foreach (FaceQueueItem item in pending) {
             int64 id = item.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, FaceStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
         }
         
         pending.clear();
@@ -377,14 +347,14 @@ public class FaceIndexer : Object {
         foreach (FaceQueueItem item in pending) {
             int64 id = item.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, FaceStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
         }
         pending.clear();
 
         foreach (FaceJob job in jobs) {
             int64 id = job.photo.get_photo_id().id;
             queued.remove(id);
-            set_status(id, FaceStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
         }
 
         int total = batch_total;
@@ -443,7 +413,7 @@ public class FaceIndexer : Object {
     internal void mark_running(int64 photo_id, int job_generation) {
         Idle.add(() => {
             if (generations.owns(job_generation) && queued.contains(photo_id))
-                set_status(photo_id, FaceStatus.RUNNING);
+                set_status(photo_id, PhotoStatus.RUNNING);
             
             return false;
         });
@@ -471,18 +441,18 @@ public class FaceIndexer : Object {
                 changed();
                 
                 if (job.faces.size == 0)
-                    set_status(id, FaceStatus.EMPTY);
+                    set_status(id, PhotoStatus.EMPTY);
                 else
-                    set_status(id, FaceStatus.DONE);
+                    set_status(id, PhotoStatus.DONE);
             } catch (DatabaseError err) {
                 warning("Unable to store faces for %s: %s",
                     job.photo.get_file().get_path(), err.message);
-                set_status(id, FaceStatus.FAILED);
+                set_status(id, PhotoStatus.FAILED);
             }
         } else if (job.failed) {
-            set_status(id, FaceStatus.FAILED);
+            set_status(id, PhotoStatus.FAILED);
         } else {
-            set_status(id, FaceStatus.NONE);
+            set_status(id, PhotoStatus.NONE);
         }
         
         batch_completed++;
@@ -502,7 +472,7 @@ public class FaceIndexer : Object {
             return;
         
         queued.remove(id);
-        set_status(id, FaceStatus.NONE);
+        set_status(id, PhotoStatus.NONE);
 
         batch_completed++;
         
@@ -538,7 +508,7 @@ public class FaceIndexer : Object {
         debug("Face analysis finished");
     }
     
-    private void set_status(int64 photo_id, FaceStatus status) {
+    private void set_status(int64 photo_id, PhotoStatus status) {
         statuses.set(photo_id, status);
         status_changed(photo_id, status);
     }

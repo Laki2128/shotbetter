@@ -25,6 +25,59 @@
  */
 namespace Analysis {
 
+// Shared per-photo scan state for the analysis indexers.
+public enum PhotoStatus {
+    NONE,
+    QUEUED,
+    RUNNING,
+    DONE,
+    EMPTY,
+    FAILED
+}
+
+// Library photos eligible for scanning, in library order.
+public Gee.ArrayList<LibraryPhoto> get_indexable_library_photos() {
+    Gee.ArrayList<LibraryPhoto> photos = new Gee.ArrayList<LibraryPhoto>();
+    foreach (DataObject object in LibraryPhoto.global.get_all()) {
+        LibraryPhoto? photo = object as LibraryPhoto;
+        if (photo != null && !Config.get_instance().is_file_blocked(photo.get_file()))
+            photos.add(photo);
+    }
+
+    return photos;
+}
+
+// Resolves the single active provider for a capability, warning if more than
+// one provider is enabled.  Used by the indexers that run one engine at a time.
+public Spit.MediaAnalysis.Descriptor? resolve_single_descriptor(
+    Spit.MediaAnalysis.Capabilities capability, string provider_kind) {
+    Spit.MediaAnalysis.Descriptor? descriptor = null;
+    foreach (Spit.MediaAnalysis.Descriptor candidate in get_analyzers(capability)) {
+        if (descriptor == null) {
+            descriptor = candidate;
+        } else {
+            warning("Multiple %s providers are enabled; using %s and ignoring %s",
+                provider_kind, descriptor.get_id(), candidate.get_id());
+        }
+    }
+
+    return descriptor;
+}
+
+// True when a batch descriptor and scan key still match the current provider.
+public bool descriptor_is_current(bool active,
+    Spit.MediaAnalysis.Descriptor? batch_descriptor, string? batch_engine_key,
+    Spit.MediaAnalysis.Descriptor? current_descriptor) {
+    if (!active || batch_descriptor == null || batch_engine_key == null)
+        return true;
+
+    if (current_descriptor == null)
+        return false;
+
+    return current_descriptor == batch_descriptor
+        && get_scan_key(current_descriptor) == batch_engine_key;
+}
+
 public void init() throws Error {
     // No bundled analyzer is enabled by default: face analysis and content
     // labels are opt-in, and third-party media analyzers remain opt-in too.
@@ -36,15 +89,6 @@ public void init() throws Error {
 }
 
 public void terminate() {
-}
-
-/**
- * Returns every enabled OCR provider, sorted by name.  Only one of these may be
- * active at a time; OcrIndexer picks a single descriptor for a batch and logs
- * if a stale configuration somehow left more than one enabled.
- */
-public Gee.Collection<Spit.MediaAnalysis.Descriptor> get_ocr_descriptors() {
-    return get_analyzers(Spit.MediaAnalysis.Capabilities.OCR);
 }
 
 /**
