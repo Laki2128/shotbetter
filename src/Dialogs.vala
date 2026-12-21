@@ -1945,12 +1945,26 @@ public class PreferencesDialog {
         dialog.map_event.connect(map_event);
     }
     
+    private static Gtk.Label build_section_heading(string text) {
+        Gtk.Label heading = new Gtk.Label(null);
+        heading.set_markup("<b>%s</b>".printf(text));
+        heading.set_alignment(0, 0.5f);
+
+        return heading;
+    }
+
+    private static Gtk.Label build_section_note(string text) {
+        Gtk.Label note = new Gtk.Label(text);
+        note.set_line_wrap(true);
+        note.set_alignment(0, 0.5f);
+
+        return note;
+    }
+
     private void setup_dates_section() {
         Gtk.VBox section = new Gtk.VBox(false, 4);
         
-        Gtk.Label heading = new Gtk.Label(null);
-        heading.set_markup("<b>%s</b>".printf(_("Dates")));
-        heading.set_alignment(0, 0.5f);
+        Gtk.Label heading = build_section_heading(_("Dates"));
         section.pack_start(heading, false, false, 0);
         
         Gtk.CheckButton use_file_dates = new Gtk.CheckButton.with_mnemonic(
@@ -1961,12 +1975,10 @@ public class PreferencesDialog {
         });
         section.pack_start(use_file_dates, false, false, 0);
         
-        Gtk.Label note = new Gtk.Label(
+        Gtk.Label note = build_section_note(
             _("Photos and videos without a capture date are shown and sorted using their " +
             "file modification date.  The date is not stored in the library and the original " +
             "files are not changed."));
-        note.set_line_wrap(true);
-        note.set_alignment(0, 0.5f);
         section.pack_start(note, false, false, 0);
         
         // Add the Dates section to the bottom of the Library page rather than
@@ -1986,28 +1998,20 @@ public class PreferencesDialog {
         Gtk.VBox page = new Gtk.VBox(false, 8);
         page.set_border_width(12);
         
-        Gtk.Label heading = new Gtk.Label(null);
-        heading.set_markup("<b>%s</b>".printf(_("Faces")));
-        heading.set_alignment(0, 0.5f);
+        Gtk.Label heading = build_section_heading(_("Faces"));
         page.pack_start(heading, false, false, 0);
         
-        Gtk.Label note = new Gtk.Label(
+        Gtk.Label note = build_section_note(
             _("Face detection runs locally on this computer.  Photos, face boxes and " +
             "embeddings are never uploaded.  Enabling Face Analysis in Plugins is optional."));
-        note.set_line_wrap(true);
-        note.set_alignment(0, 0.5f);
         page.pack_start(note, false, false, 0);
         
-        Gtk.Label grouping_heading = new Gtk.Label(null);
-        grouping_heading.set_markup("<b>%s</b>".printf(_("Grouping")));
-        grouping_heading.set_alignment(0, 0.5f);
+        Gtk.Label grouping_heading = build_section_heading(_("Grouping"));
         page.pack_start(grouping_heading, false, false, 8);
         
-        Gtk.Label grouping_note = new Gtk.Label(
+        Gtk.Label grouping_note = build_section_note(
             _("Grouping decides which faces become people.  Changes apply to the " +
             "next grouping pass, e.g. after Scan Existing Library."));
-        grouping_note.set_line_wrap(true);
-        grouping_note.set_alignment(0, 0.5f);
         page.pack_start(grouping_note, false, false, 0);
         
         Gtk.Table grouping = new Gtk.Table(3, 2, false);
@@ -2192,16 +2196,12 @@ public class PreferencesDialog {
         Gtk.VBox page = new Gtk.VBox(false, 8);
         page.set_border_width(12);
         
-        Gtk.Label heading = new Gtk.Label(null);
-        heading.set_markup("<b>%s</b>".printf(_("Photo Content Search")));
-        heading.set_alignment(0, 0.5f);
+        Gtk.Label heading = build_section_heading(_("Photo Content Search"));
         page.pack_start(heading, false, false, 0);
         
-        Gtk.Label note = new Gtk.Label(
+        Gtk.Label note = build_section_note(
             _("Photo content search runs locally on this computer.  Photos and " +
             "embeddings are never uploaded.  Enable Label Analysis in Plugins to use it."));
-        note.set_line_wrap(true);
-        note.set_alignment(0, 0.5f);
         page.pack_start(note, false, false, 0);
         
         label_scan_button = new Gtk.Button.with_mnemonic(_("_Scan Existing Library"));
@@ -2338,16 +2338,12 @@ public class PreferencesDialog {
         Gtk.VBox page = new Gtk.VBox(false, 8);
         page.set_border_width(12);
         
-        Gtk.Label heading = new Gtk.Label(null);
-        heading.set_markup("<b>%s</b>".printf(_("Text Recognition (OCR)")));
-        heading.set_alignment(0, 0.5f);
+        Gtk.Label heading = build_section_heading(_("Text Recognition (OCR)"));
         page.pack_start(heading, false, false, 0);
         
-        Gtk.Label note = new Gtk.Label(
+        Gtk.Label note = build_section_note(
             _("Text recognition runs locally on this computer.  Photos and recognized " +
             "text are never uploaded.  Enable one OCR engine in Plugins to use it."));
-        note.set_line_wrap(true);
-        note.set_alignment(0, 0.5f);
         page.pack_start(note, false, false, 0);
         
         ocr_engine = new Gtk.Label("");
@@ -2648,15 +2644,11 @@ public class PreferencesDialog {
     private Gtk.Widget build_external_editors_section() {
         Gtk.VBox page = new Gtk.VBox(false, 8);
         
-        Gtk.Label heading = new Gtk.Label(null);
-        heading.set_markup("<b>%s</b>".printf(_("External Editors")));
-        heading.set_alignment(0, 0.5f);
+        Gtk.Label heading = build_section_heading(_("External Editors"));
         page.pack_start(heading, false, false, 0);
         
-        Gtk.Label note = new Gtk.Label(
+        Gtk.Label note = build_section_note(
             _("Choose the applications used to open photos and RAW files."));
-        note.set_line_wrap(true);
-        note.set_alignment(0, 0.5f);
         page.pack_start(note, false, false, 0);
         
         Gtk.Table table = new Gtk.Table(2, 2, false);
@@ -2691,17 +2683,13 @@ public class PreferencesDialog {
     private Gtk.Widget build_crash_reports_section() {
         Gtk.VBox page = new Gtk.VBox(false, 6);
 
-        Gtk.Label heading = new Gtk.Label(null);
-        heading.set_markup("<b>%s</b>".printf(_("Crash Reports (testing)")));
-        heading.set_alignment(0, 0.5f);
+        Gtk.Label heading = build_section_heading(_("Crash Reports (testing)"));
         page.pack_start(heading, false, false, 0);
 
-        Gtk.Label note = new Gtk.Label(
+        Gtk.Label note = build_section_note(
             _("Keep crash details on this computer and show a report when Shotbetter " +
             "crashes. Nothing is uploaded automatically. Reports stay private until " +
             "you choose to copy them or post them on GitHub."));
-        note.set_line_wrap(true);
-        note.set_alignment(0, 0.5f);
         page.pack_start(note, false, false, 0);
 
         crash_reports_check = new Gtk.CheckButton.with_mnemonic(
@@ -2731,16 +2719,12 @@ public class PreferencesDialog {
     private Gtk.Widget build_sidebar_section() {
         Gtk.VBox page = new Gtk.VBox(false, 8);
         
-        Gtk.Label heading = new Gtk.Label(null);
-        heading.set_markup("<b>%s</b>".printf(_("Sidebar")));
-        heading.set_alignment(0, 0.5f);
+        Gtk.Label heading = build_section_heading(_("Sidebar"));
         page.pack_start(heading, false, false, 0);
         
-        Gtk.Label note = new Gtk.Label(
+        Gtk.Label note = build_section_note(
             _("Untick a section to remove it from the sidebar.  Select a section and use " +
             "the arrows to change its order.  Changes are applied immediately."));
-        note.set_line_wrap(true);
-        note.set_alignment(0, 0.5f);
         page.pack_start(note, false, false, 0);
         
         sidebar_order_store = new Gtk.ListStore(3, typeof(string), typeof(string),
@@ -2911,9 +2895,7 @@ public class PreferencesDialog {
     private Gtk.Widget build_blocked_folders_section() {
         blocked_folders_store = new Gtk.ListStore(1, typeof(string));
         
-        Gtk.Label heading = new Gtk.Label(null);
-        heading.set_markup("<b>%s</b>".printf(_("Blocked Folders")));
-        heading.set_alignment(0, 0.5f);
+        Gtk.Label heading = build_section_heading(_("Blocked Folders"));
         
         blocked_folders_view = new Gtk.TreeView();
         blocked_folders_view.set_model(blocked_folders_store);
