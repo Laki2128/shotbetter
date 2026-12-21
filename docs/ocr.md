@@ -12,8 +12,9 @@
   single-provider path used by OCR.  `OcrIndexer` resolves exactly one active
   descriptor per batch, checks `supports()` and propagates provider failures;
   never call `Analysis.analyze()` (the run-every-provider path) from OCR or two
-  engines will write duplicate rows.  Failed or unsupported jobs leave existing
-  rows and the scan ledger untouched.
+  engines will write duplicate rows.  Both OCR plugins throw on helper errors,
+  timeouts, missing models and unreadable images; failed or unsupported jobs
+  leave existing rows and the scan ledger untouched.
 - `OcrLineTable` stores `provider_id`/`engine_key`, block/paragraph/line
   indices, normalized boxes, confidence and language; `OcrScanTable` records
   empty results as well, so zero-text photos are not rescanned forever.
@@ -59,9 +60,12 @@
 - `tools/ocr-benchmark.sh` is development-only and compares the engines when
   both are available.  It is not part of the application build.
 - The Tesseract plugin runs an OSD orientation pass when the `osd` language
-  data is installed, rotates the prepared image before recognition and includes
-  the OSD availability in the engine key (`prep3-osd` / `prep3-noosd`).  The
-  ONNX helper uses its optional angle classifier for the same corrections.
+  data is installed, rotates the prepared image before recognition, maps the
+  returned boxes back to the original display orientation, and includes the OSD
+  availability in the engine key (`prep3-osd` / `prep3-noosd`).  The ONNX
+  helper uses its optional angle classifier for the same corrections.  Source
+  tree helper/model lookups use `helpers/<name>` (never the old top-level
+  directories).
 - `/apps/shotbetter/analysis/ocr/min_confidence` (0..1, default 0) hides lines
   below the threshold in the Text panels, the box overlay, the Text in Photos
   page and OCR search.  It is edited from the OCR section of Preferences.

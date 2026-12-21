@@ -95,12 +95,18 @@ public class PluginBundleInfo : Object {
                 }
             }
 
+            string? runtime = optional_nullable_string(obj, "runtime");
+            if (runtime != null && !is_safe_component(runtime)) {
+                error = "bundle runtime id is unsafe";
+                return null;
+            }
+
             return new PluginBundleInfo(id, name, version, module_id, pluggable_ids,
                 optional_string(obj, "extension_point"),
                 optional_string(obj, "license"),
                 optional_nullable_string(obj, "min_app_version"),
                 optional_nullable_string(obj, "arch"),
-                optional_nullable_string(obj, "runtime"));
+                runtime);
         } catch (Error err) {
             error = "unable to read bundle manifest: %s".printf(err.message);
             return null;

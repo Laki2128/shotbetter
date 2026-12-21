@@ -40,6 +40,10 @@ public class StoreClient : Object {
     private string endpoint;
     private Gee.HashMap<string, string> asset_urls;
     private string? base_directory = null;
+    private Mutex progress_mutex = Mutex();
+    private bool progress_scheduled = false;
+    private double pending_progress_fraction = 0.0;
+    private string pending_progress_message = "";
 
     public StoreClient() {
         string? override = Environment.get_variable("SHOTBETTER_PLUGIN_STORE_URL");
@@ -448,11 +452,28 @@ public class StoreClient : Object {
     }
 
     private void report_progress(double fraction, string message) {
-        // A negative fraction asks the dialog to show an activity pulse.
+        // A negative fraction asks the dialog to show an activity pulse.  A
+        // download reads 128 KB chunks; coalesce them so at most one GTK idle
+        // callback is queued until the latest progress is delivered.
         double value = (fraction > 1.0) ? 1.0 : fraction;
 
+        lock (progress_mutex) {
+            pending_progress_fraction = value;
+            pending_progress_message = message;
+            if (progress_scheduled)
+                return;
+            progress_scheduled = true;
+        }
+
         Idle.add(() => {
-            progress(value, message);
+            double delivered_fraction;
+            string delivered_message;
+            lock (progress_mutex) {
+                delivered_fraction = pending_progress_fraction;
+                delivered_message = pending_progress_message;
+                progress_scheduled = false;
+            }
+            progress(delivered_fraction, delivered_message);
             return false;
         });
     }

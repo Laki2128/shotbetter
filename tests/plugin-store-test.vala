@@ -169,6 +169,29 @@ private void test_bundle_manifest() {
     check(Plugins.PluginBundleInfo.parse_text(
         "{ \"module_id\": \"../escape\" }", out error) == null
         && error != null, "bundle: unsafe module id rejected");
+    check(Plugins.PluginBundleInfo.parse_text(
+        "{ \"module_id\": \"ok\", \"runtime\": \"../escape\" }", out error) == null
+        && error != null, "bundle: unsafe runtime id rejected");
+
+    const string full_manifest = """
+{
+  "id": "org.example.full",
+  "name": "Full Example",
+  "version": "1.0",
+  "module_id": "org.example.full.module",
+  "pluggable_ids": ["org.example.full.feature"],
+  "min_app_version": "0.2",
+  "runtime": "ml-runtime-1",
+  "arch": "x86_64"
+}
+""";
+    Plugins.PluginBundleInfo? full =
+        Plugins.PluginBundleInfo.parse_text(full_manifest, out error);
+    check(full != null && error == null, "bundle: runtime manifest parses");
+    if (full != null) {
+        check(full.runtime == "ml-runtime-1", "bundle: runtime parsed");
+        check(full.min_app_version == "0.2", "bundle: min_app_version parsed");
+    }
     check(Plugins.PluginArchive.is_safe_archive_path("plugin/bin/helper"), "archive: normal path");
     check(Plugins.PluginArchive.is_safe_archive_path("./plugin/manifest.json"), "archive: dot prefix");
     check(!Plugins.PluginArchive.is_safe_archive_path("../evil"), "archive: parent path rejected");

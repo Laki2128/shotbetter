@@ -21,6 +21,9 @@
   `$SHOTBETTER_FACE_MODELS`, `~/.local/share/shotbetter/models/faces/`, and
   `/usr/share/shotbetter/models/faces/` for YuNet (MIT) and SFace
   (Apache-2.0). Keep their license files with the models.
+- The face plugin reports `FACES` only when its helper executable and both
+  model files exist; otherwise it reports no capabilities so menus and scan
+  controls stay hidden instead of advertising a missing helper.
 - `src/analysis/FaceIndexer.vala` is the host-side queue and persistence
   pipeline. It runs several photo jobs in parallel (default
   `min(max(cpus - 4, 2), 16)`, overridable with `SHOTBETTER_FACE_WORKERS`)
@@ -182,6 +185,22 @@
   The overview shows a suggestion card and `SuggestionReviewDialog` offers
   Yes/No/Skip. Yes and No use `ConfirmSuggestionCommand` and
   `RejectSuggestionCommand`; both are undoable.
+- People changes invalidate both the photo-name cache and the search
+  filter's cached person-name matches (the cache carries a generation).
+  Deleting all face data clears cached keywords on photos that previously had
+  faces and notifies People views.  Blocked-folder and People setting changes
+  refresh the overview; stale cached `PersonPage`s for deleted people are
+  removed, and a PersonPage whose scheduled refresh runs after destruction
+  does nothing.  The overview says people are hidden when hidden people exist
+  instead of claiming detected faces are still waiting to be grouped.
+- Person dialogs validate input and current state: Create requires a non-empty
+  name, merge confirmation uses the names after any target/source swap,
+  the key-photo chooser lists the current cover first (then cover-quality
+  order) and reports when a person has no available photos.
+  **This Is Not <name>**
+  removes every face of that person in the selected photo in one undo step.
+  Suggestion review keeps its buttons insensitive until both face images load.
+  Show Faces ignores rejected detections when deciding whether to appear.
 - Named, non-hidden people contribute their names through
   `Photo.get_additional_indexable_text()`/`PersonTable.get_names_for_photo()`.
   `People.Notifier.changed` refreshes every photo's keyword cache and emits

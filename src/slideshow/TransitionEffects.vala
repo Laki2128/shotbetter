@@ -175,11 +175,13 @@ public class TransitionClock {
         
         effect.start(visuals, motion);
         
-        // start the timer
+        // start the timer and paint the first frame immediately
         // TODO: It may be smarter to not use Timeout naively, as it does not attempt to catch up
         // when tick() is called late.
         time_started = now_ms();
         timer_id = Timeout.add_full(Priority.HIGH, motion.tick_msec, tick);
+        if (repaint != null)
+            repaint();
     }
     
     // This resets all state for the clock.  No check is done if the clock is running.
@@ -269,21 +271,30 @@ public class TransitionClock {
             debug("Cancelling transition: below minimum fps");
             cancel();
         }
-        
-        // repaint always; this timer tick will go away when the frames have exhausted (and
-        // guarantees the first frame is painted before advancing the counter)
-        repaint();
-        
+
         if (!is_in_progress()) {
             cancel_timer();
-            
+
             return false;
         }
-        
-        // advance to the next frame
-        if (frame_number < motion.total_frames)
-            effect.advance(visuals, motion, ++frame_number);
-        
+
+        // Frame one was painted immediately in start(); each tick advances to
+        // the next frame before repainting.  The repaint that crosses the end
+        // paints the final image through the caller's normal paint path.
+        if (frame_number + 1 < motion.total_frames) {
+            frame_number++;
+            effect.advance(visuals, motion, frame_number);
+        } else {
+            frame_number = motion.total_frames;
+        }
+
+        repaint();
+        if (!is_in_progress()) {
+            cancel_timer();
+
+            return false;
+        }
+
         return true;
     }
 }

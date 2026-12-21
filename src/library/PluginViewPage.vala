@@ -378,6 +378,9 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
 
 public class PluginViewPage : Page, SearchablePage {
     private PluginViewSearchFilter search_filter;
+    private Spit.Views.Refreshable? refreshable = null;
+    private bool refresh_signals_connected = false;
+    private uint refresh_source_id = 0;
     
     public PluginViewPage(Spit.Views.Descriptor descriptor) {
         base (descriptor.get_view_name());
@@ -389,6 +392,9 @@ public class PluginViewPage : Page, SearchablePage {
         set_shadow_type(Gtk.ShadowType.NONE);
 
         Gtk.Widget widget = descriptor.create_view_widget(new LibraryViewHost(descriptor));
+        refreshable = widget as Spit.Views.Refreshable;
+        if (refreshable != null)
+            connect_refresh_signals();
         if (descriptor is Spit.Views.FillView) {
             // Maps and other full-canvas views own their drags and wheel
             // events; a viewport would turn them into page scrolling.
@@ -398,6 +404,65 @@ public class PluginViewPage : Page, SearchablePage {
             set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
             add_with_viewport(widget);
         }
+    }
+
+    private void connect_refresh_signals() {
+        if (refresh_signals_connected)
+            return;
+        refresh_signals_connected = true;
+        foreach (MediaSourceCollection media_sources in
+            MediaCollectionRegistry.get_instance().get_all()) {
+            media_sources.contents_altered.connect(on_library_contents_altered);
+            media_sources.items_altered.connect(on_library_items_altered);
+        }
+        Config.get_instance().blocked_folders_changed.connect(
+            on_blocked_folders_changed);
+    }
+
+    private void disconnect_refresh_signals() {
+        if (!refresh_signals_connected)
+            return;
+        refresh_signals_connected = false;
+        foreach (MediaSourceCollection media_sources in
+            MediaCollectionRegistry.get_instance().get_all()) {
+            media_sources.contents_altered.disconnect(on_library_contents_altered);
+            media_sources.items_altered.disconnect(on_library_items_altered);
+        }
+        Config.get_instance().blocked_folders_changed.disconnect(
+            on_blocked_folders_changed);
+    }
+
+    private void on_library_contents_altered(Gee.Iterable<DataObject>? added,
+        Gee.Iterable<DataObject>? removed) {
+        schedule_refresh();
+    }
+
+    private void on_library_items_altered(Gee.Map<DataObject, Alteration> items) {
+        schedule_refresh();
+    }
+
+    private void on_blocked_folders_changed() {
+        schedule_refresh();
+    }
+
+    private void schedule_refresh() {
+        if (refreshable == null || refresh_source_id != 0)
+            return;
+        if (LibraryWindow.get_app().get_current_page() != this)
+            return;
+        refresh_source_id = Idle.add(() => {
+            refresh_source_id = 0;
+            if (refreshable != null
+                && LibraryWindow.get_app().get_current_page() == this)
+                refreshable.refresh();
+            return false;
+        });
+    }
+
+    public override void switched_to() {
+        base.switched_to();
+        if (refreshable != null)
+            refreshable.refresh();
     }
     
     private static uint map_search_capabilities(Spit.Views.SearchCapabilities capabilities) {
@@ -420,6 +485,12 @@ public class PluginViewPage : Page, SearchablePage {
     }
 
     public override void destroy() {
+        if (refresh_source_id != 0) {
+            Source.remove(refresh_source_id);
+            refresh_source_id = 0;
+        }
+        disconnect_refresh_signals();
+        refreshable = null;
         // Map views can start the background location indexer; stop it when
         // the page goes away so a destroyed view cannot receive stale writes.
         LocationIndexer.get_instance().stop();

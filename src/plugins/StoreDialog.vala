@@ -44,6 +44,7 @@ public class StoreDialog : Gtk.Dialog {
     private string? selected_module = null;
     private File? pending_archive = null;
     private bool busy = false;
+    private bool closing = false;
     private bool updating_variants = false;
 
     private Gtk.ListStore model = new Gtk.ListStore(7,
@@ -215,6 +216,14 @@ public class StoreDialog : Gtk.Dialog {
         reload_local_state();
     }
 
+    public override void destroy() {
+        if (closing)
+            return;
+        closing = true;
+        stop_progress_pulse();
+        base.destroy();
+    }
+
     private bool filter_visible(Gtk.TreeModel model, Gtk.TreeIter iter) {
         string? text = search_entry.get_text().strip().down();
         if (is_string_empty(text))
@@ -252,6 +261,8 @@ public class StoreDialog : Gtk.Dialog {
     }
 
     private void on_index_ready(StoreIndex? store_index, string? error) {
+        if (closing)
+            return;
         if (error != null) {
             set_busy(false);
             status_label.set_text(index == null
@@ -399,6 +410,9 @@ public class StoreDialog : Gtk.Dialog {
 
         refresh_button.set_label(index == null ? _("_Load from Internet")
             : _("_Reload Catalogue"));
+        // model.clear() resets the selection callbacks; refresh the selected
+        // row explicitly so local-only plugin details are not left blank.
+        on_selection_changed();
         update_buttons();
     }
 
@@ -703,7 +717,9 @@ public class StoreDialog : Gtk.Dialog {
     private void update_buttons() {
         StorePlugin? plugin = selected_plugin();
         bool has_selection = plugin != null && !busy;
-        install_button.set_sensitive(has_selection);
+        bool compatible = plugin == null || plugin.min_app_version == null
+            || StoreVersion.compare(plugin.min_app_version, _VERSION) <= 0;
+        install_button.set_sensitive(has_selection && compatible);
         remove_button.set_sensitive(!busy && selected_installed() != null);
 
         if (plugin != null) {
@@ -740,6 +756,16 @@ public class StoreDialog : Gtk.Dialog {
         StorePlugin? plugin = selected_plugin();
         if (plugin == null || busy)
             return;
+        if (plugin.min_app_version != null
+            && StoreVersion.compare(plugin.min_app_version, _VERSION) > 0) {
+            Gtk.MessageDialog dialog = new Gtk.MessageDialog(this, Gtk.DialogFlags.MODAL,
+                Gtk.MessageType.WARNING, Gtk.ButtonsType.CLOSE,
+                _("This plugin requires Shotbetter %s or newer.").printf(
+                    plugin.min_app_version));
+            dialog.run();
+            dialog.destroy();
+            return;
+        }
 
         StoreVariant? variant = active_variant(plugin);
         if (variant == null) {
@@ -823,6 +849,8 @@ public class StoreDialog : Gtk.Dialog {
     }
 
     private void on_inspect_finished(PluginBundleInfo? info, string? error) {
+        if (closing)
+            return;
         set_busy(false);
         if (info == null || pending_archive == null) {
             pending_archive = null;
@@ -869,6 +897,8 @@ public class StoreDialog : Gtk.Dialog {
     }
 
     private void on_local_install_finished(PluginBundleInfo? info, bool success, string message) {
+        if (closing)
+            return;
         pending_archive = null;
         set_busy(false);
         status_label.set_text(message);
@@ -884,8 +914,9 @@ public class StoreDialog : Gtk.Dialog {
         foreach (string id in info.pluggable_ids)
             Config.get_instance().set_plugin_enabled(id, true);
         changed();
-        prompt_restart(info.name, true);
         reload_local_state();
+        status_label.set_text(message);
+        prompt_restart(info.name, true);
     }
 
     private void on_remove_clicked() {
@@ -911,6 +942,8 @@ public class StoreDialog : Gtk.Dialog {
     }
 
     private void on_progress(double fraction, string message) {
+        if (closing)
+            return;
         status_label.set_text(message);
         progress_bar.set_text(message);
         if (fraction < 0.0) {
@@ -923,7 +956,7 @@ public class StoreDialog : Gtk.Dialog {
     }
 
     private void start_progress_pulse() {
-        if (progress_pulse_id != 0)
+        if (progress_pulse_id != 0 || closing)
             return;
 
         progress_bar.pulse();
@@ -942,6 +975,8 @@ public class StoreDialog : Gtk.Dialog {
     }
 
     private void on_install_finished(StorePlugin plugin, bool success, string message) {
+        if (closing)
+            return;
         set_busy(false);
         status_label.set_text(message);
         if (!success) {
@@ -957,11 +992,14 @@ public class StoreDialog : Gtk.Dialog {
             Config.get_instance().set_plugin_enabled(id, true);
 
         changed();
-        prompt_restart(plugin.name, true);
         reload_local_state();
+        status_label.set_text(message);
+        prompt_restart(plugin.name, true);
     }
 
     private void on_remove_finished(PluginBundleInfo plugin, bool success, string message) {
+        if (closing)
+            return;
         set_busy(false);
         status_label.set_text(message);
         if (success) {
@@ -969,9 +1007,18 @@ public class StoreDialog : Gtk.Dialog {
                 Config.get_instance().set_plugin_enabled(id, false);
 
             changed();
+            reload_local_state();
+            status_label.set_text(message);
             prompt_restart(plugin.name, false);
+        } else {
+            reload_local_state();
+            status_label.set_text(message);
+            Gtk.MessageDialog dialog = new Gtk.MessageDialog(this, Gtk.DialogFlags.MODAL,
+                Gtk.MessageType.ERROR, Gtk.ButtonsType.CLOSE,
+                _("Unable to remove %s:\n%s").printf(plugin.name, message));
+            dialog.run();
+            dialog.destroy();
         }
-        reload_local_state();
     }
 
     private void prompt_restart(string name, bool installed) {

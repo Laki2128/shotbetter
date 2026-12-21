@@ -25,7 +25,13 @@ See `AGENTS.md` for the always-applicable plugin rules and `../shotbetter-plugin
   layer; the release is trusted through TLS plus the per-file hash in
   `store.json`.
 - Installing or removing enables/disables the pluggable IDs and asks the user
-  to restart.  Loaded GModules are never replaced in place.
+  to restart.  Loaded GModules are never replaced in place.  Bundle manifests
+  carry `min_app_version` and, for self-contained variants, the shared
+  `runtime` id; the builder requires the plugin `.so` for every plugin,
+  including ML plugins.  The Store disables Install for plugins requiring a
+  newer application version, ignores worker callbacks after the dialog is
+  closed, reports removal failures, and coalesces download progress updates
+  to one GTK idle at a time.
 - Opening the Plugin Store is offline until **Load from Internet** is clicked.
   It lists installed plugins from disk and offers **Install from File...** for
   local `.zip` and gzip-compressed tar bundles.  Local bundles are inspected by

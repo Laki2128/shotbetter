@@ -138,6 +138,15 @@ public interface FillView : Object {
 }
 
 /**
+ * Optional interface for a view widget that can reload its data when the
+ * library changes while the page is open.  The host calls refresh() on the
+ * GTK loop after library membership or item changes.
+ */
+public interface Refreshable : Object {
+    public abstract void refresh();
+}
+
+/**
  * Host services offered to library views that present library data.
  */
 public interface HostInterface : Spit.HostInterface {

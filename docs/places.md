@@ -26,7 +26,10 @@
   missing high-resolution tiles until the sharp tiles arrive. Only visible
   tiles are requested, at most two concurrent requests, failures are not
   retried until settings/tiles reload, and the HTTP cache honours cache headers
-  with a seven-day fallback.
+  with a seven-day fallback.  The initial fit waits for the real widget
+  allocation so pins are not cropped on smaller windows, and selecting a
+  marker moves keyboard focus to the selected photo in the side panel so Enter
+  opens it instead of re-activating the cluster.
 - Offline maps are standard raster MBTiles archives in
   `~/.local/share/shotbetter/places/maps/`, read before the HTTP cache or live
   tiles. The plugin's **Download Maps…** dialog loads a JSON catalogue URL
@@ -44,7 +47,10 @@
   cluster is unchanged, and keeps the selected photo and scroll position across
   refreshes when that photo survives.  The Download Maps dialog preserves the
   selected pack and list viewport when its catalogue or installed status list
-  refreshes.
+  refreshes, and double-clicking an installed pack does not download it again.
+  Plugin view widgets can implement the optional `Spit.Views.Refreshable`
+  interface; the host calls `refresh()` when the library changes while the
+  view is open (Places and Find Duplicates implement it).
 - Place names, reverse geocoding, Grid view, Trips, vector packs and scoped
   maps for individual albums/searches are deliberately not part of this first
   version.
