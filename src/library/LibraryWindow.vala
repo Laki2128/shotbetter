@@ -171,6 +171,7 @@ public class LibraryWindow : AppWindow {
     private Gee.HashMap<string, Sidebar.Branch> sidebar_branches =
         new Gee.HashMap<string, Sidebar.Branch>();
     private Gee.ArrayList<string> sidebar_branch_order = new Gee.ArrayList<string>();
+    private Gee.HashMap<string, int> sidebar_branch_positions = new Gee.HashMap<string, int>();
     private Gee.HashSet<string> hidden_sidebar_keys = new Gee.HashSet<string>();
     private bool browser_fullscreen = false;
     
@@ -332,15 +333,16 @@ public class LibraryWindow : AppWindow {
         update_ocr_text_branch();
     }
     
-    private void register_sidebar_branch(string key, Sidebar.Branch branch) {
+    private void register_sidebar_branch(string key, Sidebar.Branch branch, int position) {
         sidebar_branches.set(key, branch);
         sidebar_branch_keys.set(branch, key);
+        sidebar_branch_positions.set(key, position);
         if (!sidebar_branch_order.contains(key))
             sidebar_branch_order.add(key);
     }
     
     private void graft_sidebar_branch(string key, Sidebar.Branch branch, int position) {
-        register_sidebar_branch(key, branch);
+        register_sidebar_branch(key, branch, position);
         if (!hidden_sidebar_keys.contains(key))
             sidebar_tree.graft(branch, position);
     }
@@ -365,7 +367,7 @@ public class LibraryWindow : AppWindow {
             return;
         }
         
-        register_sidebar_branch("people", people_branch);
+        register_sidebar_branch("people", people_branch, SidebarRootPosition.PEOPLE);
         
         if (!hidden_sidebar_keys.contains("people") && !sidebar_tree.has_branch(people_branch)) {
             sidebar_tree.graft(people_branch, SidebarRootPosition.PEOPLE);
@@ -403,7 +405,7 @@ public class LibraryWindow : AppWindow {
         else
             hidden_sidebar_keys.add("ocr-text");
 
-        register_sidebar_branch("ocr-text", ocr_text_branch);
+        register_sidebar_branch("ocr-text", ocr_text_branch, SidebarRootPosition.OCR_TEXT);
 
         if (!hidden_sidebar_keys.contains("ocr-text")
             && !sidebar_tree.has_branch(ocr_text_branch)) {
@@ -442,7 +444,7 @@ public class LibraryWindow : AppWindow {
             if (!plugin_view_branches.has_key(id)) {
                 PluginViewBranch branch = new PluginViewBranch(descriptor);
                 plugin_view_branches.set(id, branch);
-                register_sidebar_branch("plugin:" + id, branch);
+                register_sidebar_branch("plugin:" + id, branch, SidebarRootPosition.PLUGIN_VIEWS);
             }
             
             PluginViewBranch branch = plugin_view_branches.get(id);
@@ -474,32 +476,57 @@ public class LibraryWindow : AppWindow {
         }
     }
     
+    // Returns all registered sidebar keys in their effective order: saved order
+    // first, then unsaved branches in their default tree position.  Using the
+    // default positions rather than registration order keeps hidden branches
+    // aligned with the tree and restores them in the right place.
+    private Gee.List<string> get_ordered_sidebar_keys() {
+        Gee.ArrayList<string> order = new Gee.ArrayList<string>();
+        Gee.HashSet<string> added = new Gee.HashSet<string>();
+
+        foreach (string key in Config.get_instance().get_sidebar_order()) {
+            if (sidebar_branches.has_key(key) && added.add(key))
+                order.add(key);
+        }
+
+        Gee.ArrayList<string> remaining = new Gee.ArrayList<string>();
+        foreach (string key in sidebar_branch_order) {
+            if (sidebar_branches.has_key(key) && !added.contains(key))
+                remaining.add(key);
+        }
+
+        while (remaining.size > 0) {
+            int best_index = 0;
+            int best_position = sidebar_branch_positions.get(remaining[0]);
+            for (int i = 1; i < remaining.size; i++) {
+                int position = sidebar_branch_positions.get(remaining[i]);
+                if (position < best_position) {
+                    best_position = position;
+                    best_index = i;
+                }
+            }
+
+            order.add(remaining.remove_at(best_index));
+        }
+
+        return order;
+    }
+
     // Applies the saved root order to the grafted sidebar branches.  Keys for
     // branches that are not currently grafted are ignored until they appear.
     private void apply_sidebar_order() {
-        Gee.List<Sidebar.Branch> current = sidebar_tree.get_root_branches();
         Gee.HashMap<string, Sidebar.Branch> by_key =
             new Gee.HashMap<string, Sidebar.Branch>();
-        foreach (Sidebar.Branch branch in current) {
+        foreach (Sidebar.Branch branch in sidebar_tree.get_root_branches()) {
             string? key = sidebar_branch_keys.get(branch);
             if (key != null)
                 by_key.set(key, branch);
         }
         
         Gee.ArrayList<Sidebar.Branch> ordered = new Gee.ArrayList<Sidebar.Branch>();
-        foreach (string key in Config.get_instance().get_sidebar_order()) {
+        foreach (string key in get_ordered_sidebar_keys()) {
             Sidebar.Branch? branch = by_key.get(key);
-            if (branch == null)
-                continue;
-            
-            ordered.add(branch);
-            by_key.unset(key);
-        }
-        
-        // New or not-yet-saved branches keep their current relative order.
-        foreach (Sidebar.Branch branch in current) {
-            string? key = sidebar_branch_keys.get(branch);
-            if (key == null || by_key.has_key(key))
+            if (branch != null)
                 ordered.add(branch);
         }
         
@@ -522,23 +549,14 @@ public class LibraryWindow : AppWindow {
     public Gee.List<Sidebar.SectionInfo> get_sidebar_sections() {
         Gee.ArrayList<Sidebar.SectionInfo> sections =
             new Gee.ArrayList<Sidebar.SectionInfo>();
-        Gee.HashSet<string> added = new Gee.HashSet<string>();
         
-        Gee.ArrayList<string> order = new Gee.ArrayList<string>();
-        order.add_all(Config.get_instance().get_sidebar_order());
-        foreach (string key in sidebar_branch_order) {
-            if (!order.contains(key))
-                order.add(key);
-        }
-        
-        foreach (string key in order) {
+        foreach (string key in get_ordered_sidebar_keys()) {
             Sidebar.Branch? branch = sidebar_branches.get(key);
-            if (branch == null || added.contains(key))
+            if (branch == null)
                 continue;
             
             sections.add(new Sidebar.SectionInfo(key, branch.get_root().get_sidebar_name(),
                 !hidden_sidebar_keys.contains(key)));
-            added.add(key);
         }
         
         return sections;
@@ -566,7 +584,7 @@ public class LibraryWindow : AppWindow {
         
         bool grafted = sidebar_tree.has_branch(branch);
         if (visible && !grafted) {
-            int position = sidebar_branch_order.index_of(key);
+            int position = get_ordered_sidebar_keys().index_of(key);
             sidebar_tree.graft(branch, position >= 0 ? position : 0);
             apply_sidebar_order();
         } else if (!visible && grafted) {
@@ -1077,7 +1095,7 @@ public class LibraryWindow : AppWindow {
     
     private void on_clear_search() {
         if (is_search_toolbar_visible)
-            search_actions.reset();
+            search_toolbar.reset_filters();
     }
     
     public int get_events_sort() {
@@ -1139,7 +1157,7 @@ public class LibraryWindow : AppWindow {
             
         toggle_search_bar(should_show_search_bar(), get_current_page());
         if (!display)
-            search_actions.reset();
+            search_toolbar.reset_filters();
     }
     
     private void show_extended_properties() {
@@ -1402,6 +1420,7 @@ public class LibraryWindow : AppWindow {
         }
         
         remove_from_notebook(page);
+        page.destroy();
     }
     
     public void close_camera_preview(Page page, Page return_page) {
@@ -1539,7 +1558,6 @@ public class LibraryWindow : AppWindow {
         
         Page? origin = get_current_page();
         Library.MainPage page = library_branch.get_main_page();
-        switch_to_page(page);
 
         // The photo may not pass the library's current search/filter (for
         // example a map view can show a photo while the toolbar filters to
@@ -1550,6 +1568,8 @@ public class LibraryWindow : AppWindow {
             direct_view = new ViewCollection("Photo");
             direct_view.add(new PhotoView(photo));
         }
+        // Go straight to the photo page.  Activating the main Library page
+        // first would flash it and briefly move the sidebar selection there.
         switch_to_photo_page(page, photo, origin, direct_view);
         
         if (show_text && photo_page != null)

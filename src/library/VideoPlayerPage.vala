@@ -105,6 +105,15 @@ public class VideoPlayerPage : Page {
         base.destroy();
     }
 
+    protected override bool on_app_key_pressed(Gdk.EventKey event) {
+        if (Gdk.keyval_name(event.keyval) == "Escape") {
+            LibraryWindow.get_app().close_video_page(this);
+            return true;
+        }
+
+        return base.on_app_key_pressed(event);
+    }
+
     private void on_close_clicked() {
         LibraryWindow.get_app().close_video_page(this);
     }

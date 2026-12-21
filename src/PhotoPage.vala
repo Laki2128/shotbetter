@@ -3801,6 +3801,7 @@ public class LibraryPhotoPage : EditingHostPage {
 
     private Gtk.Menu context_menu;
     private CollectionPage? return_page = null;
+    private ulong return_page_destroy_handler = 0;
     private Page? return_override_page = null;
     private ulong return_override_destroy_handler = 0;
     private bool return_to_collection_on_release = false;
@@ -4298,8 +4299,10 @@ public class LibraryPhotoPage : EditingHostPage {
     // view and return_page have different filters.
     public void display_for_collection(CollectionPage return_page, Photo photo, 
         ViewCollection? view = null, Page? return_override = null) {
+        if (this.return_page != null && return_page_destroy_handler != 0)
+            this.return_page.disconnect(return_page_destroy_handler);
         this.return_page = return_page;
-        return_page.destroy.connect(on_page_destroyed);
+        return_page_destroy_handler = return_page.destroy.connect(on_page_destroyed);
         
         if (return_override_page != null && return_override_destroy_handler != 0)
             return_override_page.disconnect(return_override_destroy_handler);
@@ -4318,6 +4321,7 @@ public class LibraryPhotoPage : EditingHostPage {
         // The parent page was removed, so drop the reference to the page and
         // its view collection.
         return_page = null;
+        return_page_destroy_handler = 0;
         unset_view_collection();
     }
     

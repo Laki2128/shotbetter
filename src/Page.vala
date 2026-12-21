@@ -1606,6 +1606,8 @@ public abstract class CheckerboardPage : Page, SearchablePage {
         // get what's right-clicked upon
         CheckerboardItem item = get_item_at_pixel(event.x, event.y);
         if (item != null) {
+            cursor = item;
+            anchor = item;
             // mask out the modifiers we're interested in
             switch (event.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK)) {
                 case Gdk.ModifierType.CONTROL_MASK:
@@ -1636,6 +1638,8 @@ public abstract class CheckerboardPage : Page, SearchablePage {
         } else {
             // clicked in "dead" space, unselect everything
             get_view().unselect_all();
+            cursor = null;
+            anchor = null;
         }
        
         Gtk.Menu context_menu = get_context_menu();

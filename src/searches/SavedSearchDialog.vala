@@ -61,7 +61,7 @@ public class SavedSearchDialog {
             
             remove_button = new Gtk.Button();
             remove_button.set_label(" – ");
-            remove_button.button_press_event.connect(on_removed);
+            remove_button.clicked.connect(on_removed);
             
             align = new Gtk.Alignment(0,0,0,0);
         
@@ -119,9 +119,8 @@ public class SavedSearchDialog {
             return search_types[type_combo.get_active()];
         }
         
-        private bool on_removed(Gdk.EventButton event) {
+        private void on_removed() {
             remove(this);
-            return false;
         }
         
         public void allow_removal(bool allow) {
@@ -455,10 +454,12 @@ public class SavedSearchDialog {
         edit_mode = true;
         setup_dialog();
         
-        // Add close button.
-        Gtk.Button close_button = new Gtk.Button.from_stock(Gtk.Stock.CLOSE);
-        close_button.can_default = true;
-        dialog.add_action_widget(close_button, Gtk.ResponseType.OK);
+        // Add explicit Save and Cancel buttons for editing.
+        Gtk.Button save_button = new Gtk.Button.from_stock(Gtk.Stock.SAVE);
+        save_button.can_default = true;
+        dialog.add_action_widget(save_button, Gtk.ResponseType.OK);
+        dialog.add_action_widget(new Gtk.Button.from_stock(Gtk.Stock.CANCEL),
+            Gtk.ResponseType.CANCEL);
         dialog.set_default_response(Gtk.ResponseType.OK);
         
         dialog.show_all();
@@ -490,7 +491,7 @@ public class SavedSearchDialog {
         dialog.response.connect(on_response);
         
         add_criteria = builder.get_object("Add search button") as Gtk.Button;
-        add_criteria.button_press_event.connect(on_add_criteria);
+        add_criteria.clicked.connect(on_add_criteria);
         
         search_title = builder.get_object("Search title") as Gtk.Entry;
         search_title.set_activates_default(true);
@@ -513,9 +514,8 @@ public class SavedSearchDialog {
     }
     
     // Adds a row of search criteria.
-    private bool on_add_criteria(Gdk.EventButton event) {
+    private void on_add_criteria() {
         add_text_search();
-        return false;
     }
     
     private void add_text_search() {

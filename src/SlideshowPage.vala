@@ -167,9 +167,11 @@ class SlideshowPage : SinglePhotoPage {
         }
         
         private void on_transition_changed() {
-            string selected = transition_effect_selector.get_active_text();
-            bool sensitive = selected != null 
-               && selected != TransitionEffectsManager.NULL_EFFECT_ID;
+            string? selected = transition_effect_selector.get_active_text();
+            string? selected_id = selected != null
+                ? TransitionEffectsManager.get_instance().get_id_for_effect_name(selected) : null;
+            bool sensitive = selected_id != null
+                && selected_id != TransitionEffectsManager.NULL_EFFECT_ID;
            
             transition_effect_hscale.sensitive = sensitive;
             transition_effect_entry.sensitive = sensitive;
@@ -250,11 +252,30 @@ class SlideshowPage : SinglePhotoPage {
         if (get_next_photo(current, Direction.FORWARD, out current, out pixbuf))
             set_pixbuf(pixbuf, current.get_dimensions(), Direction.FORWARD);
         
+        // Keep the hosting photo page in step with the slide currently shown.
+        sync_selection();
+
         // start the auto-advance timer
         Timeout.add(CHECK_ADVANCE_MSEC, auto_advance);
         timer.start();
         
         screensaver.inhibit("Playing slideshow");
+    }
+
+    private void sync_selection() {
+        if (current == null)
+            return;
+
+        DataView? in_controller = controller.get_view_for_source_filtered(current);
+        if (in_controller != null) {
+            controller.unselect_all();
+            controller.select_marked(controller.mark(in_controller));
+        }
+
+        get_view().clear();
+        PhotoView view = new PhotoView(current);
+        get_view().add(view);
+        get_view().select_marked(get_view().mark(view));
     }
     
     public override void switching_from() {
@@ -383,8 +404,10 @@ class SlideshowPage : SinglePhotoPage {
         
         // set pixbuf
         Gdk.Pixbuf next_pixbuf;
-        if (get_next_photo(current, direction, out current, out next_pixbuf))
+        if (get_next_photo(current, direction, out current, out next_pixbuf)) {
             set_pixbuf(next_pixbuf, current.get_dimensions(), direction);
+            sync_selection();
+        }
         
         // reset the advance timer
         timer.start();

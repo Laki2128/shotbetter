@@ -851,6 +851,9 @@ public class Sidebar.Tree : Gtk.TreeView {
     }
     
     private void on_theme_change() {
+        // Cached pixbufs belong to the previous icon theme.
+        icon_cache.clear();
+
         Gtk.TreeIter iter;
         if (store.get_iter_first(out iter)) {
             do {

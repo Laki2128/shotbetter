@@ -1206,6 +1206,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
     // Text search box.
     protected class SearchBox : Gtk.ToolItem {
         public signal void focused();
+        public signal void activated();
         
         private TextActionEntry entry;
         
@@ -1220,6 +1221,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             entry.icon_release.connect(on_icon_release);
             entry.key_press_event.connect(on_escape_key);
             entry.focus_in_event.connect(on_focus_in);
+            entry.activate.connect(on_entry_activate);
             
             // Give the text entry some breathing room inside the toolbar.
             Gtk.Alignment alignment = new Gtk.Alignment(0, 0.5f, 1, 0);
@@ -1233,6 +1235,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             entry.icon_release.disconnect(on_icon_release);
             entry.key_press_event.disconnect(on_escape_key);
             entry.focus_in_event.disconnect(on_focus_in);
+            entry.activate.disconnect(on_entry_activate);
         }
         
         private void on_icon_release(Gtk.EntryIconPosition pos, Gdk.Event event) {
@@ -1240,6 +1243,10 @@ public class SearchFilterToolbar : Gtk.Toolbar {
                 entry.get_text_action().clear();
         }
         
+        private void on_entry_activate() {
+            activated();
+        }
+
         private bool on_focus_in(Gdk.EventFocus event) {
             focused();
             
@@ -1251,10 +1258,13 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         }
         
         // Ticket #3124 - user should be able to clear 
-        // the search textbox by typing 'Esc'. 
+        // the search textbox by typing 'Esc'.  Consume the key so it only
+        // clears typed text and does not reset separate toolbar filters.
         private bool on_escape_key(Gdk.EventKey e) { 
-            if(Gdk.keyval_name(e.keyval) == "Escape")
-                entry.get_text_action().clear(); 
+            if (Gdk.keyval_name(e.keyval) == "Escape") {
+                entry.get_text_action().clear();
+                return true;
+            }
             
             // Continue processing this event, since the 
             // text entry functionality needs to see it too. 
@@ -1420,6 +1430,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         search_box = new SearchBox(actions.text);
         content_service = ContentSearch.SearchService.get_instance();
         search_box.focused.connect(on_search_box_focused);
+        search_box.activated.connect(on_search_box_activated);
         
         set_name("search-filter-toolbar");
         set_icon_size(Gtk.IconSize.SMALL_TOOLBAR);
@@ -1606,6 +1617,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         toolbtn_ocr_text.toggled.disconnect(on_ocr_text_toggled);
         
         search_box.focused.disconnect(on_search_box_focused);
+        search_box.activated.disconnect(on_search_box_activated);
         filter_button.toggled.disconnect(on_filter_button_toggled);
 
         actions.flagged_toggled.disconnect(on_flagged_toggled);actions.photos_toggled.disconnect(on_photos_toggled);
@@ -1709,6 +1721,11 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             filter.set_require_ocr_text(require_ocr_text_filter);
             filter.refresh();
         }
+        commit_recent_search();
+    }
+
+    private void on_search_box_activated() {
+        commit_recent_search();
     }
     
     public string? get_search_text() {
@@ -2656,6 +2673,15 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         DefaultSearchViewFilter? current_filter = get_default_search_filter();
         if (current_filter != null)
             current_filter.invalidate_ocr_cache();
+
+        if (!ocr_search_available() && require_ocr_text_filter) {
+            require_ocr_text_filter = false;
+            updating_ocr_text_toggle = true;
+            toolbtn_ocr_text.active = false;
+            updating_ocr_text_toggle = false;
+            if (current_filter != null)
+                current_filter.set_require_ocr_text(false);
+        }
         
         if (!content_search_available()) {
             cancel_content_search_timeout();
@@ -2914,10 +2940,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         
         this.search_filter = search_filter;
         
-        // Enable/disable toolbar features depending on what the filter offers
-        actions.set_sensitive_for_search_criteria((SearchFilterCriteria) search_filter.get_criteria());
-        
-        // Keep the current content result union when switching between photo pages.
+        // Transfer shared search state to the new filter before changing the
+        // action criteria; criteria_changed refreshes the filter immediately.
         DefaultSearchViewFilter? filter = get_default_search_filter();
         if (filter != null) {
             filter.set_require_ocr_text(require_ocr_text_filter);
@@ -2932,6 +2956,9 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         toolbtn_ocr_text.active = require_ocr_text_filter;
         updating_ocr_text_toggle = false;
         
+        // Enable/disable toolbar features depending on what the filter offers
+        actions.set_sensitive_for_search_criteria((SearchFilterCriteria) search_filter.get_criteria());
+
         update();
         update_content_status();
     }
@@ -2994,6 +3021,45 @@ public class SearchFilterToolbar : Gtk.Toolbar {
      * of inheriting the default "Unrated or Higher" rating filter or a name
      * search from the directory.
      */
+    public void reset_filters() {
+        updating_actions = true;
+        cancel_content_search_timeout();
+        content_service.cancel_query();
+        content_service.reset_query_state();
+        content_serial++;
+        content_searching = false;
+        content_failed = false;
+        content_query = null;
+        last_content_ids = null;
+        scope_fallback_notice = null;
+        require_ocr_text_filter = false;
+
+        updating_ocr_text_toggle = true;
+        toolbtn_ocr_text.active = false;
+        updating_ocr_text_toggle = false;
+
+        actions.flagged.active = false;
+        actions.photos.active = false;
+        actions.videos.active = false;
+        actions.raw.active = false;
+        actions.rating.current_value = RatingFilter.UNRATED_OR_HIGHER;
+        actions.text.set_text(null);
+        camera_tokens.clear();
+        date_tokens.clear();
+        updating_actions = false;
+
+        DefaultSearchViewFilter? filter = get_default_search_filter();
+        if (filter != null) {
+            filter.set_require_ocr_text(false);
+            filter.set_search_pending(false);
+            filter.clear_content_search_matches();
+        }
+
+        update_content_status();
+        if (search_filter != null)
+            update_from_actions();
+    }
+
     public void reset_to_all_photos() {
         updating_actions = true;
         cancel_content_search_timeout();
@@ -3050,6 +3116,7 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         assert(null != search_filter);
         
         search_filter.set_search_filter(actions.text.value);
+        search_filter.set_require_ocr_text(require_ocr_text_filter);
         search_filter.flagged = actions.flagged.active;
         search_filter.show_media_video = actions.videos.active;
         search_filter.show_media_photos = actions.photos.active;

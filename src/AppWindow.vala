@@ -57,7 +57,10 @@ public class FullscreenWindow : PageWindow {
         page.set_cursor_hide_time(2000);
         page.start_cursor_hiding();
         
-        add(page);
+        Gtk.VBox page_box = new Gtk.VBox(false, 0);
+        page_box.pack_start(page, true, true, 0);
+        page_box.pack_end(page.get_toolbar(), false, false, 0);
+        add(page_box);
 
         // call to set_default_size() saves one repaint caused by changing
         // size from default to full screen. In slideshow mode, this change
@@ -661,7 +664,9 @@ public abstract class AppWindow : PageWindow {
         
         move(pos_x, pos_y);
 
-        show_all();
+        // Show the existing window without recursive show_all(), which would
+        // reveal toolbar controls hidden for the current page or provider.
+        show();
         
         if (get_current_page() != null)
             get_current_page().returning_from_fullscreen(fullscreen_window);
