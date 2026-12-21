@@ -26,14 +26,8 @@ public class OfflinePage : CheckerboardPage {
         }
     }
     
-    private class OfflineSearchViewFilter : DefaultSearchViewFilter {
-        public override uint get_criteria() {
-            return SearchFilterCriteria.TEXT | SearchFilterCriteria.FLAG | 
-                SearchFilterCriteria.MEDIA | SearchFilterCriteria.RATING | SearchFilterCriteria.TOKENS;
-        }
-    }
-    
-    private OfflineSearchViewFilter search_filter = new OfflineSearchViewFilter();
+    private CollectionPage.CollectionSearchViewFilter search_filter =
+        new CollectionPage.CollectionSearchViewFilter();
     private MediaViewTracker tracker;
     
     public OfflinePage() {

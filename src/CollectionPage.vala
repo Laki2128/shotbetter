@@ -30,7 +30,7 @@ public class CollectionViewManager : ViewManager {
 public abstract class CollectionPage : MediaPage {
     private const double DESKTOP_SLIDESHOW_TRANSITION_SEC = 2.0;
     
-    protected class CollectionSearchViewFilter : DefaultSearchViewFilter {
+    public class CollectionSearchViewFilter : DefaultSearchViewFilter {
         public override uint get_criteria() {
             return SearchFilterCriteria.TEXT | SearchFilterCriteria.FLAG | 
                 SearchFilterCriteria.MEDIA | SearchFilterCriteria.RATING | SearchFilterCriteria.TOKENS;

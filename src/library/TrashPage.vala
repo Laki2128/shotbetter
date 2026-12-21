@@ -26,14 +26,8 @@ public class TrashPage : CheckerboardPage {
         }
     }
     
-    private class TrashSearchViewFilter : DefaultSearchViewFilter {
-        public override uint get_criteria() {
-            return SearchFilterCriteria.TEXT | SearchFilterCriteria.FLAG | 
-                SearchFilterCriteria.MEDIA | SearchFilterCriteria.RATING | SearchFilterCriteria.TOKENS;
-        }
-    }
-    
-    private TrashSearchViewFilter search_filter = new TrashSearchViewFilter();
+    private CollectionPage.CollectionSearchViewFilter search_filter =
+        new CollectionPage.CollectionSearchViewFilter();
     private MediaViewTracker tracker;
     
     public TrashPage() {
