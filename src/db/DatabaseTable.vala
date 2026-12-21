@@ -36,7 +36,7 @@ public abstract class DatabaseTable {
     
     protected static Sqlite.Database db;
     
-    private static int in_transaction = 0;
+    private static TransactionManager? transaction_manager = null;
     
     public string table_name = null;
 
@@ -107,6 +107,8 @@ public abstract class DatabaseTable {
         res = db.exec("PRAGMA synchronous=NORMAL");
         if (res != Sqlite.OK)
             GLib.warning("Unable to set synchronous mode: %d", res);
+
+        transaction_manager = new TransactionManager(db);
     }
 
     private static void remove_database_sidecars(string filename) {
@@ -130,6 +132,7 @@ public abstract class DatabaseTable {
     }
     
     public static void terminate() {
+        transaction_manager = null;
         // freeing the database closes it
         db = null;
     }
@@ -465,37 +468,25 @@ public abstract class DatabaseTable {
     
     // This is not thread-safe.
     public static void begin_transaction() {
-        if (in_transaction++ != 0)
-            return;
-        
-        int res = db.exec("BEGIN TRANSACTION");
-        assert(res == Sqlite.OK);
+        assert(transaction_manager != null);
+        int res = transaction_manager.begin();
+        if (res != Sqlite.OK)
+            fatal("begin_transaction", res);
     }
     
     // This is not thread-safe.
     public static void commit_transaction() throws DatabaseError {
-        assert(in_transaction > 0);
-        if (in_transaction > 1) {
-            in_transaction--;
-            
-            return;
-        }
-        
-        int res = db.exec("COMMIT TRANSACTION");
-        if (res != Sqlite.DONE)
+        assert(transaction_manager != null && transaction_manager.depth > 0);
+        int res = transaction_manager.commit();
+        if (res != Sqlite.OK)
             throw_error("commit_transaction", res);
-        
-        in_transaction = 0;
     }
     
     // This is not thread-safe.
     public static void rollback_transaction() throws DatabaseError {
-        assert(in_transaction > 0);
-        if (--in_transaction != 0)
-            return;
-        
-        int res = db.exec("ROLLBACK TRANSACTION");
-        if (res != Sqlite.DONE)
+        assert(transaction_manager != null && transaction_manager.depth > 0);
+        int res = transaction_manager.rollback();
+        if (res != Sqlite.OK)
             throw_error("rollback_transaction", res);
     }
 }

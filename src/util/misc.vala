@@ -185,12 +185,12 @@ public uchar[] serialize_photo_ids(Gee.Collection<Photo> photos) {
 }
 
 public Gee.List<PhotoID?>? unserialize_photo_ids(uchar* serialized, int size) {
-    size_t count = (size / sizeof(int64));
-    if (count <= 0 || serialized == null)
+    int count = 0;
+    if (serialized == null || !SerializedArraySize.get_count(size, sizeof(int64), out count))
         return null;
     
     int64[] ids = new int64[count];
-    Memory.copy(ids, serialized, size);
+    Memory.copy(ids, serialized, (size_t) count * sizeof(int64));
     
     Gee.ArrayList<PhotoID?> list = new Gee.ArrayList<PhotoID?>();
     foreach (int64 id in ids)
@@ -213,12 +213,12 @@ public uchar[] serialize_media_sources(Gee.Collection<MediaSource> media) {
 }
 
 public Gee.List<MediaSource>? unserialize_media_sources(uchar* serialized, int size) {
-    size_t count = (size / sizeof(Gdk.Atom));
-    if (count <= 0 || serialized == null)
+    int count = 0;
+    if (serialized == null || !SerializedArraySize.get_count(size, sizeof(Gdk.Atom), out count))
         return null;
     
     Gdk.Atom[] atoms = new Gdk.Atom[count];
-    Memory.copy(atoms, serialized, size);
+    Memory.copy(atoms, serialized, (size_t) count * sizeof(Gdk.Atom));
     
     Gee.ArrayList<MediaSource> list = new Gee.ArrayList<MediaSource>();
     foreach (Gdk.Atom current_atom in atoms) {

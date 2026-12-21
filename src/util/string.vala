@@ -127,11 +127,15 @@ public string? prepare_input_text(string? text, PrepareInputTextOptions options,
     
     // Ticket #3196 - Allow calling functions to limit the length of the 
     // string we return to them. Passing any negative value is interpreted 
-    // as 'do not truncate'.
-    if (dest_length >= 0) { 
-        StringBuilder sb = new StringBuilder(prepped);
-        sb.truncate(dest_length);
-        return sb.str;
+    // as 'do not truncate'.  Truncate on a UTF-8 character boundary so we
+    // never return an invalid partial sequence.
+    if (dest_length >= 0 && prepped.length > dest_length) {
+        int end = dest_length;
+        while (end > 0 && (((uchar) prepped[end]) & 0xc0) == 0x80)
+            end--;
+        prepped = prepped.substring(0, end);
+        if (!prepped.validate())
+            return (options & PrepareInputTextOptions.INVALID_IS_NULL) != 0 ? null : "";
     }
     
     // otherwise, return normally.

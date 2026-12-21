@@ -56,6 +56,25 @@ public class Int64Keys {
 /**
  * Shared coordinate validation for GPS metadata and map views.
  */
+// Validates and computes the element count of a serialized buffer before it
+// is copied into a typed array.
+public class SerializedArraySize : Object {
+    public static bool get_count(int byte_size, size_t element_size, out int count) {
+        count = 0;
+        if (byte_size <= 0 || element_size == 0)
+            return false;
+        if (((size_t) byte_size % element_size) != 0)
+            return false;
+
+        size_t elements = (size_t) byte_size / element_size;
+        if (elements == 0 || elements > (size_t) int.MAX)
+            return false;
+
+        count = (int) elements;
+        return true;
+    }
+}
+
 public class GeoCoords : Object {
     public const double MAX_MERCATOR_LATITUDE = 85.05112878;
 

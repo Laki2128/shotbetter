@@ -253,6 +253,49 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling sorted list tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+SORTED_LIST_LOG="$BUILD_DIR/sorted-list-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    --pkg gio-2.0 \
+    --pkg "$GEE_PKG" \
+    $GEE_DEFINE \
+    -o "$BUILD_DIR/sorted-list-test" \
+    "$ROOT/tests/sorted-list-test.vala" \
+    "$ROOT/src/SortedList.vala" >"$SORTED_LIST_LOG" 2>&1; then
+    cat "$SORTED_LIST_LOG" >&2
+    echo "Sorted list test compilation failed." >&2
+    exit 1
+fi
+
+echo "Compiling utility correctness tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+UTIL_CORRECTNESS_LOG="$BUILD_DIR/util-correctness-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    --pkg "$GEE_PKG" \
+    $GEE_DEFINE \
+    -o "$BUILD_DIR/util-correctness-test" \
+    "$ROOT/tests/util-correctness-test.vala" \
+    "$ROOT/src/util/Util.vala" \
+    "$ROOT/src/util/string.vala" >"$UTIL_CORRECTNESS_LOG" 2>&1; then
+    cat "$UTIL_CORRECTNESS_LOG" >&2
+    echo "Utility correctness test compilation failed." >&2
+    exit 1
+fi
+
+echo "Compiling transaction tests with $("$VALAC" --version | awk '{print $2}') ..."
+TRANSACTION_LOG="$BUILD_DIR/transaction-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    --pkg sqlite3 \
+    -o "$BUILD_DIR/transaction-test" \
+    "$ROOT/tests/transaction-test.vala" \
+    "$ROOT/src/db/TransactionManager.vala" >"$TRANSACTION_LOG" 2>&1; then
+    cat "$TRANSACTION_LOG" >&2
+    echo "Transaction test compilation failed." >&2
+    exit 1
+fi
+
 echo "Compiling search query tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
 SEARCH_QUERY_LOG="$BUILD_DIR/search-query-compile.log"
 if ! "$VALAC" \
@@ -303,4 +346,7 @@ else
     TZ=America/New_York "$BUILD_DIR/import-hygiene-test"
 fi
 run_test "$BUILD_DIR/analysis-generation-test"
+run_test "$BUILD_DIR/sorted-list-test"
+run_test "$BUILD_DIR/util-correctness-test"
+run_test "$BUILD_DIR/transaction-test"
 run_test "$BUILD_DIR/search-query-test"
