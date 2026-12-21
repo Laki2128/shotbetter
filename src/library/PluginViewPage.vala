@@ -76,36 +76,63 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
         if (face == null || face.state == FaceState.REJECTED)
             return null;
         
-        LibraryPhoto? photo = LibraryPhoto.global.fetch(PhotoID(face.photo_id));
-        if (photo == null || photo.is_trashed() || photo.is_offline()
-            || photo.get_file_format() == PhotoFileFormat.RAW)
+        PhotoRow? row = PhotoTable.get_instance().get_row(PhotoID(face.photo_id));
+        if (row == null || !is_row_available(row))
             return null;
-        
+
+        LibraryPhoto? photo = LibraryPhoto.global.fetch(PhotoID(face.photo_id));
+        if (photo == null)
+            return null;
+
+        // Face boxes are stored in EXIF-corrected master coordinates; map them
+        // through the current orientation/crop before cropping the displayed
+        // thumbnail, matching PersonSource.
+        photo.has_transformations();
+        Dimensions master = photo.get_master_dimensions();
+        Dimensions displayed = photo.get_dimensions();
+        if (master.width <= 0 || master.height <= 0 || displayed.width <= 0
+            || displayed.height <= 0)
+            return null;
+
+        int left = (int) Math.round(face.x * master.width);
+        int top = (int) Math.round(face.y * master.height);
+        int right = left + (int) Math.round(face.width * master.width) - 1;
+        int bottom = top + (int) Math.round(face.height * master.height) - 1;
+        Box display_box;
+        if (!photo.master_to_display_box(new Box(left, top, right, bottom),
+            out display_box))
+            return null;
+
+        double nx = (double) display_box.left / (double) displayed.width;
+        double ny = (double) display_box.top / (double) displayed.height;
+        double nw = (double) display_box.get_width() / (double) displayed.width;
+        double nh = (double) display_box.get_height() / (double) displayed.height;
+
         try {
             Gdk.Pixbuf? thumbnail = photo.get_thumbnail(ThumbnailCache.Size.BIG);
             if (thumbnail == null)
                 return null;
-            
-            int x = (int) (face.x * thumbnail.get_width());
-            int y = (int) (face.y * thumbnail.get_height());
-            int width = (int) (face.width * thumbnail.get_width());
-            int height = (int) (face.height * thumbnail.get_height());
-            
+
+            int x = (int) Math.round(nx * thumbnail.get_width());
+            int y = (int) Math.round(ny * thumbnail.get_height());
+            int width = (int) Math.round(nw * thumbnail.get_width());
+            int height = (int) Math.round(nh * thumbnail.get_height());
+
             // Make a square crop centred on the face.
             int side = int.max(width, height);
             x -= (side - width) / 2;
             y -= (side - height) / 2;
-            
+
             x = int.max(0, x);
             y = int.max(0, y);
             side = int.min(side, int.min(thumbnail.get_width() - x,
                 thumbnail.get_height() - y));
-            
+
             if (side <= 0)
                 return null;
-            
+
             Gdk.Pixbuf cropped = new Gdk.Pixbuf.subpixbuf(thumbnail, x, y, side, side);
-            
+
             return cropped.scale_simple(size, size, Gdk.InterpType.BILINEAR);
         } catch (Error err) {
             return null;
@@ -177,8 +204,7 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
             if (row == null)
                 continue;
             
-            LibraryPhoto photo = LibraryPhoto.global.fetch(row.photo_id);
-            if (photo == null || photo.is_trashed())
+            if (!is_row_available(row))
                 continue;
             
             Spit.Views.DuplicatePhoto duplicate = new Spit.Views.DuplicatePhoto(
@@ -209,7 +235,8 @@ private class LibraryViewHost : Plugins.StandardHostInterface,
         
         Gee.ArrayList<Spit.Views.DuplicateGroup> groups =
             new Gee.ArrayList<Spit.Views.DuplicateGroup>();
-        Gee.HashSet<int64?> claimed = new Gee.HashSet<int64?>();
+        Gee.HashSet<int64?> claimed = new Gee.HashSet<int64?>(
+            Int64Keys.hash, Int64Keys.equal);
         
         // Prefer the preview hash first.  It groups exact copies too, and it
         // keeps a third visually identical copy with a different full-file

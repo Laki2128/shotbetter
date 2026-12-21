@@ -153,7 +153,7 @@ public class LibraryWindow : AppWindow {
     private Events.Branch events_branch = new Events.Branch();
     private People.Branch people_branch = new People.Branch();
     private Gee.HashMap<int64?, People.PersonPage> person_pages =
-        new Gee.HashMap<int64?, People.PersonPage>();
+        new Gee.HashMap<int64?, People.PersonPage>(Int64Keys.hash, Int64Keys.equal);
     private Albums.Branch albums_branch = new Albums.Branch();
     private Library.OcrTextBranch ocr_text_branch = new Library.OcrTextBranch();
     private Library.OfflineBranch offline_branch = new Library.OfflineBranch();
