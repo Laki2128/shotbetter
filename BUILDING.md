@@ -181,8 +181,9 @@ mirror, runner operations and troubleshooting.
   LGPL-2.1-or-later notices under LGPL 2.1 section 3. Keep the original
   copyright notices in source files. Fork attribution lives in `NOTICE`,
   `AUTHORS` and `MAINTAINERS`. Third-party icons remain CC BY-SA 3.0.
-- Configuration is stored in `~/.config/shotbetter/settings.ini`. The old
-  GConf backend has been replaced with a small GLib keyfile store.
+- Configuration is stored in `~/.config/shotbetter/settings.ini`.
+  Shotbetter does not use GConf; settings are kept in a small GLib keyfile
+  store.
 - The legacy web-publishing plugins have been removed. Sharing uses the
   system email composer, KDE Connect (when installed), or installed
   applications instead.

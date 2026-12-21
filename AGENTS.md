@@ -10,9 +10,10 @@ invariants.
 ## What this project is
 
 Shotbetter is a photo manager for GNOME. It is a fork of Shotwell 0.10.1 and
-therefore uses **Vala 0.56, GTK2, libgee 0.6, GConf-era APIs, and the legacy
-Shotwell architecture**. Do not modernise the stack as part of a feature
-change; modern GTK, libgee 0.8, and newer Vala syntax will not build here.
+therefore uses **Vala 0.56, GTK2, libgee 0.6, GLib keyfile configuration, and
+the legacy Shotwell architecture**. Do not modernise the stack as part of a
+feature change; modern GTK, libgee 0.8, and newer Vala syntax will not build
+here.
 
 The application keeps its library in `~/.shotbetter` (or the directory passed
 with `--datadir`) and settings in `~/.config/shotbetter/settings.ini`.

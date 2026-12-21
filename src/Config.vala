@@ -87,8 +87,7 @@ private class GSettingsAdapter {
     }
 }
 
-// Shotbetter stores its configuration in a simple keyfile; the old GConf
-// backend is no longer available on current distributions.
+// Shotbetter stores its configuration in a simple keyfile.
 private class SettingsStore : GLib.Object {
     private const string GROUP = "shotbetter";
     private GLib.KeyFile keyfile = new GLib.KeyFile();

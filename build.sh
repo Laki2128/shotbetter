@@ -15,7 +15,7 @@
 
 #
 # Build Shotbetter using the self-contained legacy toolchain in
-# ../shotbetter-buildenv (Vala 0.56, libgee 0.6, GConf 3.2 and the old
+# ../shotbetter-buildenv (Vala 0.56, libgee 0.6 and the old
 # development headers).  Override SHOTBETTER_BUILDENV to use another location.
 #
 set -euo pipefail
