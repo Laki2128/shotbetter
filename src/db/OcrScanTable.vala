@@ -29,24 +29,12 @@ public class OcrScanRow : Object {
  * preprocessing revision (see Spit.MediaAnalysis.ScanKey), so changing any of
  * them makes the photo unscanned again.
  */
-public class OcrScanTable : DatabaseTable {
+public class OcrScanTable : KeyedPhotoLedgerTable {
     private static OcrScanTable? instance = null;
 
     private OcrScanTable() {
-        set_table_name("OcrScanTable");
-
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("CREATE TABLE IF NOT EXISTS OcrScanTable ("
-            + "photo_id INTEGER NOT NULL, "
-            + "engine_key TEXT NOT NULL, "
-            + "scanned_at INTEGER, "
-            + "PRIMARY KEY (photo_id, engine_key)"
-            + ")", -1, out stmt);
-        assert(res == Sqlite.OK);
-        if (stmt.step() != Sqlite.DONE)
-            fatal("create OcrScanTable", res);
-
-        create_index("OcrScanScannedAtIndex", "scanned_at");
+        base("OcrScanTable", "engine_key", "scanned_at",
+            "OcrScanScannedAtIndex", "scanned_at");
     }
 
     public static OcrScanTable get_instance() {
@@ -57,32 +45,11 @@ public class OcrScanTable : DatabaseTable {
     }
 
     public bool is_scanned(PhotoID photo_id, string engine_key) {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT 1 FROM OcrScanTable "
-            + "WHERE photo_id=? AND engine_key=?", -1, out stmt);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(1, photo_id.id);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_text(2, engine_key);
-        assert(res == Sqlite.OK);
-
-        return stmt.step() == Sqlite.ROW;
+        return is_keyed(photo_id.id, engine_key);
     }
 
     public void mark_scanned(PhotoID photo_id, string engine_key) throws DatabaseError {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("INSERT OR REPLACE INTO OcrScanTable "
-            + "(photo_id, engine_key, scanned_at) VALUES (?, ?, ?)", -1, out stmt);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(1, photo_id.id);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_text(2, engine_key);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(3, (int64) now_sec());
-        assert(res == Sqlite.OK);
-        res = stmt.step();
-        if (res != Sqlite.DONE)
-            throw_error("OcrScanTable.mark_scanned", res);
+        mark_keyed(photo_id.id, engine_key, "OcrScanTable.mark_scanned");
     }
 
     public void copy_for_photo(PhotoID source_id, PhotoID destination_id)
@@ -124,30 +91,15 @@ public class OcrScanTable : DatabaseTable {
      * no photo has been scanned yet.
      */
     public string? get_latest_engine_key() {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT engine_key FROM OcrScanTable "
-            + "ORDER BY scanned_at DESC LIMIT 1", -1, out stmt);
-        assert(res == Sqlite.OK);
-
-        return (stmt.step() == Sqlite.ROW) ? stmt.column_text(0) : null;
+        return get_latest_key();
     }
 
     public void remove_for_photo(PhotoID photo_id) throws DatabaseError {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("DELETE FROM OcrScanTable WHERE photo_id=?",
-            -1, out stmt);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(1, photo_id.id);
-        assert(res == Sqlite.OK);
-        res = stmt.step();
-        if (res != Sqlite.DONE)
-            throw_error("OcrScanTable.remove_for_photo", res);
+        base.remove_for_photo(photo_id.id);
     }
 
-    public void remove_all() throws DatabaseError {
-        int res = db.exec("DELETE FROM OcrScanTable");
-        if (res != Sqlite.OK)
-            throw_error("OcrScanTable.remove_all", res);
+    public new void remove_all() throws DatabaseError {
+        base.remove_all();
     }
     
     /**
@@ -155,27 +107,19 @@ public class OcrScanTable : DatabaseTable {
      * engines' rows.
      */
     public void remove_for_engine(string engine_key) throws DatabaseError {
+        remove_for_key(engine_key, "OcrScanTable.remove_for_engine");
+    }
+
+    public int count(string? engine_key = null) {
+        if (engine_key == null)
+            return count_rows();
+
         Sqlite.Statement stmt;
-        int res = db.prepare_v2("DELETE FROM OcrScanTable WHERE engine_key=?",
+        int res = db.prepare_v2("SELECT COUNT(*) FROM OcrScanTable WHERE engine_key=?",
             -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_text(1, engine_key);
         assert(res == Sqlite.OK);
-        res = stmt.step();
-        if (res != Sqlite.DONE)
-            throw_error("OcrScanTable.remove_for_engine", res);
-    }
-
-    public int count(string? engine_key = null) {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2(engine_key != null
-            ? "SELECT COUNT(*) FROM OcrScanTable WHERE engine_key=?"
-            : "SELECT COUNT(*) FROM OcrScanTable", -1, out stmt);
-        assert(res == Sqlite.OK);
-        if (engine_key != null) {
-            res = stmt.bind_text(1, engine_key);
-            assert(res == Sqlite.OK);
-        }
 
         return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
     }

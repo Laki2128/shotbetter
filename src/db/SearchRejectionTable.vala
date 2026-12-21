@@ -28,28 +28,12 @@ public class SearchRejectionRow : Object {
  * by query text rather than model ID so they survive re-embedding and a model
  * pack change.
  */
-public class SearchRejectionTable : DatabaseTable {
+public class SearchRejectionTable : KeyedPhotoLedgerTable {
     private static SearchRejectionTable? instance = null;
     
     private SearchRejectionTable() {
-        set_table_name("SearchRejectionTable");
-        
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("CREATE TABLE IF NOT EXISTS SearchRejectionTable ("
-            + "photo_id INTEGER NOT NULL, "
-            + "query_key TEXT NOT NULL, "
-            + "created_at INTEGER, "
-            + "PRIMARY KEY (photo_id, query_key)"
-            + ")", -1, out stmt);
-        assert(res == Sqlite.OK);
-        if (stmt.step() != Sqlite.DONE)
-            fatal("create SearchRejectionTable", res);
-        
-        res = db.prepare_v2("CREATE INDEX IF NOT EXISTS SearchRejectionQueryIndex "
-            + "ON SearchRejectionTable (query_key)", -1, out stmt);
-        assert(res == Sqlite.OK);
-        if (stmt.step() != Sqlite.DONE)
-            fatal("create SearchRejectionQueryIndex", res);
+        base("SearchRejectionTable", "query_key", "created_at",
+            "SearchRejectionQueryIndex", "query_key");
     }
     
     public static SearchRejectionTable get_instance() {
@@ -60,51 +44,18 @@ public class SearchRejectionTable : DatabaseTable {
     }
     
     public bool is_rejected(PhotoID photo_id, string query_key) {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT 1 FROM SearchRejectionTable "
-            + "WHERE photo_id=? AND query_key=?", -1, out stmt);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(1, photo_id.id);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_text(2, query_key);
-        assert(res == Sqlite.OK);
-        
-        return stmt.step() == Sqlite.ROW;
+        return is_keyed(photo_id.id, query_key);
     }
     
     public Gee.HashSet<int64?> get_rejected_photo_ids(string query_key) {
-        Gee.HashSet<int64?> ids = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
-        
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT photo_id FROM SearchRejectionTable "
-            + "WHERE query_key=?", -1, out stmt);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_text(1, query_key);
-        assert(res == Sqlite.OK);
-        
-        while ((res = stmt.step()) == Sqlite.ROW)
-            ids.add(stmt.column_int64(0));
-        
-        return ids;
+        return get_keyed_photo_ids(query_key);
     }
     
     public void reject(PhotoID photo_id, string query_key) throws DatabaseError {
         if (query_key.strip() == "")
             throw new DatabaseError.ERROR("SearchRejectionTable.reject: empty query key");
         
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("INSERT OR REPLACE INTO SearchRejectionTable "
-            + "(photo_id, query_key, created_at) VALUES (?, ?, ?)", -1, out stmt);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(1, photo_id.id);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_text(2, query_key);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(3, (int64) now_sec());
-        assert(res == Sqlite.OK);
-        res = stmt.step();
-        if (res != Sqlite.DONE)
-            throw_error("SearchRejectionTable.reject", res);
+        mark_keyed(photo_id.id, query_key, "SearchRejectionTable.reject");
     }
     
     public void restore(PhotoID photo_id, string query_key) throws DatabaseError {
@@ -122,33 +73,15 @@ public class SearchRejectionTable : DatabaseTable {
     }
     
     public void remove_all_for_query(string query_key) throws DatabaseError {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("DELETE FROM SearchRejectionTable WHERE query_key=?",
-            -1, out stmt);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_text(1, query_key);
-        assert(res == Sqlite.OK);
-        res = stmt.step();
-        if (res != Sqlite.DONE)
-            throw_error("SearchRejectionTable.remove_all_for_query", res);
+        remove_for_key(query_key, "SearchRejectionTable.remove_all_for_query");
     }
     
     public void remove_for_photo(PhotoID photo_id) throws DatabaseError {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("DELETE FROM SearchRejectionTable WHERE photo_id=?",
-            -1, out stmt);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(1, photo_id.id);
-        assert(res == Sqlite.OK);
-        res = stmt.step();
-        if (res != Sqlite.DONE)
-            throw_error("SearchRejectionTable.remove_for_photo", res);
+        base.remove_for_photo(photo_id.id);
     }
     
-    public void remove_all() throws DatabaseError {
-        int res = db.exec("DELETE FROM SearchRejectionTable");
-        if (res != Sqlite.OK)
-            throw_error("SearchRejectionTable.remove_all", res);
+    public new void remove_all() throws DatabaseError {
+        base.remove_all();
     }
     
     public int count_for_query(string query_key) {
@@ -163,10 +96,6 @@ public class SearchRejectionTable : DatabaseTable {
     }
     
     public int count() {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT COUNT(*) FROM SearchRejectionTable", -1, out stmt);
-        assert(res == Sqlite.OK);
-        
-        return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
+        return count_rows();
     }
 }

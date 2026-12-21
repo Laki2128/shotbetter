@@ -26,24 +26,12 @@
  * Changing the model ID makes the photo unscanned again because vectors from
  * different models cannot be compared.
  */
-public class LabelScanTable : DatabaseTable {
+public class LabelScanTable : KeyedPhotoLedgerTable {
     private static LabelScanTable? instance = null;
     
     private LabelScanTable() {
-        set_table_name("LabelScanTable");
-        
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("CREATE TABLE IF NOT EXISTS LabelScanTable ("
-            + "photo_id INTEGER NOT NULL, "
-            + "model_id TEXT NOT NULL, "
-            + "scanned_at INTEGER, "
-            + "PRIMARY KEY (photo_id, model_id)"
-            + ")", -1, out stmt);
-        assert(res == Sqlite.OK);
-        if (stmt.step() != Sqlite.DONE)
-            fatal("create LabelScanTable", res);
-
-        create_index("LabelScanScannedAtIndex", "scanned_at");
+        base("LabelScanTable", "model_id", "scanned_at",
+            "LabelScanScannedAtIndex", "scanned_at");
     }
     
     public static LabelScanTable get_instance() {
@@ -54,32 +42,11 @@ public class LabelScanTable : DatabaseTable {
     }
     
     public bool is_scanned(PhotoID photo_id, string model_id) {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT 1 FROM LabelScanTable "
-            + "WHERE photo_id=? AND model_id=?", -1, out stmt);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(1, photo_id.id);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_text(2, model_id);
-        assert(res == Sqlite.OK);
-        
-        return stmt.step() == Sqlite.ROW;
+        return is_keyed(photo_id.id, model_id);
     }
     
     public void mark_scanned(PhotoID photo_id, string model_id) throws DatabaseError {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("INSERT OR REPLACE INTO LabelScanTable "
-            + "(photo_id, model_id, scanned_at) VALUES (?, ?, ?)", -1, out stmt);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(1, photo_id.id);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_text(2, model_id);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(3, (int64) now_sec());
-        assert(res == Sqlite.OK);
-        res = stmt.step();
-        if (res != Sqlite.DONE)
-            throw_error("LabelScanTable.mark_scanned", res);
+        mark_keyed(photo_id.id, model_id, "LabelScanTable.mark_scanned");
     }
     
     /**
@@ -87,38 +54,19 @@ public class LabelScanTable : DatabaseTable {
      * no photo has been embedded yet.
      */
     public string? get_latest_model_id() {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT model_id FROM LabelScanTable "
-            + "ORDER BY scanned_at DESC LIMIT 1", -1, out stmt);
-        assert(res == Sqlite.OK);
-        
-        return (stmt.step() == Sqlite.ROW) ? stmt.column_text(0) : null;
+        return get_latest_key();
     }
     
     public void remove_for_photo(PhotoID photo_id) throws DatabaseError {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("DELETE FROM LabelScanTable WHERE photo_id=?",
-            -1, out stmt);
-        assert(res == Sqlite.OK);
-        res = stmt.bind_int64(1, photo_id.id);
-        assert(res == Sqlite.OK);
-        res = stmt.step();
-        if (res != Sqlite.DONE)
-            throw_error("LabelScanTable.remove_for_photo", res);
+        base.remove_for_photo(photo_id.id);
     }
     
-    public void remove_all() throws DatabaseError {
-        int res = db.exec("DELETE FROM LabelScanTable");
-        if (res != Sqlite.OK)
-            throw_error("LabelScanTable.remove_all", res);
+    public new void remove_all() throws DatabaseError {
+        base.remove_all();
     }
     
     public int count() {
-        Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT COUNT(*) FROM LabelScanTable", -1, out stmt);
-        assert(res == Sqlite.OK);
-
-        return (stmt.step() == Sqlite.ROW) ? stmt.column_int(0) : 0;
+        return count_rows();
     }
 
     /**

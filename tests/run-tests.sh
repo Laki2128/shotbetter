@@ -326,6 +326,26 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling keyed ledger tests with $("$VALAC" --version | awk '{print $2}') ..."
+KEYED_LEDGER_LOG="$BUILD_DIR/keyed-ledger-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    --pkg gio-2.0 \
+    --pkg sqlite3 \
+    --pkg "$GEE_PKG" \
+    $GEE_DEFINE \
+    -X '-DGETTEXT_PACKAGE="shotbetter"' \
+    -o "$BUILD_DIR/keyed-ledger-test" \
+    "$ROOT/tests/keyed-ledger-test.vala" \
+    "$ROOT/src/db/DatabaseTable.vala" \
+    "$ROOT/src/db/KeyedPhotoLedgerTable.vala" \
+    "$ROOT/src/db/TransactionManager.vala" \
+    "$ROOT/src/db/WalCheckpoint.vala" >"$KEYED_LEDGER_LOG" 2>&1; then
+    cat "$KEYED_LEDGER_LOG" >&2
+    echo "Keyed ledger test compilation failed." >&2
+    exit 1
+fi
+
 echo "Compiling search query tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
 SEARCH_QUERY_LOG="$BUILD_DIR/search-query-compile.log"
 if ! "$VALAC" \
@@ -381,4 +401,5 @@ run_test "$BUILD_DIR/util-correctness-test"
 run_test "$BUILD_DIR/transaction-test"
 run_test "$BUILD_DIR/batch1-logic-test"
 run_test "$BUILD_DIR/batch2-logic-test"
+run_test "$BUILD_DIR/keyed-ledger-test"
 run_test "$BUILD_DIR/search-query-test"
