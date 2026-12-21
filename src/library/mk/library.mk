@@ -29,6 +29,7 @@ UNIT_FILES := \
 	Branch.vala \
 	OcrTextBranch.vala \
 	OcrTextPage.vala \
+	OcrTextUi.vala \
 	PhotoScanIndexer.vala \
 	LocationIndexer.vala \
 	CameraIndexer.vala \

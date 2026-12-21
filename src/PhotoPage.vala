@@ -1906,7 +1906,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
             if ((key_name == "c" || key_name == "C")
                 && (event.state & Gdk.ModifierType.CONTROL_MASK) != 0
                 && text_selection_text != "") {
-                copy_text_to_clipboard(text_selection_text);
+                Library.OcrTextUi.copy_to_clipboard(text_selection_text);
 
                 return true;
             }
@@ -2457,31 +2457,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
             repaint();
     }
 
-    private static void append_text_paragraph(Gee.ArrayList<string> target,
-        StringBuilder paragraph) {
-        if (paragraph.len == 0)
-            return;
-
-        string text = paragraph.str.strip();
-        if (text == "")
-            return;
-
-        target.add(text);
-    }
-
     private void add_text_paragraph_row(string text) {
-        Gtk.HBox row = new Gtk.HBox(false, 4);
-        Gtk.Label label = new Gtk.Label(text);
-        label.set_selectable(true);
-        label.set_line_wrap(true);
-        label.set_alignment(0, 0);
-        label.set_justify(Gtk.Justification.LEFT);
-        row.pack_start(label, true, true, 0);
-
-        Gtk.Button copy = new Gtk.Button.with_mnemonic(_("Cop_y"));
-        copy.clicked.connect(() => copy_text_to_clipboard(text));
-        row.pack_start(copy, false, false, 0);
-
+        Gtk.HBox row = Library.OcrTextUi.create_paragraph_row(text);
         photo_text_paragraph_box.pack_start(row, false, false, 0);
         row.show_all();
     }
@@ -2588,54 +2565,19 @@ public abstract class EditingHostPage : SinglePhotoPage {
             return;
         }
         
-        double confidence_sum = 0.0;
-        int confidence_count = 0;
-        string? language = null;
-        StringBuilder paragraph = new StringBuilder();
-        int current_block = int.MIN;
-        int current_paragraph = int.MIN;
-        
-        foreach (OcrLineRow line in lines) {
-            if (line.block_index != current_block
-                || line.paragraph_index != current_paragraph) {
-                append_text_paragraph(new_paragraphs, paragraph);
-                paragraph = new StringBuilder();
-                current_block = line.block_index;
-                current_paragraph = line.paragraph_index;
-            }
-            
-            if (is_string_empty(line.text))
-                continue;
-            
-            if (paragraph.len > 0)
-                paragraph.append_c('\n');
-            paragraph.append(line.text);
-            
-            confidence_sum += line.confidence;
-            confidence_count++;
-            if (language == null && line.language != null && line.language != "")
-                language = line.language;
-        }
-        append_text_paragraph(new_paragraphs, paragraph);
-        
-        double confidence = (confidence_count > 0)
-            ? confidence_sum / (double) confidence_count : 0.0;
+        Analysis.OcrExtractedText extracted = Analysis.OcrText.extract(lines);
+        new_paragraphs = extracted.paragraphs;
+        string? language = extracted.language;
         
         photo_text_meta.set_text(
             _("%d paragraph(s), %d%% confidence, language %s").printf(
-            new_paragraphs.size, (int) Math.round(confidence * 100.0),
+            new_paragraphs.size, (int) Math.round(extracted.confidence * 100.0),
             (language != null) ? language : _("unknown")));
         
         photo_text_status.set_text("");
         photo_text_copy_all.set_sensitive(new_paragraphs.size > 0);
         photo_text_rerun.set_sensitive(true);
         replace_text_paragraphs(new_paragraphs, preserve_scroll);
-    }
-    
-    private void copy_text_to_clipboard(string text) {
-        Gtk.Clipboard clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD);
-        clipboard.set_text(text, -1);
-        clipboard.store();
     }
     
     private void on_copy_all_text() {
@@ -2645,7 +2587,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
             return;
         }
         
-        copy_text_to_clipboard(Analysis.OcrText.format_paragraphs(photo_text_paragraphs));
+        Library.OcrTextUi.copy_to_clipboard(
+            Analysis.OcrText.format_paragraphs(photo_text_paragraphs));
     }
     
     private void on_export_text() {
@@ -2653,28 +2596,11 @@ public abstract class EditingHostPage : SinglePhotoPage {
             return;
         
         string builder = Analysis.OcrText.format_paragraphs(photo_text_paragraphs);
-        
-        Gtk.FileChooserDialog chooser = new Gtk.FileChooserDialog(
-            _("Export Recognized Text"), get_container(), Gtk.FileChooserAction.SAVE,
-            Gtk.Stock.CANCEL, Gtk.ResponseType.CANCEL,
-            Gtk.Stock.SAVE, Gtk.ResponseType.ACCEPT);
-        chooser.set_do_overwrite_confirmation(true);
-        chooser.set_current_name("%s-text.txt".printf(get_photo().get_name()));
-        
-        if (chooser.run() == Gtk.ResponseType.ACCEPT) {
-            try {
-                FileUtils.set_contents_full(chooser.get_filename(), builder, -1,
-                    FileSetContentsFlags.CONSISTENT, 0644);
-                if (photo_text_status != null)
-                    photo_text_status.set_text(_("Recognized text exported."));
-            } catch (Error err) {
-                if (photo_text_status != null)
-                    photo_text_status.set_text(_("Unable to export text: %s").printf(
-                        err.message));
-            }
-        }
-        
-        chooser.destroy();
+        string status_message;
+        Library.OcrTextUi.export_text(get_container(), builder,
+            "%s-text.txt".printf(get_photo().get_name()), out status_message);
+        if (photo_text_status != null && status_message != "")
+            photo_text_status.set_text(status_message);
     }
     
     private void on_rerun_ocr() {
@@ -3365,7 +3291,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
 
     private void on_copy_text_selection() {
         if (text_selection_text != "")
-            copy_text_to_clipboard(text_selection_text);
+            Library.OcrTextUi.copy_to_clipboard(text_selection_text);
     }
 
     private void on_cancel_selection_recognition() {

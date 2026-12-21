@@ -490,24 +490,13 @@ public class OcrTextPage : Page {
     }
 
     private void add_paragraph_row(string text) {
-        Gtk.HBox row = new Gtk.HBox(false, 4);
-        Gtk.Label label = new Gtk.Label(text);
-        label.set_selectable(true);
-        label.set_line_wrap(true);
-        label.set_alignment(0, 0);
-        label.set_justify(Gtk.Justification.LEFT);
-        row.pack_start(label, true, true, 0);
-
-        Gtk.Button copy = new Gtk.Button.with_mnemonic(_("Cop_y"));
-        copy.clicked.connect(() => copy_text_to_clipboard(text));
-        row.pack_start(copy, false, false, 0);
-
+        Gtk.HBox row = OcrTextUi.create_paragraph_row(text);
         paragraph_box.pack_start(row, false, false, 0);
         row.show_all();
     }
 
     private void on_copy_all() {
-        copy_text_to_clipboard(Analysis.OcrText.format_paragraphs(paragraphs));
+        OcrTextUi.copy_to_clipboard(Analysis.OcrText.format_paragraphs(paragraphs));
     }
     
     private void on_export_all() {
@@ -523,30 +512,11 @@ public class OcrTextPage : Page {
                 filename = "%s-text.txt".printf(photo.get_name());
         }
         
-        Gtk.FileChooserDialog chooser = new Gtk.FileChooserDialog(
-            _("Export Recognized Text"), LibraryWindow.get_app(),
-            Gtk.FileChooserAction.SAVE, Gtk.Stock.CANCEL, Gtk.ResponseType.CANCEL,
-            Gtk.Stock.SAVE, Gtk.ResponseType.ACCEPT);
-        chooser.set_do_overwrite_confirmation(true);
-        chooser.set_current_name(filename);
-        
-        if (chooser.run() == Gtk.ResponseType.ACCEPT) {
-            try {
-                FileUtils.set_contents_full(chooser.get_filename(), builder, -1,
-                    FileSetContentsFlags.CONSISTENT, 0644);
-                status_label.set_text(_("Recognized text exported."));
-            } catch (Error err) {
-                status_label.set_text(_("Unable to export text: %s").printf(err.message));
-            }
-        }
-        
-        chooser.destroy();
-    }
-
-    private void copy_text_to_clipboard(string text) {
-        Gtk.Clipboard clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD);
-        clipboard.set_text(text, -1);
-        clipboard.store();
+        string status_message;
+        OcrTextUi.export_text(LibraryWindow.get_app(), builder, filename,
+            out status_message);
+        if (status_message != "")
+            status_label.set_text(status_message);
     }
 }
 
