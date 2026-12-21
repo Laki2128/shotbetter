@@ -37,6 +37,9 @@ public class PersonPage : CollectionPage {
     private int key_face_generation = 0;
     private Cancellable? key_face_cancellable = null;
     private Gee.ArrayList<int64?> loaded_photo_ids = new Gee.ArrayList<int64?>();
+    private Gee.HashMap<int64?, Thumbnail> loaded_photo_map =
+        new Gee.HashMap<int64?, Thumbnail>(Int64Keys.hash, Int64Keys.equal);
+    private ViewportPreserver viewport_preserver = new ViewportPreserver();
     private bool photos_loaded = false;
     
     public PersonPage(int64 person_id) {
@@ -342,24 +345,78 @@ public class PersonPage : CollectionPage {
             key_image.clear();
     }
     
+    private static int64 thumbnail_photo_id(Thumbnail thumbnail) {
+        LibraryPhoto? photo = thumbnail.get_media_source() as LibraryPhoto;
+
+        return (photo != null) ? photo.get_photo_id().id : -1;
+    }
+
+    private static bool contains_photo_id(Gee.ArrayList<int64?> ids, int64 photo_id) {
+        for (int i = 0; i < ids.size; i++) {
+            int64 id = ids.get(i);
+            if (id == photo_id)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static void remove_photo_id(Gee.ArrayList<int64?> ids, int64 photo_id) {
+        for (int i = 0; i < ids.size; i++) {
+            int64 id = ids.get(i);
+            if (id == photo_id) {
+                ids.remove_at(i);
+
+                return;
+            }
+        }
+    }
+
+    private bool selection_matches(Gee.ArrayList<DataView> desired) {
+        if (get_view().get_selected_count() != desired.size)
+            return false;
+
+        Gee.HashSet<DataView> wanted = new Gee.HashSet<DataView>();
+        wanted.add_all(desired);
+        foreach (DataView view in get_view().get_selected()) {
+            if (!wanted.contains(view))
+                return false;
+        }
+
+        return true;
+    }
+
     private void load_photos() {
         // Boxed int64 keys need value hashing; the default identity hash makes
         // contains() fail, which used to add one view per face instead of one
         // per photo and left duplicate sources in the ViewCollection.
-        Gee.HashSet<int64?> photo_ids = new Gee.HashSet<int64?>(int64_hash, int64_equal);
-        foreach (FaceDetectionRow face in
-            FaceDetectionTable.get_instance().get_available_for_person(person_id)) {
-            if (!photo_ids.contains(face.photo_id))
-                photo_ids.add(face.photo_id);
+        int64[] available_ids =
+            FaceDetectionTable.get_instance().get_available_photo_ids_for_person(person_id);
+        Gee.ArrayList<int64?> desired_ids = new Gee.ArrayList<int64?>();
+        Gee.ArrayList<LibraryPhoto> desired_photos = new Gee.ArrayList<LibraryPhoto>();
+        Gee.HashSet<int64?> desired_set = new Gee.HashSet<int64?>(Int64Keys.hash,
+            Int64Keys.equal);
+        foreach (int64 raw_id in available_ids) {
+            LibraryPhoto? photo = LibraryPhoto.global.fetch(PhotoID(raw_id));
+            if (photo == null || photo.is_trashed() || photo.is_offline()
+                || photo.get_file_format() == PhotoFileFormat.RAW) {
+                warning("People: person %lld photo %lld passed the availability query but is not in LibraryPhoto.global; excluding it",
+                    person_id, raw_id);
+                continue;
+            }
+
+            desired_ids.add(raw_id);
+            desired_photos.add(photo);
+            desired_set.add(raw_id);
         }
 
         // The people notifier fires for renames, cover changes and unrelated
-        // face work too.  Only rebuild the photo grid when the set of photos
+        // face work too.  Only update the photo grid when the set of photos
         // actually changed; otherwise keep the current views (and selection).
-        bool unchanged = photos_loaded && photo_ids.size == loaded_photo_ids.size;
+        bool unchanged = photos_loaded && desired_ids.size == loaded_photo_ids.size;
         if (unchanged) {
             foreach (int64? photo_id in loaded_photo_ids) {
-                if (!photo_ids.contains(photo_id)) {
+                if (!desired_set.contains(photo_id)) {
                     unchanged = false;
 
                     break;
@@ -373,27 +430,132 @@ public class PersonPage : CollectionPage {
             return;
         }
 
-        get_view().clear();
-
-        int displayed_count = 0;
-        foreach (int64? photo_id in photo_ids) {
-            LibraryPhoto? photo = LibraryPhoto.global.fetch(PhotoID(photo_id));
-            if (photo == null || photo.is_trashed() || photo.is_offline()
-                || photo.get_file_format() == PhotoFileFormat.RAW) {
-                warning("People: person %lld photo %lld passed the availability query but is not in LibraryPhoto.global; excluding it",
-                    person_id, (int64) photo_id);
-                continue;
+        Gee.ArrayList<int64?> old_order = new Gee.ArrayList<int64?>();
+        foreach (DataObject object in get_view().get_all()) {
+            Thumbnail? thumbnail = object as Thumbnail;
+            if (thumbnail != null) {
+                int64 id = thumbnail_photo_id(thumbnail);
+                if (id >= 0)
+                    old_order.add(id);
             }
-            
-            get_view().add(new Thumbnail(photo, get_thumb_size()));
-            displayed_count++;
         }
 
-        loaded_photo_ids.clear();
-        foreach (int64? photo_id in photo_ids)
+        Gee.ArrayList<int64?> previous_selected = new Gee.ArrayList<int64?>();
+        foreach (DataView view in get_view().get_selected()) {
+            Thumbnail? thumbnail = view as Thumbnail;
+            if (thumbnail != null) {
+                int64 id = thumbnail_photo_id(thumbnail);
+                if (id >= 0)
+                    previous_selected.add(id);
+            }
+        }
+
+        Thumbnail? old_cursor = cursor as Thumbnail;
+        Thumbnail? old_anchor = anchor as Thumbnail;
+        int64 old_cursor_id = (old_cursor != null) ? thumbnail_photo_id(old_cursor) : -1;
+        int64 old_anchor_id = (old_anchor != null) ? thumbnail_photo_id(old_anchor) : -1;
+        viewport_preserver.capture(get_hadjustment(), get_vadjustment());
+
+        Marker stale = get_view().start_marking();
+        Gee.ArrayList<int64?> stale_ids = new Gee.ArrayList<int64?>();
+        foreach (int64? photo_id in loaded_photo_ids) {
+            if (desired_set.contains(photo_id))
+                continue;
+
+            Thumbnail? old_thumbnail = loaded_photo_map.get(photo_id);
+            if (old_thumbnail != null) {
+                stale.mark(old_thumbnail);
+                stale_ids.add(photo_id);
+            }
+        }
+        if (stale_ids.size > 0) {
+            get_view().remove_marked(stale);
+            foreach (int64? photo_id in stale_ids) {
+                loaded_photo_map.unset(photo_id);
+                remove_photo_id(loaded_photo_ids, photo_id);
+            }
+        }
+
+        Gee.ArrayList<DataObject> added = new Gee.ArrayList<DataObject>();
+        for (int i = 0; i < desired_ids.size; i++) {
+            int64 photo_id = desired_ids.get(i);
+            if (loaded_photo_map.has_key(photo_id))
+                continue;
+
+            Thumbnail thumbnail = new Thumbnail(desired_photos.get(i), get_thumb_size());
+            loaded_photo_map.set(photo_id, thumbnail);
             loaded_photo_ids.add(photo_id);
+            added.add(thumbnail);
+        }
+        if (added.size > 0)
+            get_view().add_many(added);
+
+        Gee.ArrayList<int64?> selected_ids = new Gee.ArrayList<int64?>();
+        foreach (int64? photo_id in previous_selected) {
+            if (desired_set.contains(photo_id) && !contains_photo_id(selected_ids, photo_id))
+                selected_ids.add(photo_id);
+        }
+
+        if (selected_ids.size < previous_selected.size && old_order.size > 0) {
+            bool[] survives = new bool[old_order.size];
+            for (int i = 0; i < old_order.size; i++)
+                survives[i] = desired_set.contains(old_order.get(i));
+
+            foreach (int64? missing_id in previous_selected) {
+                if (desired_set.contains(missing_id))
+                    continue;
+
+                int old_index = -1;
+                for (int i = 0; i < old_order.size; i++) {
+                    if (old_order.get(i) == missing_id) {
+                        old_index = i;
+                        break;
+                    }
+                }
+                int neighbor_index =
+                    SelectionRestore.nearest_surviving_index(old_index, survives);
+                if (neighbor_index < 0)
+                    continue;
+
+                int64 neighbor_id = old_order.get(neighbor_index);
+                if (!contains_photo_id(selected_ids, neighbor_id))
+                    selected_ids.add(neighbor_id);
+            }
+        }
+
+        Gee.ArrayList<DataView> selected_views = new Gee.ArrayList<DataView>();
+        foreach (int64? photo_id in selected_ids) {
+            Thumbnail? thumbnail = loaded_photo_map.get(photo_id);
+            if (thumbnail != null)
+                selected_views.add(thumbnail);
+        }
+        if (!selection_matches(selected_views)) {
+            get_view().unselect_all();
+            if (selected_views.size > 0) {
+                Marker selection = get_view().start_marking();
+                selection.mark_many(selected_views);
+                get_view().select_marked(selection);
+            }
+        }
+
+        Thumbnail? restored_cursor = (old_cursor_id >= 0
+            && loaded_photo_map.has_key(old_cursor_id))
+            ? loaded_photo_map.get(old_cursor_id) : null;
+        Thumbnail? restored_anchor = (old_anchor_id >= 0
+            && loaded_photo_map.has_key(old_anchor_id))
+            ? loaded_photo_map.get(old_anchor_id) : null;
+        if (restored_cursor == null && selected_views.size > 0)
+            restored_cursor = selected_views.get(0) as Thumbnail;
+        if (restored_anchor == null && restored_cursor != null)
+            restored_anchor = restored_cursor;
+        if (restored_cursor == null && restored_anchor != null)
+            restored_cursor = restored_anchor;
+        cursor = restored_cursor;
+        anchor = restored_anchor;
+
         photos_loaded = true;
 
+        int displayed_count = loaded_photo_ids.size;
         PersonRow? person = PersonTable.get_instance().get_person(person_id);
         int expected = (person != null) ? person.photo_count : displayed_count;
         if (expected != displayed_count) {
@@ -403,6 +565,9 @@ public class PersonPage : CollectionPage {
         string count_text = ngettext("%d Photo", "%d Photos", displayed_count).printf(
             displayed_count);
         count_label.set_text(count_text);
+
+        viewport_preserver.restore();
+        viewport_preserver.restore_deferred();
     }
 
     private void update_count_label() {

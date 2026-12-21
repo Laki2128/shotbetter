@@ -40,6 +40,11 @@
   hides that photo, `open_photo_by_id` displays it using a one-photo
   `ViewCollection`, because the library page's filtered view would otherwise
   not contain a matching view and `PhotoPage.set_photo` would assert.
+- The Places side-panel grid updates in place when the selected marker's
+  cluster is unchanged, and keeps the selected photo and scroll position across
+  refreshes when that photo survives.  The Download Maps dialog preserves the
+  selected pack and list viewport when its catalogue or installed status list
+  refreshes.
 - Place names, reverse geocoding, Grid view, Trips, vector packs and scoped
   maps for individual albums/searches are deliberately not part of this first
   version.

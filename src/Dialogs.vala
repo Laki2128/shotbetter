@@ -2786,6 +2786,11 @@ public class PreferencesDialog {
     private void refresh_sidebar_order() {
         if (sidebar_order_store == null)
             return;
+
+        string? selected_key = ViewState.selected_key(sidebar_order_view, 0);
+        ViewportPreserver viewport = new ViewportPreserver();
+        viewport.capture(sidebar_order_view.get_hadjustment(),
+            sidebar_order_view.get_vadjustment());
         
         sidebar_order_store.clear();
         
@@ -2795,10 +2800,17 @@ public class PreferencesDialog {
             sidebar_order_store.set(iter, 0, section.key, 1, section.name, 2, section.visible);
         }
         
-        Gtk.TreeIter first;
-        if (sidebar_order_store.get_iter_first(out first))
-            sidebar_order_view.get_selection().select_iter(first);
-        
+        bool restored = false;
+        if (selected_key != null)
+            restored = ViewState.select_key(sidebar_order_view, 0, selected_key);
+        if (!restored) {
+            Gtk.TreeIter first;
+            if (sidebar_order_store.get_iter_first(out first))
+                sidebar_order_view.get_selection().select_iter(first);
+        }
+
+        viewport.restore();
+        viewport.restore_deferred();
         update_sidebar_buttons();
     }
     

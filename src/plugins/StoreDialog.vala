@@ -280,6 +280,8 @@ public class StoreDialog : Gtk.Dialog {
 
         string? keep_module = selected_module;
         string? keep_id = selected_id;
+        ViewportPreserver viewport = new ViewportPreserver();
+        viewport.capture(view.get_hadjustment(), view.get_vadjustment());
         model.clear();
         plugins_by_id.clear();
         selected_id = null;
@@ -391,6 +393,9 @@ public class StoreDialog : Gtk.Dialog {
         if (view.get_selection().count_selected_rows() == 0
             && model.iter_n_children(null) > 0)
             view.get_selection().select_path(new Gtk.TreePath.from_string("0"));
+
+        viewport.restore();
+        viewport.restore_deferred();
 
         refresh_button.set_label(index == null ? _("_Load from Internet")
             : _("_Reload Catalogue"));

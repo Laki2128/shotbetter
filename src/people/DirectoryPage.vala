@@ -589,10 +589,18 @@ public class DirectoryPage : CheckerboardPage {
         int64 started = GLib.get_monotonic_time();
         cached_face_count = null;
         
-        int64 selected_id = -1;
-        PersonItem? selected = selected_item();
-        if (selected != null)
-            selected_id = selected.person.id;
+        Gee.ArrayList<int64?> selected_ids = new Gee.ArrayList<int64?>();
+        foreach (DataView view in get_view().get_selected()) {
+            PersonItem? item = view as PersonItem;
+            if (item != null)
+                selected_ids.add(item.person.id);
+        }
+        PersonItem? old_cursor = cursor as PersonItem;
+        PersonItem? old_anchor = anchor as PersonItem;
+        int64 old_cursor_id = (old_cursor != null) ? old_cursor.person.id : -1;
+        int64 old_anchor_id = (old_anchor != null) ? old_anchor.person.id : -1;
+        ViewportPreserver viewport_preserver = new ViewportPreserver();
+        viewport_preserver.capture(get_hadjustment(), get_vadjustment());
         
         bool show_hidden = Config.get_instance().get_people_show_hidden();
         int min_unnamed_photos = Config.get_instance().get_people_min_new_person_photos();
@@ -658,8 +666,38 @@ public class DirectoryPage : CheckerboardPage {
         }
         if (added.size > 0)
             get_view().add_many(added);
-        if (selected_id >= 0 && get_view().get_selected_count() == 0)
-            update_selection_after_reload(selected_id);
+
+        Gee.ArrayList<DataView> selected_views = new Gee.ArrayList<DataView>();
+        foreach (int64? id in selected_ids) {
+            PersonItem? item = item_map.has_key(id) ? item_map.get(id) : null;
+            if (item != null && get_view().contains(item))
+                selected_views.add(item);
+        }
+        if (!directory_selection_matches(selected_views)) {
+            get_view().unselect_all();
+            if (selected_views.size > 0) {
+                Marker selection = get_view().start_marking();
+                selection.mark_many(selected_views);
+                get_view().select_marked(selection);
+            }
+        }
+
+        PersonItem? restored_cursor = (old_cursor_id >= 0 && item_map.has_key(old_cursor_id))
+            ? item_map.get(old_cursor_id) : null;
+        if (restored_cursor != null && !get_view().contains(restored_cursor))
+            restored_cursor = null;
+        PersonItem? restored_anchor = (old_anchor_id >= 0 && item_map.has_key(old_anchor_id))
+            ? item_map.get(old_anchor_id) : null;
+        if (restored_anchor != null && !get_view().contains(restored_anchor))
+            restored_anchor = null;
+        if (restored_cursor == null && selected_views.size > 0)
+            restored_cursor = selected_views.get(0) as PersonItem;
+        if (restored_anchor == null && restored_cursor != null)
+            restored_anchor = restored_cursor;
+        if (restored_cursor == null && restored_anchor != null)
+            restored_cursor = restored_anchor;
+        cursor = restored_cursor;
+        anchor = restored_anchor;
         
         update_filter_row(show_all_unnamed, small_unnamed, unnamed_seen,
             min_unnamed_photos);
@@ -670,19 +708,23 @@ public class DirectoryPage : CheckerboardPage {
         update_status();
         
         log_reload(reason, started, item_map.size, small_unnamed);
+
+        viewport_preserver.restore();
+        viewport_preserver.restore_deferred();
     }
-    
-    private void update_selection_after_reload(int64 selected_id) {
-        if (selected_id < 0)
-            return;
-        
-        PersonItem? item = item_map.has_key(selected_id)
-            ? item_map.get(selected_id) : null;
-        if (item == null)
-            return;
-        
-        get_view().unselect_all();
-        get_view().select_marked(get_view().mark(item));
+
+    private bool directory_selection_matches(Gee.ArrayList<DataView> desired) {
+        if (get_view().get_selected_count() != desired.size)
+            return false;
+
+        Gee.HashSet<DataView> wanted = new Gee.HashSet<DataView>();
+        wanted.add_all(desired);
+        foreach (DataView view in get_view().get_selected()) {
+            if (!wanted.contains(view))
+                return false;
+        }
+
+        return true;
     }
     
     private void update_filter_row(bool show_all, int small_unnamed, int unnamed_seen,

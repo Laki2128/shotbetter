@@ -145,6 +145,9 @@
   drag one tile onto another to merge.  Opening the overview runs one people
   query plus one batched cover query through `FaceDetectionTable.get_cover_faces()`;
   subsequent notifier updates replace only changed tiles.  Unnamed clusters
+  Reloads restore multi-selection and the checkerboard cursor/anchor by person
+  id and keep the viewport stable, so removed or replaced tiles never leave
+  stale keyboard positions.  Unnamed clusters
   below the configured `min_new_person_photos` threshold are held back with a
   count in the toolbar's **Show All (N)** button rather than silently
   disappearing.  The People search bar is name-only: it hides content scope,
@@ -168,6 +171,10 @@
   `Page.get_page_header()` lets the page put a fixed header above its scrollable
   checkerboard; use it for new header UI rather than wrapping the ScrolledWindow
   child.
+  Changing the available photo set diffs thumbnails in place, keeping existing
+  `Thumbnail` objects, multi-selection, cursor/anchor and the scroll viewport;
+  if the selected photo disappears, the nearest surviving neighbour is
+  selected.
 - Hidden people are remembered in `/apps/shotbetter/people/show_hidden` through
   `Config.get_people_show_hidden()`. Empty unnamed people left behind by a
   forced rescan are cleaned up when clustering applies.

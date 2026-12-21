@@ -47,6 +47,11 @@ public class OcrIndexer : Object {
     public signal void paused_changed(bool paused);
     public signal void status_changed(int64 photo_id, OcrStatus status);
     public signal void changed();
+    // Emitted after one photo's stored OCR rows changed, so visible panels
+    // can refresh only when they are showing that photo.
+    public signal void photo_changed(int64 photo_id);
+    // Emitted after a whole-index wipe (all engines or one engine).
+    public signal void index_reset();
 
     private static OcrIndexer? instance = null;
 
@@ -407,6 +412,7 @@ public class OcrIndexer : Object {
 
         paused_changed(false);
         changed();
+        index_reset();
         finished(0);
     }
     
@@ -426,6 +432,7 @@ public class OcrIndexer : Object {
         }
         
         changed();
+        index_reset();
     }
     
     /**
@@ -545,6 +552,7 @@ public class OcrIndexer : Object {
                 OcrScanTable.get_instance().mark_scanned(job.photo.get_photo_id(),
                     job.engine_key);
 
+                photo_changed(job.photo.get_photo_id().id);
                 changed();
 
                 if (job.lines.size == 0)

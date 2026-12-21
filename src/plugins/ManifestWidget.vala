@@ -300,6 +300,10 @@ private class ManifestListView : Gtk.TreeView {
     }
 
     public void reload() {
+        string[] selected_ids = get_selected_ids();
+        ViewportPreserver viewport = new ViewportPreserver();
+        viewport.capture(get_hadjustment(), get_vadjustment());
+
         store.clear();
         Gtk.IconTheme icon_theme = Resources.get_icon_theme_engine();
 
@@ -381,6 +385,14 @@ private class ManifestListView : Gtk.TreeView {
         }
 
         expand_all();
+
+        foreach (string id in selected_ids) {
+            if (ViewState.select_key(this, Column.ID, id))
+                break;
+        }
+
+        viewport.restore();
+        viewport.restore_deferred();
     }
 
     public string[] get_selected_ids() {

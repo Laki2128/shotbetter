@@ -24,6 +24,12 @@
   GTK-loop completion callback; a cancelled or failed job is not marked as
   scanned.  Missing Tesseract, helper, model pack, OpenCV or ONNX Runtime must
   degrade to an unavailable plugin, never a crash or a Vala build failure.
+- `OcrIndexer.photo_changed(photo_id)` fires after one photo's stored result
+  changes and `index_reset()` after an all-engine or per-engine delete.  The
+  photo-page text panel refreshes only when its displayed photo changed, and
+  both it and the Text in Photos page preserve list/detail selection and
+  scroll positions while OCR jobs complete (`OcrTextPage` reconciles rows in
+  place rather than clearing the model).
 - Run helpers out of process with a watchdog.  Tesseract and
   `shotbetter-ocrd` are killed on host cancellation or after 60 seconds; never
   use blocking `spawn_sync` without a timeout.  Temp crops/prepared images are

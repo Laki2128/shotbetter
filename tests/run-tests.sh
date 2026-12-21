@@ -314,6 +314,18 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling batch 2 view-state tests with $("$VALAC" --version | awk '{print $2}') ..."
+BATCH2_LOG="$BUILD_DIR/batch2-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    -o "$BUILD_DIR/batch2-logic-test" \
+    "$ROOT/tests/batch2-logic-test.vala" \
+    "$ROOT/src/util/SelectionRestore.vala" >"$BATCH2_LOG" 2>&1; then
+    cat "$BATCH2_LOG" >&2
+    echo "Batch 2 test compilation failed." >&2
+    exit 1
+fi
+
 echo "Compiling search query tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
 SEARCH_QUERY_LOG="$BUILD_DIR/search-query-compile.log"
 if ! "$VALAC" \
@@ -368,4 +380,5 @@ run_test "$BUILD_DIR/sorted-list-test"
 run_test "$BUILD_DIR/util-correctness-test"
 run_test "$BUILD_DIR/transaction-test"
 run_test "$BUILD_DIR/batch1-logic-test"
+run_test "$BUILD_DIR/batch2-logic-test"
 run_test "$BUILD_DIR/search-query-test"

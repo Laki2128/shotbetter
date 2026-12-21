@@ -482,6 +482,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
     // Per-photo recognized-text panel and the matching OCR box overlay.  The
     // panel reads OcrLineTable only; crop/preview text is never stored here.
     private Gtk.Widget? photo_text_panel = null;
+    private Gtk.ScrolledWindow? photo_text_scroller = null;
     private Gtk.VBox photo_text_paragraph_box = null;
     private Gtk.Label photo_text_status = null;
     private Gtk.Label photo_text_meta = null;
@@ -490,6 +491,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private Gtk.Button photo_text_rerun = null;
     private Gtk.ToggleButton photo_text_boxes = null;
     private Gee.ArrayList<string> photo_text_paragraphs = new Gee.ArrayList<string>();
+    private ViewportPreserver photo_text_viewport = new ViewportPreserver();
     private bool show_photo_text = Config.get_instance().get_show_photo_text();
     private bool show_text_overlay = Config.get_instance().get_show_ocr_boxes();
     private int64 cached_text_photo_id = -1;
@@ -532,7 +534,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
         sources.items_altered.connect(on_photos_altered);
         Analysis.FaceIndexer.get_instance().changed.connect(on_faces_indexed);
         People.Notifier.get_instance().changed.connect(on_faces_indexed);
-        Analysis.OcrIndexer.get_instance().changed.connect(on_ocr_changed);
+        Analysis.OcrIndexer.get_instance().photo_changed.connect(on_ocr_photo_changed);
+        Analysis.OcrIndexer.get_instance().index_reset.connect(on_ocr_index_reset);
         Analysis.OcrIndexer.get_instance().status_changed.connect(on_ocr_status_changed);
         Plugins.Notifier.get_instance().pluggable_activation.connect(
             on_ocr_pluggable_activation);
@@ -676,7 +679,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
         sources.items_altered.disconnect(on_photos_altered);
         Analysis.FaceIndexer.get_instance().changed.disconnect(on_faces_indexed);
         People.Notifier.get_instance().changed.disconnect(on_faces_indexed);
-        Analysis.OcrIndexer.get_instance().changed.disconnect(on_ocr_changed);
+        Analysis.OcrIndexer.get_instance().photo_changed.disconnect(on_ocr_photo_changed);
+        Analysis.OcrIndexer.get_instance().index_reset.disconnect(on_ocr_index_reset);
         Analysis.OcrIndexer.get_instance().status_changed.disconnect(on_ocr_status_changed);
         Plugins.Notifier.get_instance().pluggable_activation.disconnect(
             on_ocr_pluggable_activation);
@@ -2356,11 +2360,11 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         photo_text_paragraph_box = new Gtk.VBox(false, 6);
         
-        Gtk.ScrolledWindow scroller = new Gtk.ScrolledWindow(null, null);
-        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
-        scroller.set_shadow_type(Gtk.ShadowType.IN);
-        scroller.add_with_viewport(photo_text_paragraph_box);
-        panel.pack_start(scroller, true, true, 0);
+        photo_text_scroller = new Gtk.ScrolledWindow(null, null);
+        photo_text_scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
+        photo_text_scroller.set_shadow_type(Gtk.ShadowType.IN);
+        photo_text_scroller.add_with_viewport(photo_text_paragraph_box);
+        panel.pack_start(photo_text_scroller, true, true, 0);
         
         Gtk.HBox buttons = new Gtk.HBox(false, 6);
         
@@ -2393,12 +2397,23 @@ public abstract class EditingHostPage : SinglePhotoPage {
         cached_text_lines.clear();
     }
     
-    private void on_ocr_changed() {
+    private void on_ocr_photo_changed(int64 photo_id) {
+        if (!has_photo() || get_photo().get_photo_id().id != photo_id)
+            return;
+
         invalidate_text_caches();
-        
         if (photo_text_panel != null)
-            update_photo_text_panel();
-        
+            update_photo_text_panel(true);
+        if (show_text_overlay)
+            repaint();
+    }
+
+    private void on_ocr_index_reset() {
+        invalidate_text_caches();
+
+        if (photo_text_panel != null)
+            update_photo_text_panel(true);
+
         if (show_text_overlay)
             repaint();
     }
@@ -2409,7 +2424,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         invalidate_text_caches();
         if (photo_text_panel != null)
-            update_photo_text_panel();
+            update_photo_text_panel(true);
         if (show_text_overlay || select_text_mode)
             repaint();
     }
@@ -2436,20 +2451,89 @@ public abstract class EditingHostPage : SinglePhotoPage {
         invalidate_text_caches();
         
         if (photo_text_panel != null)
-            update_photo_text_panel();
+            update_photo_text_panel(true);
         
         if (show_text_overlay)
             repaint();
     }
+
+    private static void append_text_paragraph(Gee.ArrayList<string> target,
+        StringBuilder paragraph) {
+        if (paragraph.len == 0)
+            return;
+
+        string text = paragraph.str.strip();
+        if (text == "")
+            return;
+
+        target.add(text);
+    }
+
+    private void add_text_paragraph_row(string text) {
+        Gtk.HBox row = new Gtk.HBox(false, 4);
+        Gtk.Label label = new Gtk.Label(text);
+        label.set_selectable(true);
+        label.set_line_wrap(true);
+        label.set_alignment(0, 0);
+        label.set_justify(Gtk.Justification.LEFT);
+        row.pack_start(label, true, true, 0);
+
+        Gtk.Button copy = new Gtk.Button.with_mnemonic(_("Cop_y"));
+        copy.clicked.connect(() => copy_text_to_clipboard(text));
+        row.pack_start(copy, false, false, 0);
+
+        photo_text_paragraph_box.pack_start(row, false, false, 0);
+        row.show_all();
+    }
+
+    private void replace_text_paragraphs(Gee.ArrayList<string> new_paragraphs,
+        bool preserve_scroll) {
+        bool same = new_paragraphs.size == photo_text_paragraphs.size;
+        if (same) {
+            for (int i = 0; i < new_paragraphs.size; i++) {
+                if (new_paragraphs.get(i) != photo_text_paragraphs.get(i)) {
+                    same = false;
+
+                    break;
+                }
+            }
+        }
+
+        if (!same) {
+            GLib.List<weak Gtk.Widget> children =
+                photo_text_paragraph_box.get_children();
+            foreach (Gtk.Widget child in children)
+                photo_text_paragraph_box.remove(child);
+
+            photo_text_paragraphs.clear();
+            foreach (string text in new_paragraphs) {
+                photo_text_paragraphs.add(text);
+                add_text_paragraph_row(text);
+            }
+        }
+
+        if (photo_text_scroller == null)
+            return;
+
+        if (preserve_scroll) {
+            photo_text_viewport.restore();
+            photo_text_viewport.restore_deferred();
+        } else {
+            ViewState.set_adjustment_value(photo_text_scroller.get_vadjustment(), 0.0);
+        }
+    }
     
-    private void update_photo_text_panel() {
+    private void update_photo_text_panel(bool preserve_scroll = false) {
         if (photo_text_panel == null)
             return;
-        
-        GLib.List<weak Gtk.Widget> children = photo_text_paragraph_box.get_children();
-        foreach (Gtk.Widget child in children)
-            photo_text_paragraph_box.remove(child);
-        photo_text_paragraphs.clear();
+
+        if (preserve_scroll && photo_text_scroller != null) {
+            photo_text_viewport.capture(null, photo_text_scroller.get_vadjustment());
+        } else {
+            photo_text_viewport.capture(null, null);
+        }
+
+        Gee.ArrayList<string> new_paragraphs = new Gee.ArrayList<string>();
         
         if (!has_photo()) {
             photo_text_provider.set_text("");
@@ -2457,6 +2541,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
             photo_text_status.set_text(_("No photo selected."));
             photo_text_copy_all.set_sensitive(false);
             photo_text_rerun.set_sensitive(false);
+            replace_text_paragraphs(new_paragraphs, preserve_scroll);
             
             return;
         }
@@ -2474,6 +2559,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
                 _("Enable an OCR plugin in Preferences > Plugins to recognize text."));
             photo_text_copy_all.set_sensitive(false);
             photo_text_rerun.set_sensitive(false);
+            replace_text_paragraphs(new_paragraphs, preserve_scroll);
             
             return;
         }
@@ -2497,6 +2583,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
             photo_text_rerun.set_sensitive(
                 Analysis.OcrIndexer.get_instance().get_status(photo.get_photo_id().id)
                 != Analysis.OcrStatus.RUNNING);
+            replace_text_paragraphs(new_paragraphs, preserve_scroll);
             
             return;
         }
@@ -2511,7 +2598,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         foreach (OcrLineRow line in lines) {
             if (line.block_index != current_block
                 || line.paragraph_index != current_paragraph) {
-                add_text_paragraph(paragraph);
+                append_text_paragraph(new_paragraphs, paragraph);
                 paragraph = new StringBuilder();
                 current_block = line.block_index;
                 current_paragraph = line.paragraph_index;
@@ -2529,45 +2616,20 @@ public abstract class EditingHostPage : SinglePhotoPage {
             if (language == null && line.language != null && line.language != "")
                 language = line.language;
         }
-        add_text_paragraph(paragraph);
+        append_text_paragraph(new_paragraphs, paragraph);
         
         double confidence = (confidence_count > 0)
             ? confidence_sum / (double) confidence_count : 0.0;
         
         photo_text_meta.set_text(
             _("%d paragraph(s), %d%% confidence, language %s").printf(
-            photo_text_paragraphs.size, (int) Math.round(confidence * 100.0),
+            new_paragraphs.size, (int) Math.round(confidence * 100.0),
             (language != null) ? language : _("unknown")));
         
         photo_text_status.set_text("");
-        photo_text_copy_all.set_sensitive(photo_text_paragraphs.size > 0);
+        photo_text_copy_all.set_sensitive(new_paragraphs.size > 0);
         photo_text_rerun.set_sensitive(true);
-    }
-    
-    private void add_text_paragraph(StringBuilder paragraph) {
-        if (paragraph.len == 0)
-            return;
-        
-        string text = paragraph.str.strip();
-        if (text == "")
-            return;
-        
-        photo_text_paragraphs.add(text);
-        
-        Gtk.HBox row = new Gtk.HBox(false, 4);
-        Gtk.Label label = new Gtk.Label(text);
-        label.set_selectable(true);
-        label.set_line_wrap(true);
-        label.set_alignment(0, 0);
-        label.set_justify(Gtk.Justification.LEFT);
-        row.pack_start(label, true, true, 0);
-        
-        Gtk.Button copy = new Gtk.Button.with_mnemonic(_("Cop_y"));
-        copy.clicked.connect(() => copy_text_to_clipboard(text));
-        row.pack_start(copy, false, false, 0);
-        
-        photo_text_paragraph_box.pack_start(row, false, false, 0);
-        row.show_all();
+        replace_text_paragraphs(new_paragraphs, preserve_scroll);
     }
     
     private void copy_text_to_clipboard(string text) {
