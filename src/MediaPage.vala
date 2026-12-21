@@ -1194,9 +1194,23 @@ public abstract class MediaPage : CheckerboardPage {
         Config.get_instance().set_display_photo_tags(display);
     }
 
-    protected abstract void get_config_photos_sort(out bool sort_order, out int sort_by);
+    protected virtual bool use_event_photos_sort() {
+        return false;
+    }
 
-    protected abstract void set_config_photos_sort(bool sort_order, int sort_by);
+    protected virtual void get_config_photos_sort(out bool sort_order, out int sort_by) {
+        if (use_event_photos_sort())
+            Config.get_instance().get_event_photos_sort(out sort_order, out sort_by);
+        else
+            Config.get_instance().get_library_photos_sort(out sort_order, out sort_by);
+    }
+
+    protected virtual void set_config_photos_sort(bool sort_order, int sort_by) {
+        if (use_event_photos_sort())
+            Config.get_instance().set_event_photos_sort(sort_order, sort_by);
+        else
+            Config.get_instance().set_library_photos_sort(sort_order, sort_by);
+    }
 
     protected virtual void on_sort_changed() {
         get_view().set_comparator(get_sort_comparator(), get_sort_comparator_predicate());

@@ -43,12 +43,8 @@ public class Albums.AlbumPage : CollectionPage {
         ui_filenames.add("albums.ui");
     }
 
-    protected override void get_config_photos_sort(out bool sort_order, out int sort_by) {
-        Config.get_instance().get_event_photos_sort(out sort_order, out sort_by);
-    }
-
-    protected override void set_config_photos_sort(bool sort_order, int sort_by) {
-        Config.get_instance().set_event_photos_sort(sort_order, sort_by);
+    protected override bool use_event_photos_sort() {
+        return true;
     }
 
     protected override Gtk.ActionEntry[] init_collect_action_entries() {

@@ -68,12 +68,8 @@ public class EventPage : CollectionPage {
         base.update_actions(selected_count, count);
     }
     
-    protected override void get_config_photos_sort(out bool sort_order, out int sort_by) {
-        Config.get_instance().get_event_photos_sort(out sort_order, out sort_by);
-    }
-
-    protected override void set_config_photos_sort(bool sort_order, int sort_by) {
-        Config.get_instance().set_event_photos_sort(sort_order, sort_by);
+    protected override bool use_event_photos_sort() {
+        return true;
     }
     
     private void on_events_altered(Gee.Map<DataObject, Alteration> map) {
@@ -119,12 +115,8 @@ public class NoEventPage : CollectionPage {
         get_view().monitor_source_collection(Video.global, filter, no_event_page_alteration);
     }
     
-    protected override void get_config_photos_sort(out bool sort_order, out int sort_by) {
-        Config.get_instance().get_event_photos_sort(out sort_order, out sort_by);
-    }
-
-    protected override void set_config_photos_sort(bool sort_order, int sort_by) {
-        Config.get_instance().set_event_photos_sort(sort_order, sort_by);
+    protected override bool use_event_photos_sort() {
+        return true;
     }
 }
 
