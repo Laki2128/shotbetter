@@ -178,11 +178,172 @@ private void test_bundle_manifest() {
     check(!Plugins.PluginArchive.is_safe_archive_path("plugin\\evil"), "archive: backslash rejected");
 }
 
+private void test_urls() {
+    check(Plugins.StoreUrl.is_secure("https://git.lakiweb.net/api/v1/repos/x/releases/latest"),
+        "url: https accepted");
+    check(Plugins.StoreUrl.is_secure("https://example.com/path?query=1"),
+        "url: https with query accepted");
+    check(Plugins.StoreUrl.is_secure("http://localhost/store.json"),
+        "url: exact localhost accepted over http");
+    check(Plugins.StoreUrl.is_secure("http://127.0.0.1:8080/store.json"),
+        "url: exact 127.0.0.1 accepted over http");
+    check(Plugins.StoreUrl.is_secure("http://[::1]:8080/store.json"),
+        "url: exact ::1 accepted over http");
+
+    check(!Plugins.StoreUrl.is_secure("http://localhost.attacker/store.json"),
+        "url: localhost lookalike rejected");
+    check(!Plugins.StoreUrl.is_secure("http://127.0.0.1.attacker/store.json"),
+        "url: loopback lookalike rejected");
+    check(!Plugins.StoreUrl.is_secure("http://[::1].attacker/store.json"),
+        "url: ipv6 loopback lookalike rejected");
+    check(!Plugins.StoreUrl.is_secure("http://example.com/store.json"),
+        "url: plain http remote rejected");
+    check(!Plugins.StoreUrl.is_secure("ftp://example.com/store.json"),
+        "url: ftp rejected");
+    check(!Plugins.StoreUrl.is_secure("file:///etc/passwd"),
+        "url: file scheme rejected");
+    check(!Plugins.StoreUrl.is_secure("https://user@example.com/store.json"),
+        "url: userinfo rejected");
+    check(!Plugins.StoreUrl.is_secure("https://user:pass@example.com/store.json"),
+        "url: password rejected");
+    check(!Plugins.StoreUrl.is_secure("http://localhost@attacker/store.json"),
+        "url: userinfo displacement rejected");
+    check(!Plugins.StoreUrl.is_secure("https://example.com/store.json#fragment"),
+        "url: fragment rejected");
+    check(!Plugins.StoreUrl.is_secure("https://example.com:99999/store.json"),
+        "url: invalid port rejected");
+    check(!Plugins.StoreUrl.is_secure("https:///store.json"),
+        "url: missing host rejected");
+    check(!Plugins.StoreUrl.is_secure(" https://example.com/store.json"),
+        "url: leading whitespace rejected");
+}
+
+private bool run_command(string[] argv, out string stderr_text) {
+    string stdout_text;
+    int status;
+    stderr_text = "";
+    try {
+        return Process.spawn_sync(null, argv, null, SpawnFlags.SEARCH_PATH, null,
+            out stdout_text, out stderr_text, out status) && status == 0;
+    } catch (Error err) {
+        stderr_text = err.message;
+        return false;
+    }
+}
+
+private bool make_dir(string path) {
+    return DirUtils.create(path, 0700) == 0;
+}
+
+private bool write_file(string path, string contents) {
+    try {
+        FileUtils.set_contents(path, contents);
+        return true;
+    } catch (Error err) {
+        return false;
+    }
+}
+
+private void remove_test_tree(File file) {
+    try {
+        FileType type = file.query_file_type(FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+        if (type == FileType.DIRECTORY) {
+            FileEnumerator entries = file.enumerate_children(
+                "standard::name,standard::type", FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+            FileInfo? info;
+            while ((info = entries.next_file(null)) != null)
+                remove_test_tree(file.get_child(info.get_name()));
+        }
+        file.delete(null);
+    } catch (Error err) {
+        // Best effort cleanup.
+    }
+}
+
+private void test_archive_extraction() {
+    string tmp = "";
+    try {
+        tmp = DirUtils.make_tmp("shotbetter-plugin-store-test-XXXXXX");
+    } catch (Error err) {
+        check(false, "archive: temporary directory created");
+        return;
+    }
+
+    string bundle = Path.build_filename(tmp, "bundle");
+    check(make_dir(bundle) && write_file(Path.build_filename(bundle, "manifest.json"),
+        "{\"module_id\":\"org.example\"}"), "archive: fixture bundle created");
+    string archive = Path.build_filename(tmp, "bundle.tar.gz");
+    string err = "";
+    check(run_command(new string[] { "tar", "-czf", archive, "-C", bundle, "." }, out err),
+        "archive: tar fixture created");
+    string out_dir = Path.build_filename(tmp, "out");
+    string? error = null;
+    bool ok = Plugins.PluginArchive.extract(File.new_for_path(archive),
+        File.new_for_path(out_dir), out error);
+    check(ok && error == null, "archive: valid tar bundle extracts");
+    check(File.new_for_path(Path.build_filename(out_dir, "manifest.json")).query_exists(null),
+        "archive: extracted manifest exists");
+
+    string linked = Path.build_filename(tmp, "linked");
+    check(make_dir(linked) && write_file(Path.build_filename(linked, "target.txt"), "x"),
+        "archive: symlink fixture files created");
+    bool link_created = false;
+    try {
+        link_created = File.new_for_path(Path.build_filename(linked, "link.txt"))
+            .make_symbolic_link("target.txt", null);
+    } catch (Error e) {
+        link_created = false;
+    }
+    check(link_created, "archive: symlink fixture created");
+    string link_archive = Path.build_filename(tmp, "link.tar.gz");
+    check(run_command(new string[] { "tar", "-czf", link_archive, "-C", linked, "." }, out err),
+        "archive: symlink tar created");
+    error = null;
+    ok = Plugins.PluginArchive.extract(File.new_for_path(link_archive),
+        File.new_for_path(Path.build_filename(tmp, "link-out")), out error);
+    check(!ok && error != null && error.contains("link or special"),
+        "archive: tar symlink rejected");
+
+    string dup = Path.build_filename(tmp, "dup");
+    check(make_dir(dup) && write_file(Path.build_filename(dup, "a.txt"), "a")
+        && write_file(Path.build_filename(dup, "b.txt"), "b"), "archive: duplicate fixture created");
+    string dup_archive = Path.build_filename(tmp, "dup.tar.gz");
+    check(run_command(new string[] { "tar", "-czf", dup_archive,
+        "--transform", "s,^[ab]\\.txt$,same.txt,", "-C", dup, "a.txt", "b.txt" }, out err),
+        "archive: duplicate tar created");
+    error = null;
+    ok = Plugins.PluginArchive.extract(File.new_for_path(dup_archive),
+        File.new_for_path(Path.build_filename(tmp, "dup-out")), out error);
+    check(!ok && error != null && error.contains("duplicate"),
+        "archive: duplicate path rejected");
+
+    string evil_archive = Path.build_filename(tmp, "evil.tar.gz");
+    check(run_command(new string[] { "tar", "-czf", evil_archive,
+        "--transform", "s,^a\\.txt$,../evil.txt,", "-C", dup, "a.txt" }, out err),
+        "archive: unsafe path tar created");
+    error = null;
+    ok = Plugins.PluginArchive.extract(File.new_for_path(evil_archive),
+        File.new_for_path(Path.build_filename(tmp, "evil-out")), out error);
+    check(!ok && error != null && error.contains("unsafe path"),
+        "archive: parent traversal path rejected");
+
+    check(Plugins.PluginArchive.is_within_limits(100000, (int64) 2 * 1024 * 1024 * 1024),
+        "archive: file and byte limits inclusive at boundary");
+    check(!Plugins.PluginArchive.is_within_limits(100001, 1),
+        "archive: file count limit enforced");
+    check(!Plugins.PluginArchive.is_within_limits(1, (int64) 2 * 1024 * 1024 * 1024 + 1),
+        "archive: expanded byte limit enforced");
+
+    remove_test_tree(File.new_for_path(tmp));
+}
+
 private int main(string[] args) {
     test_versions();
     test_parse();
     test_bad_schema();
     test_bundle_manifest();
+    test_urls();
+    test_archive_extraction();
 
     stdout.printf("\n%d checks, %d failures\n", checks, failures);
 

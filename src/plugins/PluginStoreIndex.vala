@@ -287,6 +287,49 @@ public class StoreIndex : Object {
     }
 }
 
+public class StoreUrl {
+    // Only HTTPS is allowed, except plain HTTP to an exact loopback host
+    // (localhost, 127.0.0.1, ::1).  Parse with GLib.Uri rather than prefix
+    // matching so lookalike hosts such as localhost.attacker are rejected.
+    public static bool is_secure(string url) {
+        if (url == null || url == "" || url != url.strip()
+            || url.contains("\\") || url.contains("\n") || url.contains("\r"))
+            return false;
+
+        Uri uri;
+        try {
+            uri = Uri.parse(url, UriFlags.NONE);
+        } catch (Error err) {
+            return false;
+        }
+
+        if (uri == null)
+            return false;
+        string scheme = uri.get_scheme().down();
+        string? host = uri.get_host();
+        if (host == null || host == "")
+            return false;
+        if (uri.get_userinfo() != null)
+            return false;
+        if (uri.get_fragment() != null)
+            return false;
+
+        int port = uri.get_port();
+        if (port != -1 && (port <= 0 || port > 65535))
+            return false;
+
+        string normalized_host = host.down();
+        bool loopback = normalized_host == "localhost" || normalized_host == "127.0.0.1"
+            || normalized_host == "::1";
+        if (scheme == "https")
+            return true;
+        if (scheme == "http")
+            return loopback;
+
+        return false;
+    }
+}
+
 public class StoreVersion {
     // Compare dotted numeric versions.  A leading "v" and a trailing
     // "-revision" are accepted.  Returns <0, 0 or >0.

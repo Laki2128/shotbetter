@@ -196,6 +196,10 @@ public class PluginArchive : Object {
         }
     }
 
+    public static bool is_within_limits(int files, int64 bytes) {
+        return files >= 0 && bytes >= 0 && files <= BUNDLE_MAX_FILES && bytes <= BUNDLE_MAX_BYTES;
+    }
+
     public static bool is_safe_archive_path(string raw) {
         string path = raw;
         while (path.has_prefix("./"))
@@ -342,7 +346,8 @@ public class PluginArchive : Object {
                 if (run(new string[] { "zipinfo", "-t", archive.get_path() },
                     out stdout_text, out stderr_text, out status) && status == 0) {
                     int64 bytes;
-                    if (zip_total_size(stdout_text, out bytes) && bytes > BUNDLE_MAX_BYTES) {
+                    if (zip_total_size(stdout_text, out bytes)
+                        && !is_within_limits(0, bytes)) {
                         error = "archive expands to more than %s".printf(
                             GLib.format_size(BUNDLE_MAX_BYTES));
                         return false;
@@ -384,13 +389,12 @@ public class PluginArchive : Object {
             TreeStats stats = new TreeStats();
             if (!check_tree(destination, stats, out error))
                 return false;
-            if (stats.files > BUNDLE_MAX_FILES) {
-                error = "archive contains too many files";
-                return false;
-            }
-            if (stats.bytes > BUNDLE_MAX_BYTES) {
-                error = "archive expands to more than %s".printf(
-                    GLib.format_size(BUNDLE_MAX_BYTES));
+            if (!is_within_limits(stats.files, stats.bytes)) {
+                if (stats.files > BUNDLE_MAX_FILES)
+                    error = "archive contains too many files";
+                else
+                    error = "archive expands to more than %s".printf(
+                        GLib.format_size(BUNDLE_MAX_BYTES));
                 return false;
             }
             return true;
@@ -420,9 +424,12 @@ public class PluginArchive : Object {
             } else if (type == FileType.REGULAR) {
                 stats.files++;
                 stats.bytes += info.get_size();
-                if (stats.bytes > BUNDLE_MAX_BYTES) {
-                    error = "archive expands to more than %s".printf(
-                        GLib.format_size(BUNDLE_MAX_BYTES));
+                if (!is_within_limits(stats.files, stats.bytes)) {
+                    if (stats.files > BUNDLE_MAX_FILES)
+                        error = "archive contains too many files";
+                    else
+                        error = "archive expands to more than %s".printf(
+                            GLib.format_size(BUNDLE_MAX_BYTES));
                     return false;
                 }
                 uint mode = info.get_attribute_uint32("unix::mode");

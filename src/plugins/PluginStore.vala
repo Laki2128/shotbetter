@@ -130,8 +130,7 @@ public class StoreClient : Object {
     }
 
     private static void require_secure_url(string url) throws Error {
-        if (url.has_prefix("https://") || url.has_prefix("http://127.0.0.1")
-            || url.has_prefix("http://localhost") || url.has_prefix("http://[::1]"))
+        if (StoreUrl.is_secure(url))
             return;
 
         throw new IOError.FAILED("refusing insecure plugin store URL: %s".printf(url));
@@ -588,32 +587,14 @@ public class StoreClient : Object {
     }
 
     private void extract(File archive, File destination) throws Error {
-        string stdout_text;
-        string stderr_text;
-        int status;
-
-        string[] list_argv = { "tar", "-tzf", archive.get_path() };
-        Process.spawn_sync(null, list_argv, null, SpawnFlags.SEARCH_PATH, null,
-            out stdout_text, out stderr_text, out status);
-        if (status != 0)
-            throw new IOError.FAILED("invalid archive: %s".printf(stderr_text.strip()));
-
-        foreach (string raw in stdout_text.split("\n")) {
-            string entry = raw.strip();
-            if (entry == "")
-                continue;
-            if (entry.has_prefix("/") || entry.contains(".."))
-                throw new IOError.FAILED("unsafe path in archive: %s".printf(entry));
+        // Online bundles go through the same validation and extraction rules
+        // as local bundles: archive type check, safe unique paths, no links or
+        // special files, and expanded size/file-count limits.
+        string? error = null;
+        if (!PluginArchive.extract(archive, destination, out error)) {
+            remove_tree(destination);
+            throw new IOError.FAILED(error ?? "unable to extract archive");
         }
-
-        string[] extract_argv = {
-            "tar", "-xzf", archive.get_path(), "-C", destination.get_path(),
-            "--no-same-owner", "--no-same-permissions"
-        };
-        Process.spawn_sync(null, extract_argv, null, SpawnFlags.SEARCH_PATH, null,
-            out stdout_text, out stderr_text, out status);
-        if (status != 0)
-            throw new IOError.FAILED("unable to extract archive: %s".printf(stderr_text.strip()));
     }
 
     private void verify_bundle(File staging, StorePlugin plugin) throws Error {

@@ -51,15 +51,42 @@ class AppDirs {
         message("Setting private data directory to %s", data_dir.get_path());
     }
     
-    public static void verify_data_dir() {
-        File data_dir = get_data_dir();
-        try {
-            if (!data_dir.query_exists(null))
-                data_dir.make_directory_with_parents(null);
-        } catch (Error err) {
-            AppWindow.panic(_("Unable to create data directory %s: %s").printf(data_dir.get_path(),
-                err.message));
+    private const int PRIVATE_DIR_MODE = 0700;
+
+    // Create a private directory with mode 0700 and tighten an existing one.
+    // Data directories may be reached through a user-owned symlink, but
+    // per-process temporary directories must be real directories owned by us.
+    private static void prepare_private_dir(File dir, bool reject_symlink) {
+        string path = dir.get_path();
+        if (DirUtils.create_with_parents(path, PRIVATE_DIR_MODE) != 0) {
+            AppWindow.panic(_("Unable to create private directory %s: %s").printf(path,
+                Posix.strerror(Posix.errno)));
+            return;
         }
+
+        Posix.Stat st;
+        int stat_result;
+        if (reject_symlink)
+            stat_result = Posix.lstat(path, out st);
+        else
+            stat_result = Posix.stat(path, out st);
+
+        if (stat_result != 0 || !Posix.S_ISDIR(st.st_mode)) {
+            AppWindow.panic(_("Private directory %s is not a directory").printf(path));
+            return;
+        }
+        if (st.st_uid != Posix.getuid()) {
+            AppWindow.panic(_("Refusing to use private directory %s: it is not owned by the current user").printf(path));
+            return;
+        }
+        if (Posix.chmod(path, PRIVATE_DIR_MODE) != 0) {
+            AppWindow.panic(_("Unable to secure private directory %s: %s").printf(path,
+                Posix.strerror(Posix.errno)));
+        }
+    }
+
+    public static void verify_data_dir() {
+        prepare_private_dir(get_data_dir(), false);
     }
     
     // Return the directory in which Shotbetter is installed, or null if uninstalled.
@@ -145,34 +172,28 @@ class AppDirs {
     
     public static File get_temp_dir() {
         // Because multiple instances of the app can run at the same time, place temp files in
-        // subdir named after process ID
-        File tmp_dir = File.new_for_path(Environment.get_tmp_dir()).get_child(
-            "shotbetter-%d".printf((int) Posix.getuid())).get_child(
-            "%d".printf((int) Posix.getpid()));
-        try {
-            if (!tmp_dir.query_exists(null))
-                tmp_dir.make_directory_with_parents(null);
-        } catch (Error err) {
-            AppWindow.panic(_("Unable to create temporary directory %s: %s").printf(
-                tmp_dir.get_path(), err.message));
-        }
-        
+        // subdir named after process ID.  Both directories must be real, user-owned 0700
+        // directories so another local user cannot pre-create a symlink or read temp files.
+        File tmp_root = File.new_for_path(Environment.get_tmp_dir()).get_child(
+            "shotbetter-%d".printf((int) Posix.getuid()));
+        prepare_private_dir(tmp_root, true);
+        File tmp_dir = tmp_root.get_child("%d".printf((int) Posix.getpid()));
+        prepare_private_dir(tmp_dir, true);
+
         return tmp_dir;
     }
     
     public static File get_data_subdir(string name, string? subname = null) {
-        File subdir = get_data_dir().get_child(name);
-        if (subname != null)
-            subdir = subdir.get_child(subname);
+        File root = get_data_dir();
+        prepare_private_dir(root, false);
 
-        try {
-            if (!subdir.query_exists(null))
-                subdir.make_directory_with_parents(null);
-        } catch (Error err) {
-            AppWindow.panic(_("Unable to create data subdirectory %s: %s").printf(subdir.get_path(),
-                err.message));
+        File subdir = root.get_child(name);
+        prepare_private_dir(subdir, false);
+        if (subname != null) {
+            subdir = subdir.get_child(subname);
+            prepare_private_dir(subdir, false);
         }
-        
+
         return subdir;
     }
     

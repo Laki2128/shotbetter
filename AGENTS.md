@@ -75,9 +75,13 @@ store bundles.
 - Installed plugins live in `~/.gnome2/shotbetter/plugins/<module-id>/`, with
   the module, helper binary, `manifest.json` and `models/` beside each other.
   The hidden `.runtime/` directory holds shared native libraries.
-- Downloads are HTTPS-only, SHA-256 verified, archive paths are validated, and
-  installs go through a staging directory.  There is no signing layer; the
-  release is trusted through TLS plus the per-file hash in `store.json`.
+- Downloads are HTTPS-only (plain HTTP is accepted only for exact loopback
+  hosts `localhost`, `127.0.0.1` and `::1`; every redirect is revalidated),
+  SHA-256 verified, and installs go through a staging directory.  Online and
+  local bundles share `PluginArchive` validation: safe unique paths, no links
+  or special files, and file-count/expanded-size limits.  There is no signing
+  layer; the release is trusted through TLS plus the per-file hash in
+  `store.json`.
 - Installing or removing enables/disables the pluggable IDs and asks the user
   to restart.  Loaded GModules are never replaced in place.
 - Opening the Plugin Store is offline until **Load from Internet** is clicked.
@@ -290,6 +294,11 @@ entry units.
   the staging directory. Keep the format versioned and reject newer schemas.
 - Settings are written atomically through `FileUtils.set_contents_full` with
   `FileSetContentsFlags.CONSISTENT`; do not write `settings.ini` directly.
+- Private library data directories (`AppDirs.verify_data_dir()` and
+  `get_data_subdir()`) are created and tightened to mode `0700`; the
+  per-process temporary directory and its parent are real user-owned `0700`
+  directories (symlinks are rejected).  Never change the user's photo import
+  directory permissions.
 - Use `Backup.copy_file` (temporary file plus rename) for database copies;
   never build shell commands with `Posix.system` for file operations.
 
