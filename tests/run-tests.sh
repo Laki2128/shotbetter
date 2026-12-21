@@ -61,314 +61,115 @@ fi
 
 mkdir -p "$BUILD_DIR"
 
-echo "Compiling tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-COMPILE_LOG="$BUILD_DIR/compile.log"
-if ! "$VALAC" \
-    --pkg gio-2.0 \
-    --pkg sqlite3 \
-    --pkg "$GEE_PKG" \
-    $GEE_DEFINE \
-    -o "$BUILD_DIR/contentsearch-test" \
-    "$ROOT/tests/contentsearch-test.vala" \
-    "$ROOT/src/util/Util.vala" \
-    "$ROOT/src/util/Float32Codec.vala" \
-    "$ROOT/src/contentsearch/SearchTypes.vala" \
-    "$ROOT/src/contentsearch/SearchIndex.vala" \
-    "$ROOT/src/contentsearch/SearchScoring.vala" >"$COMPILE_LOG" 2>&1; then
-    cat "$COMPILE_LOG" >&2
-    echo "Test compilation failed." >&2
-    exit 1
-fi
+# Each entry is:
+#   name | extra packages | defines | extra valac flags | source files
+# Relative paths are resolved from the repository root.  "GEE" adds the
+# gee-1.0/gee-0.8 define, and "GETTEXT" adds the GETTEXT_PACKAGE C define.
+TESTS=(
+    "contentsearch|gio-2.0 sqlite3 $GEE_PKG|GEE||tests/contentsearch-test.vala src/util/Util.vala src/util/Float32Codec.vala src/contentsearch/SearchTypes.vala src/contentsearch/SearchIndex.vala src/contentsearch/SearchScoring.vala"
+    "plugin-store|json-glib-1.0|||tests/plugin-store-test.vala src/plugins/PluginStoreIndex.vala src/plugins/PluginBundle.vala"
+    "ocr-naming||||tests/ocr-naming-test.vala src/analysis/OcrNaming.vala"
+    "people-crop|||-X -lm|tests/people-crop-test.vala src/people/PersonCrop.vala"
+    "people-clustering|$GEE_PKG|GEE|-X -lm|tests/people-clustering-test.vala src/util/Util.vala src/util/VectorMath.vala src/people/ClusterLinkage.vala"
+    "geo-coords|$GEE_PKG|GEE||tests/geo-coords-test.vala src/util/Util.vala"
+    "log-privacy||||tests/log-privacy-test.vala src/util/LogPrivacy.vala"
+    "crash-report||||tests/crash-report-test.vala src/util/CrashReport.vala"
+    "video-metadata|gio-2.0 $GEE_PKG|GEE||tests/video-metadata-test.vala src/MediaMetadata.vala src/VideoMetadata.vala src/util/file.vala src/util/string.vala"
+    "date-boundary||||tests/date-boundary-test.vala src/util/DateBoundary.vala"
+    "row-search||||tests/row-search-test.vala src/util/RowSearch.vala"
+    "file-hygiene|gio-2.0 $GEE_PKG|GEE||tests/file-hygiene-test.vala src/util/file.vala src/util/string.vala"
+    "import-hygiene||||tests/import-hygiene-test.vala src/util/ImportHygiene.vala"
+    "analysis-generation||||tests/analysis-generation-test.vala src/analysis/GenerationTracker.vala"
+    "sorted-list|gio-2.0 $GEE_PKG|GEE||tests/sorted-list-test.vala src/SortedList.vala"
+    "util-correctness|$GEE_PKG|GEE||tests/util-correctness-test.vala src/util/Util.vala src/util/string.vala"
+    "transaction|sqlite3|||tests/transaction-test.vala src/db/TransactionManager.vala"
+    "batch1-logic|sqlite3|||tests/batch1-logic-test.vala src/util/SettingsRules.vala src/util/DateAdjust.vala src/util/PanGeometry.vala src/db/SchemaUpgrade.vala src/db/WalCheckpoint.vala src/analysis/OcrResultPolicy.vala"
+    "batch2-logic||||tests/batch2-logic-test.vala src/util/SelectionRestore.vala"
+    "keyed-ledger|gio-2.0 sqlite3 $GEE_PKG|GEE GETTEXT||tests/keyed-ledger-test.vala src/db/DatabaseTable.vala src/db/KeyedPhotoLedgerTable.vala src/db/TransactionManager.vala src/db/WalCheckpoint.vala"
+    "search-query|$GEE_PKG json-glib-1.0|GEE GETTEXT||tests/search-query-test.vala src/SearchQuery.vala src/util/CameraInfo.vala"
+)
 
-echo "Compiling plugin store tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-STORE_COMPILE_LOG="$BUILD_DIR/store-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    --pkg json-glib-1.0 \
-    -o "$BUILD_DIR/plugin-store-test" \
-    "$ROOT/tests/plugin-store-test.vala" \
-    "$ROOT/src/plugins/PluginStoreIndex.vala" \
-    "$ROOT/src/plugins/PluginBundle.vala" >"$STORE_COMPILE_LOG" 2>&1; then
-    cat "$STORE_COMPILE_LOG" >&2
-    echo "Plugin store test compilation failed." >&2
-    exit 1
-fi
+compile_test() {
+    local name="$1"
+    local packages="$2"
+    local defines="$3"
+    local flags="$4"
+    local source_list="$5"
+    local log="$BUILD_DIR/${name}-compile.log"
+    local -a vala_args=(--pkg glib-2.0)
+    local -a parsed=()
 
-echo "Compiling OCR naming tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-NAMING_COMPILE_LOG="$BUILD_DIR/ocr-naming-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    -o "$BUILD_DIR/ocr-naming-test" \
-    "$ROOT/tests/ocr-naming-test.vala" \
-    "$ROOT/src/analysis/OcrNaming.vala" >"$NAMING_COMPILE_LOG" 2>&1; then
-    cat "$NAMING_COMPILE_LOG" >&2
-    echo "OCR naming test compilation failed." >&2
-    exit 1
-fi
+    if [ -n "$packages" ]; then
+        read -ra parsed <<< "$packages"
+        for pkg in ${parsed[@]+"${parsed[@]}"}; do
+            vala_args+=(--pkg "$pkg")
+        done
+    fi
 
-echo "Compiling people crop tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-CROP_COMPILE_LOG="$BUILD_DIR/people-crop-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    -X -lm \
-    -o "$BUILD_DIR/people-crop-test" \
-    "$ROOT/tests/people-crop-test.vala" \
-    "$ROOT/src/people/PersonCrop.vala" >"$CROP_COMPILE_LOG" 2>&1; then
-    cat "$CROP_COMPILE_LOG" >&2
-    echo "People crop test compilation failed." >&2
-    exit 1
-fi
+    parsed=()
+    if [ -n "$defines" ]; then
+        read -ra parsed <<< "$defines"
+        for define in ${parsed[@]+"${parsed[@]}"}; do
+            case "$define" in
+                GEE)
+                    for token in $GEE_DEFINE; do
+                        vala_args+=("$token")
+                    done
+                    ;;
+                GETTEXT)
+                    vala_args+=(-X '-DGETTEXT_PACKAGE="shotbetter"')
+                    ;;
+                *)
+                    echo "error: unknown test define '$define'." >&2
+                    exit 1
+                    ;;
+            esac
+        done
+    fi
 
-echo "Compiling people clustering tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-CLUSTERING_COMPILE_LOG="$BUILD_DIR/people-clustering-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    --pkg "$GEE_PKG" \
-    $GEE_DEFINE \
-    -X -lm \
-    -o "$BUILD_DIR/people-clustering-test" \
-    "$ROOT/tests/people-clustering-test.vala" \
-    "$ROOT/src/util/Util.vala" \
-    "$ROOT/src/util/VectorMath.vala" \
-    "$ROOT/src/people/ClusterLinkage.vala" >"$CLUSTERING_COMPILE_LOG" 2>&1; then
-    cat "$CLUSTERING_COMPILE_LOG" >&2
-    echo "People clustering test compilation failed." >&2
-    exit 1
-fi
+    parsed=()
+    if [ -n "$flags" ]; then
+        read -ra parsed <<< "$flags"
+        for flag in ${parsed[@]+"${parsed[@]}"}; do
+            vala_args+=("$flag")
+        done
+    fi
 
-echo "Compiling geo coordinate tests with $("$VALAC" --version | awk '{print $2}') ..."
-GEO_COMPILE_LOG="$BUILD_DIR/geo-coords-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    --pkg "$GEE_PKG" \
-    $GEE_DEFINE \
-    -o "$BUILD_DIR/geo-coords-test" \
-    "$ROOT/tests/geo-coords-test.vala" \
-    "$ROOT/src/util/Util.vala" >"$GEO_COMPILE_LOG" 2>&1; then
-    cat "$GEO_COMPILE_LOG" >&2
-    echo "Geo coordinate test compilation failed." >&2
-    exit 1
-fi
+    parsed=()
+    read -ra parsed <<< "$source_list"
+    local -a sources=()
+    for source in ${parsed[@]+"${parsed[@]}"}; do
+        sources+=("$ROOT/$source")
+    done
 
-echo "Compiling log privacy tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-LOG_PRIVACY_LOG="$BUILD_DIR/log-privacy-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    -o "$BUILD_DIR/log-privacy-test" \
-    "$ROOT/tests/log-privacy-test.vala" \
-    "$ROOT/src/util/LogPrivacy.vala" >"$LOG_PRIVACY_LOG" 2>&1; then
-    cat "$LOG_PRIVACY_LOG" >&2
-    echo "Log privacy test compilation failed." >&2
-    exit 1
-fi
+    echo "Compiling $name tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+    if ! "$VALAC" "${vala_args[@]}" -o "$BUILD_DIR/${name}-test" \
+        "${sources[@]}" >"$log" 2>&1; then
+        cat "$log" >&2
+        echo "$name test compilation failed." >&2
+        exit 1
+    fi
+}
 
-echo "Compiling crash report tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-CRASH_REPORT_LOG="$BUILD_DIR/crash-report-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    -o "$BUILD_DIR/crash-report-test" \
-    "$ROOT/tests/crash-report-test.vala" \
-    "$ROOT/src/util/CrashReport.vala" >"$CRASH_REPORT_LOG" 2>&1; then
-    cat "$CRASH_REPORT_LOG" >&2
-    echo "Crash report test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling video metadata tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-VIDEO_METADATA_LOG="$BUILD_DIR/video-metadata-compile.log"
-if ! "$VALAC" \
-    --pkg gio-2.0 \
-    --pkg "$GEE_PKG" \
-    $GEE_DEFINE \
-    -o "$BUILD_DIR/video-metadata-test" \
-    "$ROOT/tests/video-metadata-test.vala" \
-    "$ROOT/src/MediaMetadata.vala" \
-    "$ROOT/src/VideoMetadata.vala" \
-    "$ROOT/src/util/file.vala" \
-    "$ROOT/src/util/string.vala" >"$VIDEO_METADATA_LOG" 2>&1; then
-    cat "$VIDEO_METADATA_LOG" >&2
-    echo "Video metadata test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling date boundary tests with $("$VALAC" --version | awk '{print $2}') ..."
-DATE_BOUNDARY_LOG="$BUILD_DIR/date-boundary-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    -o "$BUILD_DIR/date-boundary-test" \
-    "$ROOT/tests/date-boundary-test.vala" \
-    "$ROOT/src/util/DateBoundary.vala" >"$DATE_BOUNDARY_LOG" 2>&1; then
-    cat "$DATE_BOUNDARY_LOG" >&2
-    echo "Date boundary test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling row search tests with $("$VALAC" --version | awk '{print $2}') ..."
-ROW_SEARCH_LOG="$BUILD_DIR/row-search-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    -o "$BUILD_DIR/row-search-test" \
-    "$ROOT/tests/row-search-test.vala" \
-    "$ROOT/src/util/RowSearch.vala" >"$ROW_SEARCH_LOG" 2>&1; then
-    cat "$ROW_SEARCH_LOG" >&2
-    echo "Row search test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling file hygiene tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-FILE_HYGIENE_LOG="$BUILD_DIR/file-hygiene-compile.log"
-if ! "$VALAC" \
-    --pkg gio-2.0 \
-    --pkg "$GEE_PKG" \
-    $GEE_DEFINE \
-    -o "$BUILD_DIR/file-hygiene-test" \
-    "$ROOT/tests/file-hygiene-test.vala" \
-    "$ROOT/src/util/file.vala" \
-    "$ROOT/src/util/string.vala" >"$FILE_HYGIENE_LOG" 2>&1; then
-    cat "$FILE_HYGIENE_LOG" >&2
-    echo "File hygiene test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling import hygiene tests with $("$VALAC" --version | awk '{print $2}') ..."
-IMPORT_HYGIENE_LOG="$BUILD_DIR/import-hygiene-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    -o "$BUILD_DIR/import-hygiene-test" \
-    "$ROOT/tests/import-hygiene-test.vala" \
-    "$ROOT/src/util/ImportHygiene.vala" >"$IMPORT_HYGIENE_LOG" 2>&1; then
-    cat "$IMPORT_HYGIENE_LOG" >&2
-    echo "Import hygiene test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling analysis generation tests with $("$VALAC" --version | awk '{print $2}') ..."
-ANALYSIS_GENERATION_LOG="$BUILD_DIR/analysis-generation-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    -o "$BUILD_DIR/analysis-generation-test" \
-    "$ROOT/tests/analysis-generation-test.vala" \
-    "$ROOT/src/analysis/GenerationTracker.vala" >"$ANALYSIS_GENERATION_LOG" 2>&1; then
-    cat "$ANALYSIS_GENERATION_LOG" >&2
-    echo "Analysis generation test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling sorted list tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-SORTED_LIST_LOG="$BUILD_DIR/sorted-list-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    --pkg gio-2.0 \
-    --pkg "$GEE_PKG" \
-    $GEE_DEFINE \
-    -o "$BUILD_DIR/sorted-list-test" \
-    "$ROOT/tests/sorted-list-test.vala" \
-    "$ROOT/src/SortedList.vala" >"$SORTED_LIST_LOG" 2>&1; then
-    cat "$SORTED_LIST_LOG" >&2
-    echo "Sorted list test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling utility correctness tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-UTIL_CORRECTNESS_LOG="$BUILD_DIR/util-correctness-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    --pkg "$GEE_PKG" \
-    $GEE_DEFINE \
-    -o "$BUILD_DIR/util-correctness-test" \
-    "$ROOT/tests/util-correctness-test.vala" \
-    "$ROOT/src/util/Util.vala" \
-    "$ROOT/src/util/string.vala" >"$UTIL_CORRECTNESS_LOG" 2>&1; then
-    cat "$UTIL_CORRECTNESS_LOG" >&2
-    echo "Utility correctness test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling transaction tests with $("$VALAC" --version | awk '{print $2}') ..."
-TRANSACTION_LOG="$BUILD_DIR/transaction-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    --pkg sqlite3 \
-    -o "$BUILD_DIR/transaction-test" \
-    "$ROOT/tests/transaction-test.vala" \
-    "$ROOT/src/db/TransactionManager.vala" >"$TRANSACTION_LOG" 2>&1; then
-    cat "$TRANSACTION_LOG" >&2
-    echo "Transaction test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling batch 1 state-safety tests with $("$VALAC" --version | awk '{print $2}') ..."
-BATCH1_LOG="$BUILD_DIR/batch1-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    --pkg sqlite3 \
-    -o "$BUILD_DIR/batch1-logic-test" \
-    "$ROOT/tests/batch1-logic-test.vala" \
-    "$ROOT/src/util/SettingsRules.vala" \
-    "$ROOT/src/util/DateAdjust.vala" \
-    "$ROOT/src/util/PanGeometry.vala" \
-    "$ROOT/src/db/SchemaUpgrade.vala" \
-    "$ROOT/src/db/WalCheckpoint.vala" \
-    "$ROOT/src/analysis/OcrResultPolicy.vala" >"$BATCH1_LOG" 2>&1; then
-    cat "$BATCH1_LOG" >&2
-    echo "Batch 1 test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling batch 2 view-state tests with $("$VALAC" --version | awk '{print $2}') ..."
-BATCH2_LOG="$BUILD_DIR/batch2-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    -o "$BUILD_DIR/batch2-logic-test" \
-    "$ROOT/tests/batch2-logic-test.vala" \
-    "$ROOT/src/util/SelectionRestore.vala" >"$BATCH2_LOG" 2>&1; then
-    cat "$BATCH2_LOG" >&2
-    echo "Batch 2 test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling keyed ledger tests with $("$VALAC" --version | awk '{print $2}') ..."
-KEYED_LEDGER_LOG="$BUILD_DIR/keyed-ledger-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    --pkg gio-2.0 \
-    --pkg sqlite3 \
-    --pkg "$GEE_PKG" \
-    $GEE_DEFINE \
-    -X '-DGETTEXT_PACKAGE="shotbetter"' \
-    -o "$BUILD_DIR/keyed-ledger-test" \
-    "$ROOT/tests/keyed-ledger-test.vala" \
-    "$ROOT/src/db/DatabaseTable.vala" \
-    "$ROOT/src/db/KeyedPhotoLedgerTable.vala" \
-    "$ROOT/src/db/TransactionManager.vala" \
-    "$ROOT/src/db/WalCheckpoint.vala" >"$KEYED_LEDGER_LOG" 2>&1; then
-    cat "$KEYED_LEDGER_LOG" >&2
-    echo "Keyed ledger test compilation failed." >&2
-    exit 1
-fi
-
-echo "Compiling search query tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
-SEARCH_QUERY_LOG="$BUILD_DIR/search-query-compile.log"
-if ! "$VALAC" \
-    --pkg glib-2.0 \
-    --pkg "$GEE_PKG" \
-    --pkg json-glib-1.0 \
-    $GEE_DEFINE \
-    -X '-DGETTEXT_PACKAGE="shotbetter"' \
-    -o "$BUILD_DIR/search-query-test" \
-    "$ROOT/tests/search-query-test.vala" \
-    "$ROOT/src/SearchQuery.vala" \
-    "$ROOT/src/util/CameraInfo.vala" >"$SEARCH_QUERY_LOG" 2>&1; then
-    cat "$SEARCH_QUERY_LOG" >&2
-    echo "Search query test compilation failed."
-    exit 1
-fi
+while IFS='|' read -r name packages defines flags sources; do
+    [ -n "$name" ] || continue
+    compile_test "$name" "$packages" "$defines" "$flags" "$sources"
+done < <(printf '%s\n' "${TESTS[@]}")
 
 run_test() {
     if [ -n "$RUNTIME_LIBS" ]; then
         LD_LIBRARY_PATH="$RUNTIME_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$1"
     else
         "$1"
+    fi
+}
+
+run_test_tz() {
+    if [ -n "$RUNTIME_LIBS" ]; then
+        LD_LIBRARY_PATH="$RUNTIME_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+            TZ=America/New_York "$1"
+    else
+        TZ=America/New_York "$1"
     fi
 }
 
@@ -382,20 +183,10 @@ run_test "$BUILD_DIR/geo-coords-test"
 run_test "$BUILD_DIR/log-privacy-test"
 run_test "$BUILD_DIR/crash-report-test"
 run_test "$BUILD_DIR/video-metadata-test"
-if [ -n "$RUNTIME_LIBS" ]; then
-    LD_LIBRARY_PATH="$RUNTIME_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-        TZ=America/New_York "$BUILD_DIR/date-boundary-test"
-else
-    TZ=America/New_York "$BUILD_DIR/date-boundary-test"
-fi
+run_test_tz "$BUILD_DIR/date-boundary-test"
 run_test "$BUILD_DIR/row-search-test"
 run_test "$BUILD_DIR/file-hygiene-test"
-if [ -n "$RUNTIME_LIBS" ]; then
-    LD_LIBRARY_PATH="$RUNTIME_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-        TZ=America/New_York "$BUILD_DIR/import-hygiene-test"
-else
-    TZ=America/New_York "$BUILD_DIR/import-hygiene-test"
-fi
+run_test_tz "$BUILD_DIR/import-hygiene-test"
 run_test "$BUILD_DIR/analysis-generation-test"
 run_test "$BUILD_DIR/sorted-list-test"
 run_test "$BUILD_DIR/util-correctness-test"
