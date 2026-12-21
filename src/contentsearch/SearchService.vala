@@ -119,15 +119,8 @@ public class SearchService : Object {
         if (index.get_model_id() == model_id) {
             // A load for a different model must not replace the index the
             // caller just asked to use.
-            if (loading_model_id != null && loading_model_id != model_id) {
-                load_generation++;
-                if (load_job != null)
-                    load_job.cancel();
-                load_job = null;
-                loading_model_id = null;
-                pending_updates.clear();
-                pending_removals.clear();
-            }
+            if (loading_model_id != null && loading_model_id != model_id)
+                discard_load();
 
             return true;
         }
@@ -542,7 +535,7 @@ public class SearchService : Object {
             pending_removals.add(photo_id);
     }
     
-    private void on_all_embeddings_removed() {
+    private void discard_load() {
         load_generation++;
         if (load_job != null)
             load_job.cancel();
@@ -550,6 +543,10 @@ public class SearchService : Object {
         loading_model_id = null;
         pending_updates.clear();
         pending_removals.clear();
+    }
+
+    private void on_all_embeddings_removed() {
+        discard_load();
         index.clear();
     }
 
@@ -562,13 +559,7 @@ public class SearchService : Object {
         if (loading_model_id == model_id)
             return;
 
-        load_generation++;
-        if (load_job != null)
-            load_job.cancel();
-        load_job = null;
-        loading_model_id = null;
-        pending_updates.clear();
-        pending_removals.clear();
+        discard_load();
         index.clear();
     }
     
@@ -720,30 +711,24 @@ private class TextJob : BackgroundJob {
     }
 }
 
-private class ScoreJob : BackgroundJob {
+private abstract class ScoreSelectionJob : BackgroundJob {
     public uint serial;
-    public string query;
-    public string query_key;
     public string model_id;
-    public Sensitivity sensitivity;
-    public float text_ms;
     public float scoring_ms = 0.0f;
     public ScoredSelection? selection = null;
-    private SearchService service;
-    private float[] query_vector;
+    protected SearchService service;
+    private float[] vector;
     
-    public ScoreJob(SearchService owner, uint serial, string query, float[] query_vector,
-        string model_id, Sensitivity sensitivity, float text_ms) {
-        base (owner, owner.on_score_completed, new Cancellable(), owner.on_score_cancelled);
+    protected ScoreSelectionJob(SearchService owner, CompletionCallback completion,
+        CancellationCallback cancellation, uint serial, float[] vector, string model_id) {
+        base (owner, completion, new Cancellable(), cancellation);
         this.service = owner;
         this.serial = serial;
-        this.query = query;
-        this.query_key = query;
-        this.query_vector = query_vector;
+        this.vector = vector;
         this.model_id = model_id;
-        this.sensitivity = sensitivity;
-        this.text_ms = text_ms;
     }
+    
+    protected abstract ScoredSelection select(ScoreSnapshot snapshot);
     
     public override void execute() {
         if (is_cancelled())
@@ -754,47 +739,48 @@ private class ScoreJob : BackgroundJob {
             return;
 
         int64 started = get_monotonic_time();
-        ScoreSnapshot? snapshot = index.score(query_vector);
+        ScoreSnapshot? snapshot = index.score(vector);
         if (snapshot != null)
-            selection = select_matches(snapshot, sensitivity);
+            selection = select(snapshot);
         scoring_ms = (float) ((get_monotonic_time() - started) / 1000.0);
     }
 }
 
-private class SimilarJob : BackgroundJob {
-    public uint serial;
+private class ScoreJob : ScoreSelectionJob {
+    public string query;
+    public string query_key;
+    public Sensitivity sensitivity;
+    public float text_ms;
+    
+    public ScoreJob(SearchService owner, uint serial, string query, float[] query_vector,
+        string model_id, Sensitivity sensitivity, float text_ms) {
+        base (owner, owner.on_score_completed, owner.on_score_cancelled, serial,
+            query_vector, model_id);
+        this.query = query;
+        this.query_key = query;
+        this.sensitivity = sensitivity;
+        this.text_ms = text_ms;
+    }
+    
+    protected override ScoredSelection select(ScoreSnapshot snapshot) {
+        return select_matches(snapshot, sensitivity);
+    }
+}
+
+private class SimilarJob : ScoreSelectionJob {
     public int64 photo_id;
-    public string model_id;
-    public float scoring_ms = 0.0f;
-    public ScoredSelection? selection = null;
-    private SearchService service;
-    private float[] source_vector;
     private int limit;
     
     public SimilarJob(SearchService owner, uint serial, int64 photo_id, float[] source_vector,
         int limit, string model_id) {
-        base (owner, owner.on_similar_completed, new Cancellable(), owner.on_similar_cancelled);
-        this.service = owner;
-        this.serial = serial;
+        base (owner, owner.on_similar_completed, owner.on_similar_cancelled, serial,
+            source_vector, model_id);
         this.photo_id = photo_id;
-        this.source_vector = source_vector;
         this.limit = limit;
-        this.model_id = model_id;
     }
     
-    public override void execute() {
-        if (is_cancelled())
-            return;
-        
-        SearchIndex index = service.get_index();
-        if (index.get_model_id() != model_id)
-            return;
-
-        int64 started = get_monotonic_time();
-        ScoreSnapshot? snapshot = index.score(source_vector);
-        if (snapshot != null)
-            selection = select_similar(snapshot, photo_id, limit);
-        scoring_ms = (float) ((get_monotonic_time() - started) / 1000.0);
+    protected override ScoredSelection select(ScoreSnapshot snapshot) {
+        return select_similar(snapshot, photo_id, limit);
     }
 }
 

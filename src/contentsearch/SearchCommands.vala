@@ -31,31 +31,18 @@ private static string query_key_or_raw(string query) {
     return (normalized != null) ? normalized : query.strip().down();
 }
 
-/**
- * Marks photos as "not a match" for a query.  The rows survive re-embedding
- * and model changes; undo restores the previous rejection state.
- */
-public class RejectSearchMatchCommand : Command {
-    private int64[] photo_ids;
-    private string query_key;
+public abstract class SearchRejectionCommand : Command {
+    protected int64[] photo_ids;
+    protected string query_key;
     
-    public RejectSearchMatchCommand(Gee.Collection<LibraryPhoto> photos, string query) {
-        base (ngettext("This Is Not a Match", "These Are Not Matches", photos.size),
-            _("Reject the selected photos for this search"));
-        
+    protected SearchRejectionCommand(string title, string description,
+        Gee.Collection<LibraryPhoto> photos, string query) {
+        base (title, description);
         photo_ids = photo_ids_of(photos);
         query_key = query_key_or_raw(query);
     }
     
-    public override void execute() {
-        apply(true);
-    }
-    
-    public override void undo() {
-        apply(false);
-    }
-    
-    private void apply(bool reject) {
+    protected void apply(bool reject) {
         try {
             foreach (int64 photo_id in photo_ids) {
                 if (reject)
@@ -72,18 +59,31 @@ public class RejectSearchMatchCommand : Command {
 }
 
 /**
+ * Marks photos as "not a match" for a query.  The rows survive re-embedding
+ * and model changes; undo restores the previous rejection state.
+ */
+public class RejectSearchMatchCommand : SearchRejectionCommand {
+    public RejectSearchMatchCommand(Gee.Collection<LibraryPhoto> photos, string query) {
+        base (ngettext("This Is Not a Match", "These Are Not Matches", photos.size),
+            _("Reject the selected photos for this search"), photos, query);
+    }
+    
+    public override void execute() {
+        apply(true);
+    }
+    
+    public override void undo() {
+        apply(false);
+    }
+}
+
+/**
  * The inverse operation: restores photos that were previously rejected.
  */
-public class RestoreSearchMatchCommand : Command {
-    private int64[] photo_ids;
-    private string query_key;
-    
+public class RestoreSearchMatchCommand : SearchRejectionCommand {
     public RestoreSearchMatchCommand(Gee.Collection<LibraryPhoto> photos, string query) {
         base (ngettext("Restore Search Match", "Restore Search Matches", photos.size),
-            _("Allow the selected photos to match this search again"));
-        
-        photo_ids = photo_ids_of(photos);
-        query_key = query_key_or_raw(query);
+            _("Allow the selected photos to match this search again"), photos, query);
     }
     
     public override void execute() {
@@ -92,21 +92,6 @@ public class RestoreSearchMatchCommand : Command {
     
     public override void undo() {
         apply(true);
-    }
-    
-    private void apply(bool reject) {
-        try {
-            foreach (int64 photo_id in photo_ids) {
-                if (reject)
-                    SearchRejectionTable.get_instance().reject(PhotoID(photo_id), query_key);
-                else
-                    SearchRejectionTable.get_instance().restore(PhotoID(photo_id), query_key);
-            }
-        } catch (DatabaseError err) {
-            warning("Unable to update search rejections: %s", err.message);
-        }
-        
-        SearchService.get_instance().notify_rejections_changed(query_key);
     }
 }
 

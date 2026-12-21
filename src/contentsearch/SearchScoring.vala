@@ -48,12 +48,48 @@ public static ScoredSelection select_matches(ScoreSnapshot snapshot, Sensitivity
     float abs_min;
     float margin;
     get_thresholds(sensitivity, out abs_min, out margin);
-    float threshold = float.max(abs_min, best - margin);
+    rank_and_select(snapshot, false, 0, abs_min, margin, MIN_RESULTS, MAX_RESULTS,
+        selection);
     
+    return selection;
+}
+
+public static ScoredSelection select_similar(ScoreSnapshot snapshot, int64 source_photo_id,
+    int limit) {
+    ScoredSelection selection = new ScoredSelection();
+    if (snapshot.photo_ids.length != snapshot.scores.length || snapshot.scores.length == 0)
+        return selection;
+    
+    rank_and_select(snapshot, true, source_photo_id, SIMILAR_ABS_MIN, SIMILAR_MARGIN,
+        SIMILAR_MIN_RESULTS, int.min(limit, SIMILAR_MAX_RESULTS), selection);
+    
+    return selection;
+}
+
+private static void rank_and_select(ScoreSnapshot snapshot, bool exclude_source,
+    int64 source_photo_id, float abs_min, float margin, int min_results, int max_results,
+    ScoredSelection selection) {
+    bool have_best = false;
+    float best = 0.0f;
+    for (int ctr = 0; ctr < snapshot.scores.length; ctr++) {
+        if (exclude_source && snapshot.photo_ids[ctr] == source_photo_id)
+            continue;
+        if (!have_best || snapshot.scores[ctr] > best) {
+            best = snapshot.scores[ctr];
+            have_best = true;
+        }
+    }
+    if (!have_best)
+        return;
+    
+    float threshold = float.max(abs_min, best - margin);
     Gee.ArrayList<SearchScore> candidates = new Gee.ArrayList<SearchScore>();
     int relative_count = 0;
     int above_abs_count = 0;
     for (int ctr = 0; ctr < snapshot.scores.length; ctr++) {
+        if (exclude_source && snapshot.photo_ids[ctr] == source_photo_id)
+            continue;
+        
         float score = snapshot.scores[ctr];
         if (score >= abs_min) {
             above_abs_count++;
@@ -65,8 +101,8 @@ public static ScoredSelection select_matches(ScoreSnapshot snapshot, Sensitivity
     
     candidates.sort(compare_scores);
     
-    int selected_count = int.max(relative_count, int.min(MIN_RESULTS, above_abs_count));
-    selected_count = int.min(selected_count, MAX_RESULTS);
+    int selected_count = int.max(relative_count, int.min(min_results, above_abs_count));
+    selected_count = int.min(selected_count, max_results);
     selected_count = int.min(selected_count, candidates.size);
     
     for (int ctr = 0; ctr < selected_count; ctr++) {
@@ -84,67 +120,6 @@ public static ScoredSelection select_matches(ScoreSnapshot snapshot, Sensitivity
             selection.cutoff_score = next.score;
         }
     }
-    
-    return selection;
-}
-
-public static ScoredSelection select_similar(ScoreSnapshot snapshot, int64 source_photo_id,
-    int limit) {
-    ScoredSelection selection = new ScoredSelection();
-    if (snapshot.photo_ids.length != snapshot.scores.length || snapshot.scores.length == 0)
-        return selection;
-    
-    bool have_best = false;
-    float best = 0.0f;
-    for (int ctr = 0; ctr < snapshot.scores.length; ctr++) {
-        if (snapshot.photo_ids[ctr] == source_photo_id)
-            continue;
-        if (!have_best || snapshot.scores[ctr] > best) {
-            best = snapshot.scores[ctr];
-            have_best = true;
-        }
-    }
-    if (!have_best)
-        return selection;
-    
-    float threshold = float.max(SIMILAR_ABS_MIN, best - SIMILAR_MARGIN);
-    Gee.ArrayList<SearchScore> candidates = new Gee.ArrayList<SearchScore>();
-    int relative_count = 0;
-    int above_abs_count = 0;
-    for (int ctr = 0; ctr < snapshot.scores.length; ctr++) {
-        if (snapshot.photo_ids[ctr] == source_photo_id)
-            continue;
-        
-        float score = snapshot.scores[ctr];
-        if (score >= SIMILAR_ABS_MIN) {
-            above_abs_count++;
-            candidates.add(new SearchScore(snapshot.photo_ids[ctr], score));
-        }
-        if (score >= threshold)
-            relative_count++;
-    }
-    
-    candidates.sort(compare_scores);
-    
-    int selected_count = int.max(relative_count,
-        int.min(SIMILAR_MIN_RESULTS, above_abs_count));
-    selected_count = int.min(selected_count, int.min(limit, SIMILAR_MAX_RESULTS));
-    selected_count = int.min(selected_count, candidates.size);
-    
-    for (int ctr = 0; ctr < selected_count; ctr++) {
-        SearchScore candidate = candidates[ctr];
-        selection.results.add(new SearchResult(candidate.photo_id, candidate.score));
-    }
-    
-    if (selected_count > 0 && selected_count < candidates.size) {
-        SearchScore next = candidates[selected_count];
-        if (next.score >= SIMILAR_ABS_MIN) {
-            selection.cutoff_photo_id = next.photo_id;
-            selection.cutoff_score = next.score;
-        }
-    }
-    
-    return selection;
 }
 
 #if GEE_0_8
