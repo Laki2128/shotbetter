@@ -441,26 +441,36 @@ public class FaceActionDialog : Object {
     }
 }
 
+private Gtk.Dialog create_picker_dialog(string title, string ok_label, string prompt,
+    out Gtk.VBox content, out Gtk.ComboBox combo) {
+    Gtk.Dialog dialog = new Gtk.Dialog.with_buttons(title, AppWindow.get_instance(),
+        Gtk.DialogFlags.MODAL, Gtk.Stock.CANCEL, Gtk.ResponseType.CANCEL,
+        ok_label, Gtk.ResponseType.OK, null);
+    dialog.set_default_response(Gtk.ResponseType.OK);
+    
+    content = dialog.get_content_area() as Gtk.VBox;
+    content.set_spacing(6);
+    content.set_border_width(12);
+    
+    Gtk.Label label = new Gtk.Label(prompt);
+    label.set_alignment(0, 0.5f);
+    content.pack_start(label, false, false, 0);
+    
+    combo = new Gtk.ComboBox.text();
+    content.pack_start(combo, false, false, 0);
+    
+    return dialog;
+}
+
 public class MergePersonDialog : Object {
     private Gtk.Dialog dialog;
     private Gtk.ComboBox combo;
     private Gee.ArrayList<PersonRow> people = new Gee.ArrayList<PersonRow>();
     
     public MergePersonDialog(int64 source_id) {
-        dialog = new Gtk.Dialog.with_buttons(_("Merge Person"), AppWindow.get_instance(),
-            Gtk.DialogFlags.MODAL, Gtk.Stock.CANCEL, Gtk.ResponseType.CANCEL,
-            _("_Merge"), Gtk.ResponseType.OK, null);
-        dialog.set_default_response(Gtk.ResponseType.OK);
-        
-        Gtk.VBox content = dialog.get_content_area() as Gtk.VBox;
-        content.set_spacing(6);
-        content.set_border_width(12);
-        
-        Gtk.Label label = new Gtk.Label(_("Merge with:"));
-        label.set_alignment(0, 0.5f);
-        content.pack_start(label, false, false, 0);
-        
-        combo = new Gtk.ComboBox.text();
+        Gtk.VBox content;
+        dialog = create_picker_dialog(_("Merge Person"), _("_Merge"), _("Merge with:"),
+            out content, out combo);
         foreach (PersonRow person in PersonTable.get_instance().get_people(true)) {
             if (person.id == source_id)
                 continue;
@@ -471,7 +481,6 @@ public class MergePersonDialog : Object {
         }
         if (people.size > 0)
             combo.set_active(0);
-        content.pack_start(combo, false, false, 0);
         
         content.show_all();
     }
@@ -503,20 +512,9 @@ public class KeyPhotoDialog : Object {
     private Gee.ArrayList<FaceDetectionRow> faces = new Gee.ArrayList<FaceDetectionRow>();
     
     public KeyPhotoDialog(int64 person_id) {
-        dialog = new Gtk.Dialog.with_buttons(_("Set Key Photo"), AppWindow.get_instance(),
-            Gtk.DialogFlags.MODAL, Gtk.Stock.CANCEL, Gtk.ResponseType.CANCEL,
-            Gtk.Stock.OK, Gtk.ResponseType.OK, null);
-        dialog.set_default_response(Gtk.ResponseType.OK);
-        
-        Gtk.VBox content = dialog.get_content_area() as Gtk.VBox;
-        content.set_spacing(6);
-        content.set_border_width(12);
-        
-        Gtk.Label label = new Gtk.Label(_("Choose a photo for this person's key face:"));
-        label.set_alignment(0, 0.5f);
-        content.pack_start(label, false, false, 0);
-        
-        combo = new Gtk.ComboBox.text();
+        Gtk.VBox content;
+        dialog = create_picker_dialog(_("Set Key Photo"), Gtk.Stock.OK,
+            _("Choose a photo for this person's key face:"), out content, out combo);
         PersonRow? person = PersonTable.get_instance().get_person(person_id);
         Gee.ArrayList<FaceDetectionRow> available =
             FaceDetectionTable.get_instance().get_available_for_person(person_id);
@@ -539,7 +537,6 @@ public class KeyPhotoDialog : Object {
         }
         if (faces.size > 0)
             combo.set_active(0);
-        content.pack_start(combo, false, false, 0);
         
         content.show_all();
     }
