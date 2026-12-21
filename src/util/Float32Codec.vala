@@ -64,4 +64,28 @@ public class Float32Codec {
 
         return available;
     }
+
+    /**
+     * Decodes a little-endian float32 blob into doubles.  A null or short blob
+     * yields the complete values it contains, like decode().
+     */
+    public static double[] decode_doubles(uint8* raw, int length) {
+        if (raw == null || length <= 0)
+            return new double[0];
+
+        int available = length / 4;
+        double[] result = new double[available];
+        for (int ctr = 0; ctr < available; ctr++) {
+            int offset = ctr * 4;
+            uint32 bits = (uint32) raw[offset]
+                | ((uint32) raw[offset + 1] << 8)
+                | ((uint32) raw[offset + 2] << 16)
+                | ((uint32) raw[offset + 3] << 24);
+            float value = 0.0f;
+            Memory.copy(&value, &bits, 4);
+            result[ctr] = (double) value;
+        }
+
+        return result;
+    }
 }

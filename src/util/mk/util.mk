@@ -44,6 +44,7 @@ UNIT_FILES := \
 	LogPrivacy.vala \
 	RowSearch.vala \
 	ViewState.vala \
+	VectorMath.vala \
 	ui.vala
 
 # Any unit this unit relies upon (and should be initialized before it's initialized) should

@@ -682,7 +682,7 @@ public class FaceDetectionTable : DatabaseTable {
         res = stmt.bind_text(8, encode_landmarks(row.landmarks));
         assert(res == Sqlite.OK);
         
-        uint8[] embedding = encode_embedding(row.embedding);
+        uint8[] embedding = Float32Codec.encode(row.embedding);
         res = stmt.bind_blob(9, (void*) embedding, embedding.length);
         assert(res == Sqlite.OK);
         
@@ -758,7 +758,13 @@ public class FaceDetectionTable : DatabaseTable {
         row.confidence = stmt.column_double(6);
         row.quality = stmt.column_double(7);
         row.landmarks = decode_landmarks(stmt.column_text(8) ?? "");
-        row.embedding = decode_embedding(stmt, 9);
+        int embedding_length = stmt.column_bytes(9);
+        if (embedding_length <= 0) {
+            row.embedding = new double[0];
+        } else {
+            unowned uint8* raw = (uint8*) stmt.column_blob(9);
+            row.embedding = Float32Codec.decode_doubles(raw, embedding_length);
+        }
         row.person_id = stmt.column_type(10) == Sqlite.NULL ? -1 : stmt.column_int64(10);
         row.state = (FaceState) stmt.column_int(11);
         row.model_id = stmt.column_text(12) ?? "";
@@ -803,35 +809,4 @@ public class FaceDetectionTable : DatabaseTable {
         return result;
     }
     
-    private static uint8[] encode_embedding(double[] embedding) {
-        uint8[] bytes = new uint8[embedding.length * 4];
-        for (int ctr = 0; ctr < embedding.length; ctr++) {
-            float value = (float) embedding[ctr];
-            unowned uint8* raw = (uint8*) &value;
-            int offset = ctr * 4;
-            bytes[offset] = raw[0];
-            bytes[offset + 1] = raw[1];
-            bytes[offset + 2] = raw[2];
-            bytes[offset + 3] = raw[3];
-        }
-        
-        return bytes;
-    }
-    
-    private static double[] decode_embedding(Sqlite.Statement stmt, int column) {
-        int length = stmt.column_bytes(column);
-        if (length <= 0)
-            return new double[0];
-        
-        int count = length / 4;
-        double[] embedding = new double[count];
-        unowned uint8* raw = (uint8*) stmt.column_blob(column);
-        for (int ctr = 0; ctr < count; ctr++) {
-            float value = 0.0f;
-            Memory.copy(&value, raw + (ctr * 4), 4);
-            embedding[ctr] = value;
-        }
-        
-        return embedding;
-    }
 }

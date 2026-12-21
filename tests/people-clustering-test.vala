@@ -169,8 +169,30 @@ private void test_blocked_folder_sql_match() {
         "blocked folders: empty match predicate matches nothing");
 }
 
+private void test_zero_norm_inputs() {
+    double[] zero = { 0.0, 0.0 };
+    double[] kept = VectorMath.normalize(zero, false);
+    check(kept.length == 2 && kept[0] == 0.0 && kept[1] == 0.0,
+        "zero norm: person normalisation keeps the input vector");
+    double[] empty = VectorMath.normalize(zero, true);
+    check(empty.length == 0,
+        "zero norm: linkage normalisation returns an empty vector");
+    check(VectorMath.dot(zero, zero) == 0.0,
+        "zero norm: dot product still sums zero vector values");
+    check(VectorMath.cosine(zero, zero) == -2.0,
+        "zero norm: cosine rejects zero vectors");
+    double[] unit = { 1.0, 0.0 };
+    check_close(VectorMath.cosine(unit, unit), 1.0, 0.0001,
+        "zero norm: cosine of a unit vector with itself is one");
+    double[] different = { 1.0 };
+    check(VectorMath.dot(unit, different) == -2.0
+        && VectorMath.cosine(unit, different) == -2.0,
+        "zero norm: mismatched vector lengths are rejected");
+}
+
 private int main(string[] args) {
     test_diffuse_centroid_is_not_enough();
+    test_zero_norm_inputs();
     test_bridge_chain_is_not_chained();
     test_weighted_sum();
     test_cross_cluster_similarity();

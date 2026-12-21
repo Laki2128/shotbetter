@@ -47,6 +47,11 @@ private void check_float(float actual, float expected, float epsilon, string wha
         expected, actual));
 }
 
+private void check_double(double actual, double expected, double epsilon, string what) {
+    check(Math.fabs(actual - expected) <= epsilon, "%s (expected %f, got %f)".printf(what,
+        expected, actual));
+}
+
 private void test_normalize_query() {
     check(ContentSearch.normalize_query(null) == null, "normalize: null is rejected");
     check(ContentSearch.normalize_query("") == null, "normalize: empty is rejected");
@@ -164,6 +169,15 @@ private void test_float32_codec() {
         "float32: a short blob decodes only complete values");
     check_int(Float32Codec.decode(null, 8, 2, short_buffer, 0), 0,
         "float32: a null blob decodes nothing");
+
+    double[] doubles = Float32Codec.decode_doubles(bytes, bytes.length);
+    check_int(doubles.length, 2, "float32: decode_doubles reports every value");
+    check_double(doubles[0], 1.0, 0.000001, "float32: double decode round-trips 1.0");
+    check_double(doubles[1], -2.5, 0.000001, "float32: double decode round-trips -2.5");
+    check_int(Float32Codec.decode_doubles(null, 8).length, 0,
+        "float32: null blob decodes no doubles");
+    check_int(Float32Codec.decode_doubles(bytes, 6).length, 1,
+        "float32: short blob decodes only complete doubles");
 }
 
 private ContentSearch.EmbeddingVectors make_vectors(string model_id, int64[] ids,

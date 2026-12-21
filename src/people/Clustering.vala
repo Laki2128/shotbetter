@@ -1069,30 +1069,11 @@ public class Clustering : Object {
     }
     
     private static double[] normalize(double[] values) {
-        double sum = 0.0;
-        for (int ctr = 0; ctr < values.length; ctr++)
-            sum += values[ctr] * values[ctr];
-        
-        if (sum <= 0.0)
-            return values;
-        
-        double norm = Math.sqrt(sum);
-        double[] result = new double[values.length];
-        for (int ctr = 0; ctr < values.length; ctr++)
-            result[ctr] = values[ctr] / norm;
-        
-        return result;
+        return VectorMath.normalize(values, false);
     }
     
     public static double dot(double[] a, double[] b) {
-        if (a.length != b.length || a.length == 0)
-            return -2.0;
-        
-        double sum = 0.0;
-        for (int ctr = 0; ctr < a.length; ctr++)
-            sum += a[ctr] * b[ctr];
-        
-        return sum;
+        return VectorMath.dot(a, b);
     }
 }
 

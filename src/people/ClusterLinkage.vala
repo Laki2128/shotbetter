@@ -57,29 +57,11 @@ public class LinkageCluster : Object {
     }
 
     public static double[] normalize(double[] values) {
-        double squared = 0.0;
-        for (int ctr = 0; ctr < values.length; ctr++)
-            squared += values[ctr] * values[ctr];
-        if (squared <= 0.0)
-            return new double[0];
-
-        double norm = Math.sqrt(squared);
-        double[] result = new double[values.length];
-        for (int ctr = 0; ctr < values.length; ctr++)
-            result[ctr] = values[ctr] / norm;
-
-        return result;
+        return VectorMath.normalize(values, true);
     }
 
     public static double dot(double[] a, double[] b) {
-        if (a.length != b.length || a.length == 0)
-            return -2.0;
-
-        double total = 0.0;
-        for (int ctr = 0; ctr < a.length; ctr++)
-            total += a[ctr] * b[ctr];
-
-        return total;
+        return VectorMath.dot(a, b);
     }
 
     public void add(double[] embedding, double quality, int64 face_id,

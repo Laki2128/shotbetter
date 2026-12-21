@@ -129,6 +129,7 @@ if ! "$VALAC" \
     -o "$BUILD_DIR/people-clustering-test" \
     "$ROOT/tests/people-clustering-test.vala" \
     "$ROOT/src/util/Util.vala" \
+    "$ROOT/src/util/VectorMath.vala" \
     "$ROOT/src/people/ClusterLinkage.vala" >"$CLUSTERING_COMPILE_LOG" 2>&1; then
     cat "$CLUSTERING_COMPILE_LOG" >&2
     echo "People clustering test compilation failed." >&2
