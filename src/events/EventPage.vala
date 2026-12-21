@@ -55,10 +55,6 @@ public class EventPage : CollectionPage {
         return new_actions;
     }
     
-    protected override void init_actions(int selected_count, int count) {
-        base.init_actions(selected_count, count);
-    }
-    
     protected override void update_actions(int selected_count, int count) {
         set_action_sensitive("MakePrimary", selected_count == 1);
         
