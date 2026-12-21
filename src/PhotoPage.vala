@@ -868,29 +868,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
     }
 
     protected virtual bool on_zoom_slider_key_press(Gdk.EventKey event) {
-        switch (Gdk.keyval_name(event.keyval)) {
-            case "equal":
-            case "plus":
-            case "KP_Add":
-                activate_action("IncreaseSize");
-                return true;
-            
-            case "minus":
-            case "underscore":
-            case "KP_Subtract":
-                activate_action("DecreaseSize");
-                return true;
-            
-            case "KP_Divide":
-                activate_action("Zoom100");
-                return true;
-
-            case "KP_Multiply":
-                activate_action("ZoomFit");
-                return true;
-        }
-
-        return false;
+        return activate_zoom_key(Gdk.keyval_name(event.keyval), true);
     }
 
     protected virtual void on_increase_size() {
@@ -3359,19 +3337,19 @@ public abstract class EditingHostPage : SinglePhotoPage {
         get_command_manager().execute(command);
     }
     
-    public void on_rotate_clockwise() {
+    public override void on_rotate_clockwise() {
         rotate(Rotation.CLOCKWISE, Resources.ROTATE_CW_FULL_LABEL, Resources.ROTATE_CW_TOOLTIP);
     }
     
-    public void on_rotate_counterclockwise() {
+    public override void on_rotate_counterclockwise() {
         rotate(Rotation.COUNTERCLOCKWISE, Resources.ROTATE_CCW_FULL_LABEL, Resources.ROTATE_CCW_TOOLTIP);
     }
     
-    public void on_flip_horizontally() {
+    public override void on_flip_horizontally() {
         rotate(Rotation.MIRROR, Resources.HFLIP_LABEL, "");
     }
     
-    public void on_flip_vertically() {
+    public override void on_flip_vertically() {
         rotate(Rotation.UPSIDE_DOWN, Resources.VFLIP_LABEL, "");
     }
     
@@ -3556,7 +3534,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         return !photo_missing;
     }
     
-    public void on_enhance() {
+    public override void on_enhance() {
         // because running multiple tools at once is not currently supported, deactivate any current
         // tool; however, there is a special case of running enhancement while the AdjustTool is
         // open, so allow for that
@@ -3812,33 +3790,7 @@ public class LibraryPhotoPage : EditingHostPage {
         next.tooltip = _("Next Photo");
         actions += next;
 
-        Gtk.ActionEntry rotate_right = { "RotateClockwise", Resources.CLOCKWISE, TRANSLATABLE,
-            "<Ctrl>R", TRANSLATABLE, on_rotate_clockwise };
-        rotate_right.label = Resources.ROTATE_CW_MENU;
-        rotate_right.tooltip = Resources.ROTATE_CW_TOOLTIP;
-        actions += rotate_right;
-
-        Gtk.ActionEntry rotate_left = { "RotateCounterclockwise", Resources.COUNTERCLOCKWISE,
-            TRANSLATABLE, "<Ctrl><Shift>R", TRANSLATABLE, on_rotate_counterclockwise };
-        rotate_left.label = Resources.ROTATE_CCW_MENU;
-        rotate_left.tooltip = Resources.ROTATE_CCW_TOOLTIP;
-        actions += rotate_left;
-
-        Gtk.ActionEntry hflip = { "FlipHorizontally", Resources.HFLIP, TRANSLATABLE, null,
-            TRANSLATABLE, on_flip_horizontally };
-        hflip.label = Resources.HFLIP_MENU;
-        actions += hflip;
-        
-        Gtk.ActionEntry vflip = { "FlipVertically", Resources.VFLIP, TRANSLATABLE, null,
-            TRANSLATABLE, on_flip_vertically };
-        vflip.label = Resources.VFLIP_MENU;
-        actions += vflip;
-        
-        Gtk.ActionEntry enhance = { "Enhance", Resources.ENHANCE, TRANSLATABLE, "<Ctrl>E",
-            TRANSLATABLE, on_enhance };
-        enhance.label = Resources.ENHANCE_MENU;
-        enhance.tooltip = Resources.ENHANCE_TOOLTIP;
-        actions += enhance;
+        actions = add_editing_action_entries(actions);
         
         Gtk.ActionEntry crop = { "Crop", Resources.CROP, TRANSLATABLE, "<Ctrl>O",
             TRANSLATABLE, toggle_crop };
@@ -3923,54 +3875,7 @@ public class LibraryPhotoPage : EditingHostPage {
         flag.tooltip = Resources.FAVORITE_MENU;
         actions += flag;
         
-        Gtk.ActionEntry set_rating = { "Rate", null, TRANSLATABLE, null, null, null };
-        set_rating.label = Resources.RATING_MENU;
-        actions += set_rating;
-
-        Gtk.ActionEntry increase_rating = { "IncreaseRating", null, TRANSLATABLE, 
-            "greater", TRANSLATABLE, on_increase_rating };
-        increase_rating.label = Resources.INCREASE_RATING_MENU;
-        actions += increase_rating;
-
-        Gtk.ActionEntry decrease_rating = { "DecreaseRating", null, TRANSLATABLE, 
-            "less", TRANSLATABLE, on_decrease_rating };
-        decrease_rating.label = Resources.DECREASE_RATING_MENU;
-        actions += decrease_rating;
-
-        Gtk.ActionEntry rate_rejected = { "RateRejected", null, TRANSLATABLE, 
-            "9", TRANSLATABLE, on_rate_rejected };
-        rate_rejected.label = Resources.rating_menu(Rating.REJECTED);
-        actions += rate_rejected;
-
-        Gtk.ActionEntry rate_unrated = { "RateUnrated", null, TRANSLATABLE, 
-            "0", TRANSLATABLE, on_rate_unrated };
-        rate_unrated.label = Resources.rating_menu(Rating.UNRATED);
-        actions += rate_unrated;
-
-        Gtk.ActionEntry rate_one = { "RateOne", null, TRANSLATABLE, 
-            "1", TRANSLATABLE, on_rate_one };
-        rate_one.label = Resources.rating_menu(Rating.ONE);
-        actions += rate_one;
-
-        Gtk.ActionEntry rate_two = { "RateTwo", null, TRANSLATABLE, 
-            "2", TRANSLATABLE, on_rate_two };
-        rate_two.label = Resources.rating_menu(Rating.TWO);
-        actions += rate_two;
-
-        Gtk.ActionEntry rate_three = { "RateThree", null, TRANSLATABLE, 
-            "3", TRANSLATABLE, on_rate_three };
-        rate_three.label = Resources.rating_menu(Rating.THREE);
-        actions += rate_three;
-
-        Gtk.ActionEntry rate_four = { "RateFour", null, TRANSLATABLE, 
-            "4", TRANSLATABLE, on_rate_four };
-        rate_four.label = Resources.rating_menu(Rating.FOUR);
-        actions += rate_four;
-
-        Gtk.ActionEntry rate_five = { "RateFive", null, TRANSLATABLE, 
-            "5", TRANSLATABLE, on_rate_five };
-        rate_five.label = Resources.rating_menu(Rating.FIVE);
-        actions += rate_five;
+        actions = add_rating_action_entries(actions);
 
         Gtk.ActionEntry increase_size = { "IncreaseSize", Gtk.Stock.ZOOM_IN, TRANSLATABLE,
             "<Ctrl>plus", TRANSLATABLE, on_increase_size };
@@ -4323,8 +4228,12 @@ public class LibraryPhotoPage : EditingHostPage {
         if (base.key_press_event != null && base.key_press_event(event) == true)
             return true;
         
+        string? key_name = Gdk.keyval_name(event.keyval);
+        if (activate_rating_key(key_name, true) || activate_rotate_key(key_name))
+            return true;
+
         bool handled = true;
-        switch (Gdk.keyval_name(event.keyval)) {
+        switch (key_name) {
             case "Escape":
             case "Return":
             case "KP_Enter":
@@ -4336,52 +4245,6 @@ public class LibraryPhotoPage : EditingHostPage {
                 // unavailable in fullscreen mode (a variant of #324), so we do this manually
                 // here
                 activate_action("MoveToTrash");
-            break;
-
-            case "period":
-            case "greater":
-                activate_action("IncreaseRating");
-            break;
-            
-            case "comma":
-            case "less":
-                activate_action("DecreaseRating");
-            break;
-
-            case "KP_1":
-                activate_action("RateOne");
-            break;
-            
-            case "KP_2":
-                activate_action("RateTwo");
-            break;
-
-            case "KP_3":
-                activate_action("RateThree");
-            break;
-        
-            case "KP_4":
-                activate_action("RateFour");
-            break;
-
-            case "KP_5":
-                activate_action("RateFive");
-            break;
-
-            case "KP_0":
-                activate_action("RateUnrated");
-            break;
-
-            case "KP_9":
-                activate_action("RateRejected");
-            break;
-            
-            case "bracketright":
-                activate_action("RotateClockwise");
-            break;
-            
-            case "bracketleft":
-                activate_action("RotateCounterclockwise");
             break;
             
             case "slash":
@@ -4593,7 +4456,7 @@ public class LibraryPhotoPage : EditingHostPage {
         update_zoom_menu_item_sensitivity();
     }
 
-    private void on_increase_rating() {
+    protected override void on_increase_rating() {
         if (!has_photo() || get_photo_missing())
             return;
         
@@ -4603,7 +4466,7 @@ public class LibraryPhotoPage : EditingHostPage {
         update_rating_menu_item_sensitivity();
     }
 
-    private void on_decrease_rating() {
+    protected override void on_decrease_rating() {
         if (!has_photo() || get_photo_missing())
             return;
         
@@ -4613,7 +4476,7 @@ public class LibraryPhotoPage : EditingHostPage {
         update_rating_menu_item_sensitivity();
     }
 
-    private void on_set_rating(Rating rating) {
+    protected override void on_set_rating(Rating rating) {
         if (!has_photo() || get_photo_missing())
             return;
         
@@ -4621,34 +4484,6 @@ public class LibraryPhotoPage : EditingHostPage {
         get_command_manager().execute(command);
         
         update_rating_menu_item_sensitivity();
-    }
-
-    private void on_rate_rejected() {
-        on_set_rating(Rating.REJECTED);
-    }
-    
-    private void on_rate_unrated() {
-        on_set_rating(Rating.UNRATED);
-    }
-
-    private void on_rate_one() {
-        on_set_rating(Rating.ONE);
-    }
-
-    private void on_rate_two() {
-        on_set_rating(Rating.TWO);
-    }
-
-    private void on_rate_three() {
-        on_set_rating(Rating.THREE);
-    }
-
-    private void on_rate_four() {
-        on_set_rating(Rating.FOUR);
-    }
-
-    private void on_rate_five() {
-        on_set_rating(Rating.FIVE);
     }
 
     private void update_rating_menu_item_sensitivity() {

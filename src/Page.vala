@@ -619,6 +619,231 @@ public abstract class Page : Gtk.ScrolledWindow {
 
         return result;
     }
+
+    protected virtual void on_increase_rating() {}
+    protected virtual void on_decrease_rating() {}
+    protected virtual void on_set_rating(Rating rating) {}
+
+    protected virtual void on_rate_rejected() {
+        on_set_rating(Rating.REJECTED);
+    }
+
+    protected virtual void on_rate_unrated() {
+        on_set_rating(Rating.UNRATED);
+    }
+
+    protected virtual void on_rate_one() {
+        on_set_rating(Rating.ONE);
+    }
+
+    protected virtual void on_rate_two() {
+        on_set_rating(Rating.TWO);
+    }
+
+    protected virtual void on_rate_three() {
+        on_set_rating(Rating.THREE);
+    }
+
+    protected virtual void on_rate_four() {
+        on_set_rating(Rating.FOUR);
+    }
+
+    protected virtual void on_rate_five() {
+        on_set_rating(Rating.FIVE);
+    }
+
+    public virtual void on_rotate_clockwise() {}
+    public virtual void on_rotate_counterclockwise() {}
+    public virtual void on_flip_horizontally() {}
+    public virtual void on_flip_vertically() {}
+    public virtual void on_enhance() {}
+
+    protected Gtk.ActionEntry[] add_rating_action_entries(Gtk.ActionEntry[] actions) {
+        Gtk.ActionEntry[] result = actions;
+
+        Gtk.ActionEntry set_rating = { "Rate", null, TRANSLATABLE, null, null, null };
+        set_rating.label = Resources.RATING_MENU;
+        result += set_rating;
+
+        Gtk.ActionEntry increase_rating = { "IncreaseRating", null, TRANSLATABLE,
+            "greater", TRANSLATABLE, on_increase_rating };
+        increase_rating.label = Resources.INCREASE_RATING_MENU;
+        result += increase_rating;
+
+        Gtk.ActionEntry decrease_rating = { "DecreaseRating", null, TRANSLATABLE,
+            "less", TRANSLATABLE, on_decrease_rating };
+        decrease_rating.label = Resources.DECREASE_RATING_MENU;
+        result += decrease_rating;
+
+        Gtk.ActionEntry rate_rejected = { "RateRejected", null, TRANSLATABLE,
+            "9", TRANSLATABLE, on_rate_rejected };
+        rate_rejected.label = Resources.rating_menu(Rating.REJECTED);
+        result += rate_rejected;
+
+        Gtk.ActionEntry rate_unrated = { "RateUnrated", null, TRANSLATABLE,
+            "0", TRANSLATABLE, on_rate_unrated };
+        rate_unrated.label = Resources.rating_menu(Rating.UNRATED);
+        result += rate_unrated;
+
+        Gtk.ActionEntry rate_one = { "RateOne", null, TRANSLATABLE,
+            "1", TRANSLATABLE, on_rate_one };
+        rate_one.label = Resources.rating_menu(Rating.ONE);
+        result += rate_one;
+
+        Gtk.ActionEntry rate_two = { "RateTwo", null, TRANSLATABLE,
+            "2", TRANSLATABLE, on_rate_two };
+        rate_two.label = Resources.rating_menu(Rating.TWO);
+        result += rate_two;
+
+        Gtk.ActionEntry rate_three = { "RateThree", null, TRANSLATABLE,
+            "3", TRANSLATABLE, on_rate_three };
+        rate_three.label = Resources.rating_menu(Rating.THREE);
+        result += rate_three;
+
+        Gtk.ActionEntry rate_four = { "RateFour", null, TRANSLATABLE,
+            "4", TRANSLATABLE, on_rate_four };
+        rate_four.label = Resources.rating_menu(Rating.FOUR);
+        result += rate_four;
+
+        Gtk.ActionEntry rate_five = { "RateFive", null, TRANSLATABLE,
+            "5", TRANSLATABLE, on_rate_five };
+        rate_five.label = Resources.rating_menu(Rating.FIVE);
+        result += rate_five;
+
+        return result;
+    }
+
+    protected Gtk.ActionEntry[] add_editing_action_entries(Gtk.ActionEntry[] actions) {
+        Gtk.ActionEntry[] result = actions;
+
+        Gtk.ActionEntry rotate_right = { "RotateClockwise", Resources.CLOCKWISE,
+            TRANSLATABLE, "<Ctrl>R", TRANSLATABLE, on_rotate_clockwise };
+        rotate_right.label = Resources.ROTATE_CW_MENU;
+        rotate_right.tooltip = Resources.ROTATE_CW_TOOLTIP;
+        result += rotate_right;
+
+        Gtk.ActionEntry rotate_left = { "RotateCounterclockwise", Resources.COUNTERCLOCKWISE,
+            TRANSLATABLE, "<Ctrl><Shift>R", TRANSLATABLE, on_rotate_counterclockwise };
+        rotate_left.label = Resources.ROTATE_CCW_MENU;
+        rotate_left.tooltip = Resources.ROTATE_CCW_TOOLTIP;
+        result += rotate_left;
+
+        Gtk.ActionEntry hflip = { "FlipHorizontally", Resources.HFLIP, TRANSLATABLE, null,
+            TRANSLATABLE, on_flip_horizontally };
+        hflip.label = Resources.HFLIP_MENU;
+        result += hflip;
+
+        Gtk.ActionEntry vflip = { "FlipVertically", Resources.VFLIP, TRANSLATABLE, null,
+            TRANSLATABLE, on_flip_vertically };
+        vflip.label = Resources.VFLIP_MENU;
+        result += vflip;
+
+        Gtk.ActionEntry enhance = { "Enhance", Resources.ENHANCE, TRANSLATABLE, "<Ctrl>E",
+            TRANSLATABLE, on_enhance };
+        enhance.label = Resources.ENHANCE_MENU;
+        enhance.tooltip = Resources.ENHANCE_TOOLTIP;
+        result += enhance;
+
+        return result;
+    }
+
+    protected bool activate_zoom_key(string? key_name, bool include_presets = false) {
+        switch (key_name) {
+            case "equal":
+            case "plus":
+            case "KP_Add":
+                activate_action("IncreaseSize");
+                return true;
+
+            case "minus":
+            case "underscore":
+            case "KP_Subtract":
+                activate_action("DecreaseSize");
+                return true;
+
+            case "KP_Divide":
+                if (!include_presets)
+                    return false;
+                activate_action("Zoom100");
+                return true;
+
+            case "KP_Multiply":
+                if (!include_presets)
+                    return false;
+                activate_action("ZoomFit");
+                return true;
+        }
+
+        return false;
+    }
+
+    protected bool activate_rating_key(string? key_name, bool include_shift_variants = false) {
+        switch (key_name) {
+            case "period":
+                activate_action("IncreaseRating");
+                return true;
+
+            case "greater":
+                if (!include_shift_variants)
+                    return false;
+                activate_action("IncreaseRating");
+                return true;
+
+            case "comma":
+                activate_action("DecreaseRating");
+                return true;
+
+            case "less":
+                if (!include_shift_variants)
+                    return false;
+                activate_action("DecreaseRating");
+                return true;
+
+            case "KP_1":
+                activate_action("RateOne");
+                return true;
+
+            case "KP_2":
+                activate_action("RateTwo");
+                return true;
+
+            case "KP_3":
+                activate_action("RateThree");
+                return true;
+
+            case "KP_4":
+                activate_action("RateFour");
+                return true;
+
+            case "KP_5":
+                activate_action("RateFive");
+                return true;
+
+            case "KP_0":
+                activate_action("RateUnrated");
+                return true;
+
+            case "KP_9":
+                activate_action("RateRejected");
+                return true;
+        }
+
+        return false;
+    }
+
+    protected bool activate_rotate_key(string? key_name) {
+        switch (key_name) {
+            case "bracketright":
+                activate_action("RotateClockwise");
+                return true;
+
+            case "bracketleft":
+                activate_action("RotateCounterclockwise");
+                return true;
+        }
+
+        return false;
+    }
     
     // This is called during init_ui() to collect all Gtk.ToggleActionEntries for the page
     protected virtual Gtk.ToggleActionEntry[] init_collect_toggle_action_entries() {

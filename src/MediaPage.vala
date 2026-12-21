@@ -372,54 +372,7 @@ public abstract class MediaPage : CheckerboardPage {
         flag.tooltip = Resources.FAVORITE_MENU;
         actions += flag;
         
-        Gtk.ActionEntry set_rating = { "Rate", null, TRANSLATABLE, null, null, null };
-        set_rating.label = Resources.RATING_MENU;
-        actions += set_rating;
-
-        Gtk.ActionEntry increase_rating = { "IncreaseRating", null, TRANSLATABLE, 
-            "greater", TRANSLATABLE, on_increase_rating };
-        increase_rating.label = Resources.INCREASE_RATING_MENU;
-        actions += increase_rating;
-
-        Gtk.ActionEntry decrease_rating = { "DecreaseRating", null, TRANSLATABLE, 
-            "less", TRANSLATABLE, on_decrease_rating };
-        decrease_rating.label = Resources.DECREASE_RATING_MENU;
-        actions += decrease_rating;
-
-        Gtk.ActionEntry rate_rejected = { "RateRejected", null, TRANSLATABLE, 
-            "9", TRANSLATABLE, on_rate_rejected };
-        rate_rejected.label = Resources.rating_menu(Rating.REJECTED);
-        actions += rate_rejected;
-
-        Gtk.ActionEntry rate_unrated = { "RateUnrated", null, TRANSLATABLE, 
-            "0", TRANSLATABLE, on_rate_unrated };
-        rate_unrated.label = Resources.rating_menu(Rating.UNRATED);
-        actions += rate_unrated;
-
-        Gtk.ActionEntry rate_one = { "RateOne", null, TRANSLATABLE, 
-            "1", TRANSLATABLE, on_rate_one };
-        rate_one.label = Resources.rating_menu(Rating.ONE);
-        actions += rate_one;
-
-        Gtk.ActionEntry rate_two = { "RateTwo", null, TRANSLATABLE, 
-            "2", TRANSLATABLE, on_rate_two };
-        rate_two.label = Resources.rating_menu(Rating.TWO);
-        actions += rate_two;
-
-        Gtk.ActionEntry rate_three = { "RateThree", null, TRANSLATABLE, 
-            "3", TRANSLATABLE, on_rate_three };
-        rate_three.label = Resources.rating_menu(Rating.THREE);
-        actions += rate_three;
-
-        Gtk.ActionEntry rate_four = { "RateFour", null, TRANSLATABLE, 
-            "4", TRANSLATABLE, on_rate_four };
-        rate_four.label = Resources.rating_menu(Rating.FOUR);
-        actions += rate_four;
-
-        Gtk.ActionEntry rate_five = { "RateFive", null, TRANSLATABLE, 
-            "5", TRANSLATABLE, on_rate_five };
-        rate_five.label = Resources.rating_menu(Rating.FIVE);
-        actions += rate_five;
+        actions = add_rating_action_entries(actions);
 
         Gtk.ActionEntry reject_content = { "RejectContentMatch", null, TRANSLATABLE, null,
             TRANSLATABLE, on_reject_content_match };
@@ -699,56 +652,12 @@ public abstract class MediaPage : CheckerboardPage {
     }
 
     protected override bool on_app_key_pressed(Gdk.EventKey event) {
+        string? key_name = Gdk.keyval_name(event.keyval);
+        if (activate_zoom_key(key_name, false) || activate_rating_key(key_name, false))
+            return true;
+
         bool handled = true;
-        switch (Gdk.keyval_name(event.keyval)) {
-            case "equal":
-            case "plus":
-            case "KP_Add":
-                activate_action("IncreaseSize");
-            break;
-            
-            case "minus":
-            case "underscore":
-            case "KP_Subtract":
-                activate_action("DecreaseSize");
-            break;
-            
-            case "period":
-                activate_action("IncreaseRating");
-            break;
-            
-            case "comma":
-                activate_action("DecreaseRating");
-            break;
-            
-            case "KP_1":
-                activate_action("RateOne");
-            break;
-            
-            case "KP_2":
-                activate_action("RateTwo");
-            break;
-            
-            case "KP_3":
-                activate_action("RateThree");
-            break;
-            
-            case "KP_4":
-                activate_action("RateFour");
-            break;
-            
-            case "KP_5":
-                activate_action("RateFive");
-            break;
-            
-            case "KP_0":
-                activate_action("RateUnrated");
-            break;
-            
-            case "KP_9":
-                activate_action("RateRejected");
-            break;
-            
+        switch (key_name) {
             case "exclam":
                 if (get_ctrl_pressed())
                     get_search_view_filter().set_rating_filter(RatingFilter.ONE_OR_HIGHER);
@@ -1079,7 +988,7 @@ public abstract class MediaPage : CheckerboardPage {
         get_command_manager().execute(new FlagUnflagCommand(sources, flag));
     }
     
-    protected virtual void on_increase_rating() {
+    protected override void on_increase_rating() {
         if (get_view().get_selected_count() == 0)
             return;
         
@@ -1089,7 +998,7 @@ public abstract class MediaPage : CheckerboardPage {
         update_rating_sensitivities();
     }
 
-    protected virtual void on_decrease_rating() {
+    protected override void on_decrease_rating() {
         if (get_view().get_selected_count() == 0)
             return;
         
@@ -1099,7 +1008,7 @@ public abstract class MediaPage : CheckerboardPage {
         update_rating_sensitivities();
     }
 
-    protected virtual void on_set_rating(Rating rating) {
+    protected override void on_set_rating(Rating rating) {
         if (get_view().get_selected_count() == 0)
             return;
         
@@ -1107,34 +1016,6 @@ public abstract class MediaPage : CheckerboardPage {
         get_command_manager().execute(command);
 
         update_rating_sensitivities();
-    }
-
-    protected virtual void on_rate_rejected() {
-        on_set_rating(Rating.REJECTED);
-    }
-    
-    protected virtual void on_rate_unrated() {
-        on_set_rating(Rating.UNRATED);
-    }
-
-    protected virtual void on_rate_one() {
-        on_set_rating(Rating.ONE);
-    }
-
-    protected virtual void on_rate_two() {
-        on_set_rating(Rating.TWO);
-    }
-
-    protected virtual void on_rate_three() {
-        on_set_rating(Rating.THREE);
-    }
-
-    protected virtual void on_rate_four() {
-        on_set_rating(Rating.FOUR);
-    }
-
-    protected virtual void on_rate_five() {
-        on_set_rating(Rating.FIVE);
     }
 
     private void on_remove_from_library() {

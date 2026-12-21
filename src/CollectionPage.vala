@@ -306,33 +306,7 @@ public abstract class CollectionPage : MediaPage {
         share.tooltip = Resources.SHARE_TOOLTIP;
         actions += share;
   
-        Gtk.ActionEntry rotate_right = { "RotateClockwise", Resources.CLOCKWISE,
-            TRANSLATABLE, "<Ctrl>R", TRANSLATABLE, on_rotate_clockwise };
-        rotate_right.label = Resources.ROTATE_CW_MENU;
-        rotate_right.tooltip = Resources.ROTATE_CW_TOOLTIP;
-        actions += rotate_right;
-
-        Gtk.ActionEntry rotate_left = { "RotateCounterclockwise", Resources.COUNTERCLOCKWISE,
-            TRANSLATABLE, "<Ctrl><Shift>R", TRANSLATABLE, on_rotate_counterclockwise };
-        rotate_left.label = Resources.ROTATE_CCW_MENU;
-        rotate_left.tooltip = Resources.ROTATE_CCW_TOOLTIP;
-        actions += rotate_left;
-
-        Gtk.ActionEntry hflip = { "FlipHorizontally", Resources.HFLIP, TRANSLATABLE, null,
-            TRANSLATABLE, on_flip_horizontally };
-        hflip.label = Resources.HFLIP_MENU;
-        actions += hflip;
-        
-        Gtk.ActionEntry vflip = { "FlipVertically", Resources.VFLIP, TRANSLATABLE, null,
-            TRANSLATABLE, on_flip_vertically };
-        vflip.label = Resources.VFLIP_MENU;
-        actions += vflip;
-
-        Gtk.ActionEntry enhance = { "Enhance", Resources.ENHANCE, TRANSLATABLE, "<Ctrl>E",
-            TRANSLATABLE, on_enhance };
-        enhance.label = Resources.ENHANCE_MENU;
-        enhance.tooltip = Resources.ENHANCE_TOOLTIP;
-        actions += enhance;
+        actions = add_editing_action_entries(actions);
 
         Gtk.ActionEntry revert = { "Revert", Gtk.Stock.REVERT_TO_SAVED, TRANSLATABLE, null,
             TRANSLATABLE, on_revert };
@@ -631,8 +605,12 @@ public abstract class CollectionPage : MediaPage {
     }
     
     protected override bool on_app_key_pressed(Gdk.EventKey event) {
+        string? key_name = Gdk.keyval_name(event.keyval);
+        if (activate_rotate_key(key_name))
+            return true;
+
         bool handled = true;
-        switch (Gdk.keyval_name(event.keyval)) {
+        switch (key_name) {
             case "Page_Up":
             case "KP_Page_Up":
             case "Page_Down":
@@ -642,14 +620,6 @@ public abstract class CollectionPage : MediaPage {
             case "End":
             case "KP_End":
                 key_press_event(event);
-            break;
-            
-            case "bracketright":
-                activate_action("RotateClockwise");
-            break;
-            
-            case "bracketleft":
-                activate_action("RotateCounterclockwise");
             break;
             
             default:
@@ -766,7 +736,7 @@ public abstract class CollectionPage : MediaPage {
         return false;
     }
    
-    private void on_rotate_clockwise() {
+    public override void on_rotate_clockwise() {
         if (get_view().get_selected_count() == 0)
             return;
         
@@ -781,7 +751,7 @@ public abstract class CollectionPage : MediaPage {
             ShareUI.share((Gee.Collection<MediaSource>) get_view().get_selected_sources());
     }
 
-    private void on_rotate_counterclockwise() {
+    public override void on_rotate_counterclockwise() {
         if (get_view().get_selected_count() == 0)
             return;
         
@@ -791,7 +761,7 @@ public abstract class CollectionPage : MediaPage {
         get_command_manager().execute(command);
     }
     
-    private void on_flip_horizontally() {
+    public override void on_flip_horizontally() {
         if (get_view().get_selected_count() == 0)
             return;
         
@@ -801,7 +771,7 @@ public abstract class CollectionPage : MediaPage {
         get_command_manager().execute(command);
     }
     
-    private void on_flip_vertically() {
+    public override void on_flip_vertically() {
         if (get_view().get_selected_count() == 0)
             return;
         
@@ -829,7 +799,7 @@ public abstract class CollectionPage : MediaPage {
         get_command_manager().execute(command);
     }
     
-    private void on_enhance() {
+    public override void on_enhance() {
         if (get_view().get_selected_count() == 0)
             return;
         
