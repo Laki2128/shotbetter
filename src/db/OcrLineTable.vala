@@ -105,47 +105,7 @@ public class OcrLineTable : DatabaseTable {
         delete_rows(photo_id, engine_key);
 
         foreach (OcrLineRow line in lines) {
-            Sqlite.Statement stmt;
-            int res = db.prepare_v2("INSERT INTO OcrLineTable "
-                + "(photo_id, provider_id, engine_key, block_index, paragraph_index, "
-                + "line_index, text, x, y, width, height, confidence, language) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", -1, out stmt);
-            assert(res == Sqlite.OK);
-
-            res = stmt.bind_int64(1, photo_id.id);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_text(2, provider_id);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_text(3, engine_key);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_int(4, line.block_index);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_int(5, line.paragraph_index);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_int(6, line.line_index);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_text(7, line.text);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_double(8, line.x);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_double(9, line.y);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_double(10, line.width);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_double(11, line.height);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_double(12, line.confidence);
-            assert(res == Sqlite.OK);
-            if (line.language != null)
-                res = stmt.bind_text(13, line.language);
-            else
-                res = stmt.bind_null(13);
-            assert(res == Sqlite.OK);
-
-            res = stmt.step();
-            if (res != Sqlite.DONE)
-                throw_error("OcrLineTable.replace_for_photo", res);
-
+            insert_row(photo_id, line, "OcrLineTable.replace_for_photo");
             if (fts_available)
                 insert_into_fts(photo_id, engine_key, line.text);
         }
@@ -230,50 +190,54 @@ public class OcrLineTable : DatabaseTable {
         remove_for_photo(destination_id);
 
         foreach (OcrLineRow line in lines) {
-            Sqlite.Statement stmt;
-            int res = db.prepare_v2("INSERT INTO OcrLineTable "
-                + "(photo_id, provider_id, engine_key, block_index, paragraph_index, "
-                + "line_index, text, x, y, width, height, confidence, language) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", -1, out stmt);
-            assert(res == Sqlite.OK);
-
-            res = stmt.bind_int64(1, destination_id.id);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_text(2, line.provider_id);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_text(3, line.engine_key);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_int(4, line.block_index);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_int(5, line.paragraph_index);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_int(6, line.line_index);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_text(7, line.text);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_double(8, line.x);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_double(9, line.y);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_double(10, line.width);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_double(11, line.height);
-            assert(res == Sqlite.OK);
-            res = stmt.bind_double(12, line.confidence);
-            assert(res == Sqlite.OK);
-            if (line.language != null)
-                res = stmt.bind_text(13, line.language);
-            else
-                res = stmt.bind_null(13);
-            assert(res == Sqlite.OK);
-
-            res = stmt.step();
-            if (res != Sqlite.DONE)
-                throw_error("OcrLineTable.copy_for_photo", res);
-
+            insert_row(destination_id, line, "OcrLineTable.copy_for_photo");
             if (fts_available)
                 insert_into_fts(destination_id, line.engine_key, line.text);
         }
+    }
+
+    private void insert_row(PhotoID photo_id, OcrLineRow line, string method)
+        throws DatabaseError {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("INSERT INTO OcrLineTable "
+            + "(photo_id, provider_id, engine_key, block_index, paragraph_index, "
+            + "line_index, text, x, y, width, height, confidence, language) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", -1, out stmt);
+        assert(res == Sqlite.OK);
+
+        res = stmt.bind_int64(1, photo_id.id);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(2, line.provider_id);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(3, line.engine_key);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(4, line.block_index);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(5, line.paragraph_index);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int(6, line.line_index);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_text(7, line.text);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_double(8, line.x);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_double(9, line.y);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_double(10, line.width);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_double(11, line.height);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_double(12, line.confidence);
+        assert(res == Sqlite.OK);
+        if (line.language != null)
+            res = stmt.bind_text(13, line.language);
+        else
+            res = stmt.bind_null(13);
+        assert(res == Sqlite.OK);
+
+        res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error(method, res);
     }
 
     public Gee.List<OcrLineRow> get_for_photo(PhotoID photo_id, string engine_key,

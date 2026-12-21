@@ -195,96 +195,57 @@ public class SavedSearchDBTable : DatabaseTable {
         return row;
     }
     
+    private Sqlite.Statement begin_condition_insert(SavedSearchID id, string table_suffix,
+        string columns, string placeholders) {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("INSERT INTO SavedSearchDBTable_" + table_suffix + " "
+            + columns + " VALUES " + placeholders, -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, id.id);
+        assert(res == Sqlite.OK);
+
+        return stmt;
+    }
+
+    private void finish_condition_insert(Sqlite.Statement stmt, string method)
+        throws DatabaseError {
+        int res = stmt.step();
+        if (res != Sqlite.DONE)
+            throw_error(method, res);
+    }
+
     private void add_condition(SavedSearchID id, SearchCondition condition) throws DatabaseError {
         if (condition is SearchConditionText) {
             SearchConditionText text = condition as SearchConditionText;
-            Sqlite.Statement stmt;
-            int res = db.prepare_v2("INSERT INTO SavedSearchDBTable_Text (search_id, search_type, context, "
-                + "text) VALUES (?, ?, ?, ?)", -1,
-                out stmt);
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_int64(1, id.id);
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_text(2, text.search_type.to_string());
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_text(3, text.context.to_string());
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_text(4, text.text);
-            assert(res == Sqlite.OK);
-            
-            res = stmt.step();
-            if (res != Sqlite.DONE)
-                throw_error("SavedSearchDBTable_Text.add", res);
+            Sqlite.Statement stmt = begin_condition_insert(id, "Text",
+                "(search_id, search_type, context, text)", "(?, ?, ?, ?)");
+            assert(stmt.bind_text(2, text.search_type.to_string()) == Sqlite.OK);
+            assert(stmt.bind_text(3, text.context.to_string()) == Sqlite.OK);
+            assert(stmt.bind_text(4, text.text) == Sqlite.OK);
+            finish_condition_insert(stmt, "SavedSearchDBTable_Text.add");
         } else if (condition is SearchConditionMediaType) {
             SearchConditionMediaType media_type = condition as SearchConditionMediaType;
-            Sqlite.Statement stmt;
-            int res = db.prepare_v2("INSERT INTO SavedSearchDBTable_MediaType (search_id, search_type, context, "
-                + "type) VALUES (?, ?, ?, ?)", -1,
-                out stmt);
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_int64(1, id.id);
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_text(2, media_type.search_type.to_string());
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_text(3, media_type.context.to_string());
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_text(4, media_type.media_type.to_string());
-            assert(res == Sqlite.OK);
-            
-            res = stmt.step();
-            if (res != Sqlite.DONE)
-                throw_error("SavedSearchDBTable_MediaType.add", res);
+            Sqlite.Statement stmt = begin_condition_insert(id, "MediaType",
+                "(search_id, search_type, context, type)", "(?, ?, ?, ?)");
+            assert(stmt.bind_text(2, media_type.search_type.to_string()) == Sqlite.OK);
+            assert(stmt.bind_text(3, media_type.context.to_string()) == Sqlite.OK);
+            assert(stmt.bind_text(4, media_type.media_type.to_string()) == Sqlite.OK);
+            finish_condition_insert(stmt, "SavedSearchDBTable_MediaType.add");
         } else if (condition is SearchConditionFlagged) {
             SearchConditionFlagged flag_state = condition as SearchConditionFlagged;
-            Sqlite.Statement stmt;
-            int res = db.prepare_v2("INSERT INTO SavedSearchDBTable_Flagged (search_id, search_type, "
-                + "flag_state) VALUES (?, ?, ?)", -1,
-                out stmt);
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_int64(1, id.id);
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_text(2, flag_state.search_type.to_string());
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_text(3, flag_state.state.to_string());
-            assert(res == Sqlite.OK);
-            
-            res = stmt.step();
-            if (res != Sqlite.DONE)
-                throw_error("SavedSearchDBTable_Flagged.add", res);
+            Sqlite.Statement stmt = begin_condition_insert(id, "Flagged",
+                "(search_id, search_type, flag_state)", "(?, ?, ?)");
+            assert(stmt.bind_text(2, flag_state.search_type.to_string()) == Sqlite.OK);
+            assert(stmt.bind_text(3, flag_state.state.to_string()) == Sqlite.OK);
+            finish_condition_insert(stmt, "SavedSearchDBTable_Flagged.add");
         } else if (condition is SearchConditionRating) {
             SearchConditionRating rating = condition as SearchConditionRating;
-            Sqlite.Statement stmt;
-            int res = db.prepare_v2("INSERT INTO SavedSearchDBTable_Rating (search_id, search_type, rating, "
-                + "context) VALUES (?, ?, ?, ?)", -1,
-                out stmt);
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_int64(1, id.id);
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_text(2, rating.search_type.to_string());
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_int(3, rating.rating.serialize());
-            assert(res == Sqlite.OK);
-            
-            res = stmt.bind_text(4, rating.context.to_string());
-            assert(res == Sqlite.OK);
-            
-            res = stmt.step();
-            if (res != Sqlite.DONE)
-                throw_error("SavedSearchDBTable_Rating.add", res);
+            Sqlite.Statement stmt = begin_condition_insert(id, "Rating",
+                "(search_id, search_type, rating, context)", "(?, ?, ?, ?)");
+            assert(stmt.bind_text(2, rating.search_type.to_string()) == Sqlite.OK);
+            assert(stmt.bind_int(3, rating.rating.serialize()) == Sqlite.OK);
+            assert(stmt.bind_text(4, rating.context.to_string()) == Sqlite.OK);
+            finish_condition_insert(stmt, "SavedSearchDBTable_Rating.add");
         } else {
             assert_not_reached();
         }
@@ -312,105 +273,71 @@ public class SavedSearchDBTable : DatabaseTable {
             throw_error("%s.remove".printf(table_name), res);
     }
     
+    private Sqlite.Statement prepare_condition_select(SavedSearchID search_id,
+        string table_suffix, string columns) {
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT " + columns + " FROM SavedSearchDBTable_"
+            + table_suffix + " WHERE search_id=?", -1, out stmt);
+        assert(res == Sqlite.OK);
+        res = stmt.bind_int64(1, search_id.id);
+        assert(res == Sqlite.OK);
+
+        return stmt;
+    }
+
+    private bool step_condition_row(Sqlite.Statement stmt, string method)
+        throws DatabaseError {
+        int res = stmt.step();
+        if (res == Sqlite.DONE)
+            return false;
+        if (res != Sqlite.ROW)
+            throw_error(method, res);
+
+        return true;
+    }
+
     // Returns all conditions for a given search.  Used on loading a search.
     private Gee.List<SearchCondition> get_conditions_for_id(SavedSearchID search_id)
         throws DatabaseError {
         Gee.List<SearchCondition> list = new Gee.ArrayList<SearchCondition>();
         Sqlite.Statement stmt;
-        int res;
         
         // Get all text conditions.
-        res = db.prepare_v2("SELECT search_type, context, text FROM SavedSearchDBTable_Text "
-            + "WHERE search_id=?",
-            -1, out stmt);
-        assert(res == Sqlite.OK);
-        
-        res = stmt.bind_int64(1, search_id.id);
-        assert(res == Sqlite.OK);
-        
-        for (;;) {
-            res = stmt.step();
-            if (res == Sqlite.DONE)
-                break;
-            else if (res != Sqlite.ROW)
-                throw_error("SavedSearchDBTable_Text.get_all_rows", res);
-            
+        stmt = prepare_condition_select(search_id, "Text", "search_type, context, text");
+        while (step_condition_row(stmt, "SavedSearchDBTable_Text.get_all_rows")) {
             SearchConditionText condition = new SearchConditionText(
                 SearchCondition.SearchType.from_string(stmt.column_text(0)), 
                 stmt.column_text(2), 
                 SearchConditionText.Context.from_string(stmt.column_text(1)));
-            
             list.add(condition);
         }
         
         // Get all media type conditions.
-        res = db.prepare_v2("SELECT search_type, context, type FROM SavedSearchDBTable_MediaType "
-            + "WHERE search_id=?",
-            -1, out stmt);
-        assert(res == Sqlite.OK);
-        
-        res = stmt.bind_int64(1, search_id.id);
-        assert(res == Sqlite.OK);
-        
-        for (;;) {
-            res = stmt.step();
-            if (res == Sqlite.DONE)
-                break;
-            else if (res != Sqlite.ROW)
-                throw_error("SavedSearchDBTable_MediaType.get_all_rows", res);
-            
+        stmt = prepare_condition_select(search_id, "MediaType", "search_type, context, type");
+        while (step_condition_row(stmt, "SavedSearchDBTable_MediaType.get_all_rows")) {
             SearchConditionMediaType condition = new SearchConditionMediaType(
                 SearchCondition.SearchType.from_string(stmt.column_text(0)), 
                 SearchConditionMediaType.Context.from_string(stmt.column_text(1)),
                 SearchConditionMediaType.MediaType.from_string(stmt.column_text(2)));
-            
             list.add(condition);
         }
         
         // Get all flagged state conditions.
-        res = db.prepare_v2("SELECT search_type, flag_state FROM SavedSearchDBTable_Flagged "
-            + "WHERE search_id=?",
-            -1, out stmt);
-        assert(res == Sqlite.OK);
-        
-        res = stmt.bind_int64(1, search_id.id);
-        assert(res == Sqlite.OK);
-        
-        for (;;) {
-            res = stmt.step();
-            if (res == Sqlite.DONE)
-                break;
-            else if (res != Sqlite.ROW)
-                throw_error("SavedSearchDBTable_Flagged.get_all_rows", res);
-            
+        stmt = prepare_condition_select(search_id, "Flagged", "search_type, flag_state");
+        while (step_condition_row(stmt, "SavedSearchDBTable_Flagged.get_all_rows")) {
             SearchConditionFlagged condition = new SearchConditionFlagged(
                 SearchCondition.SearchType.from_string(stmt.column_text(0)), 
                 SearchConditionFlagged.State.from_string(stmt.column_text(1)));
-            
             list.add(condition);
         }
         
         // Get all rating conditions.
-        res = db.prepare_v2("SELECT search_type, rating, context FROM SavedSearchDBTable_Rating "
-            + "WHERE search_id=?",
-            -1, out stmt);
-        assert(res == Sqlite.OK);
-        
-        res = stmt.bind_int64(1, search_id.id);
-        assert(res == Sqlite.OK);
-        
-        for (;;) {
-            res = stmt.step();
-            if (res == Sqlite.DONE)
-                break;
-            else if (res != Sqlite.ROW)
-                throw_error("SavedSearchDBTable_Rating.get_all_rows", res);
-            
+        stmt = prepare_condition_select(search_id, "Rating", "search_type, rating, context");
+        while (step_condition_row(stmt, "SavedSearchDBTable_Rating.get_all_rows")) {
             SearchConditionRating condition = new SearchConditionRating(
                 SearchCondition.SearchType.from_string(stmt.column_text(0)), 
                 Rating.unserialize(stmt.column_int(1)),
                 SearchConditionRating.Context.from_string(stmt.column_text(2)));
-            
             list.add(condition);
         }
         

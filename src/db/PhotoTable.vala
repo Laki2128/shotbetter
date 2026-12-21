@@ -424,36 +424,8 @@ public class PhotoTable : DatabaseTable {
         row.time_reimported = time_reimported;
         row.orientation = row.master.original_orientation;
         
-        // The image may have changed, so face data is no longer valid.
-        try {
-            FaceTable.get_instance().remove(row.photo_id);
-        } catch (DatabaseError err) {
-            GLib.warning("Unable to remove faces for reimported photo: %s", err.message);
-        }
-        
-        try {
-            FaceDetectionTable.get_instance().remove(row.photo_id);
-            FaceScanTable.get_instance().remove_for_photo(row.photo_id);
-        } catch (DatabaseError err) {
-            GLib.warning("Unable to remove face detections for reimported photo: %s",
-                err.message);
-        }
-        
-        try {
-            PhotoEmbeddingTable.get_instance().remove_for_photo(row.photo_id);
-            LabelScanTable.get_instance().remove_for_photo(row.photo_id);
-            SearchRejectionTable.get_instance().remove_for_photo(row.photo_id);
-        } catch (DatabaseError err) {
-            GLib.warning("Unable to remove content-search data for reimported photo: %s",
-                err.message);
-        }
-
-        try {
-            OcrLineTable.get_instance().remove_for_photo(row.photo_id);
-            OcrScanTable.get_instance().remove_for_photo(row.photo_id);
-        } catch (DatabaseError err) {
-            GLib.warning("Unable to remove OCR data for reimported photo: %s", err.message);
-        }
+        // The image may have changed, so all derived data is no longer valid.
+        remove_derived_data(row.photo_id, "reimported photo", false);
     }
 
     public bool master_exif_updated(PhotoID photoID, int64 filesize, long timestamp, 
@@ -634,24 +606,16 @@ public class PhotoTable : DatabaseTable {
      * Applies a batch of camera metadata results in one transaction.  Must run
      * on the GTK loop like every other catalogue write.
      */
-    public bool set_cameras(CameraUpdate[] updates) {
-        if (updates.length == 0)
-            return true;
+    private delegate bool BatchUpdateApplier();
 
+    private bool run_update_transaction(BatchUpdateApplier apply, string store_warning,
+        string rollback_warning) {
         DatabaseTable.begin_transaction();
-        bool ok = true;
-        foreach (CameraUpdate update in updates) {
-            if (!set_camera(update.photo_id, true, update.make, update.model, update.key)) {
-                ok = false;
-                break;
-            }
-        }
-
-        if (!ok) {
+        if (!apply()) {
             try {
                 DatabaseTable.rollback_transaction();
             } catch (DatabaseError err) {
-                GLib.warning("Unable to roll back camera update: %s", err.message);
+                GLib.warning("%s: %s", rollback_warning, err.message);
             }
             return false;
         }
@@ -659,16 +623,29 @@ public class PhotoTable : DatabaseTable {
         try {
             DatabaseTable.commit_transaction();
         } catch (DatabaseError err) {
-            GLib.warning("Unable to store camera metadata: %s", err.message);
+            GLib.warning("%s: %s", store_warning, err.message);
             try {
                 DatabaseTable.rollback_transaction();
             } catch (DatabaseError rollback_err) {
-                GLib.warning("Unable to roll back camera update: %s", rollback_err.message);
+                GLib.warning("%s: %s", rollback_warning, rollback_err.message);
             }
             return false;
         }
 
         return true;
+    }
+
+    public bool set_cameras(CameraUpdate[] updates) {
+        if (updates.length == 0)
+            return true;
+
+        return run_update_transaction(() => {
+            foreach (CameraUpdate update in updates) {
+                if (!set_camera(update.photo_id, true, update.make, update.model, update.key))
+                    return false;
+            }
+            return true;
+        }, "Unable to store camera metadata", "Unable to roll back camera update");
     }
 
     public bool set_location(PhotoID photo_id, bool scanned, double latitude, double longitude) {
@@ -701,40 +678,14 @@ public class PhotoTable : DatabaseTable {
         if (updates.length == 0)
             return true;
 
-        DatabaseTable.begin_transaction();
-        bool ok = true;
-        foreach (LocationUpdate update in updates) {
-            if (!set_location(update.photo_id, true, update.latitude,
-                    update.longitude)) {
-                ok = false;
-                break;
+        return run_update_transaction(() => {
+            foreach (LocationUpdate update in updates) {
+                if (!set_location(update.photo_id, true, update.latitude,
+                        update.longitude))
+                    return false;
             }
-        }
-
-        if (!ok) {
-            try {
-                DatabaseTable.rollback_transaction();
-            } catch (DatabaseError err) {
-                GLib.warning("Unable to roll back photo location update: %s",
-                    err.message);
-            }
-            return false;
-        }
-
-        try {
-            DatabaseTable.commit_transaction();
-        } catch (DatabaseError err) {
-            GLib.warning("Unable to store photo locations: %s", err.message);
-            try {
-                DatabaseTable.rollback_transaction();
-            } catch (DatabaseError rollback_err) {
-                GLib.warning("Unable to roll back photo location update: %s",
-                    rollback_err.message);
-            }
-            return false;
-        }
-
-        return true;
+            return true;
+        }, "Unable to store photo locations", "Unable to roll back photo location update");
     }
     
     private Gee.ArrayList<PhotoRow?> get_all_with_clause(string? where_clause) {
@@ -865,20 +816,62 @@ public class PhotoTable : DatabaseTable {
         
         PhotoID duplicate_id = PhotoID(db.last_insert_rowid());
         
+        copy_derived_data_for_duplicate(photo_id, duplicate_id);
+
+        return duplicate_id;
+    }
+
+    // Removes every per-photo derived table.  New derived tables belong here
+    // and in copy_derived_data_for_duplicate() so reimport, removal and
+    // duplication stay in step.
+    private void remove_derived_data(PhotoID photo_id, string target, bool throw_errors)
+        throws DatabaseError {
         try {
-            FaceTable.get_instance().copy_for_photo(photo_id, duplicate_id);
+            FaceTable.get_instance().remove(photo_id);
+            FaceDetectionTable.get_instance().remove(photo_id);
+            FaceScanTable.get_instance().remove_for_photo(photo_id);
+        } catch (DatabaseError err) {
+            if (throw_errors)
+                throw err;
+            GLib.warning("Unable to remove faces for %s: %s", target, err.message);
+        }
+
+        try {
+            PhotoEmbeddingTable.get_instance().remove_for_photo(photo_id);
+            LabelScanTable.get_instance().remove_for_photo(photo_id);
+            SearchRejectionTable.get_instance().remove_for_photo(photo_id);
+        } catch (DatabaseError err) {
+            if (throw_errors)
+                throw err;
+            GLib.warning("Unable to remove content-search data for %s: %s", target,
+                err.message);
+        }
+
+        try {
+            OcrLineTable.get_instance().remove_for_photo(photo_id);
+            OcrScanTable.get_instance().remove_for_photo(photo_id);
+        } catch (DatabaseError err) {
+            if (throw_errors)
+                throw err;
+            GLib.warning("Unable to remove OCR data for %s: %s", target, err.message);
+        }
+    }
+
+    // A byte-for-byte duplicate keeps legacy face assignments and OCR text;
+    // face detections, embeddings and keyword rejections stay uncopied.
+    private void copy_derived_data_for_duplicate(PhotoID source_id, PhotoID destination_id) {
+        try {
+            FaceTable.get_instance().copy_for_photo(source_id, destination_id);
         } catch (DatabaseError err) {
             GLib.warning("Unable to copy faces for duplicated photo: %s", err.message);
         }
-        
+
         try {
-            OcrLineTable.get_instance().copy_for_photo(photo_id, duplicate_id);
-            OcrScanTable.get_instance().copy_for_photo(photo_id, duplicate_id);
+            OcrLineTable.get_instance().copy_for_photo(source_id, destination_id);
+            OcrScanTable.get_instance().copy_for_photo(source_id, destination_id);
         } catch (DatabaseError err) {
             GLib.warning("Unable to copy OCR data for duplicated photo: %s", err.message);
         }
-
-        return duplicate_id;
     }
     
     public bool set_title(PhotoID photo_id, string? new_title) {
@@ -912,31 +905,7 @@ public class PhotoTable : DatabaseTable {
         
         while ((res = select.step()) == Sqlite.ROW) {
             PhotoID photo_id = PhotoID(select.column_int64(0));
-            try {
-                FaceTable.get_instance().remove(photo_id);
-                FaceDetectionTable.get_instance().remove(photo_id);
-                FaceScanTable.get_instance().remove_for_photo(photo_id);
-            } catch (DatabaseError err) {
-                GLib.warning("Unable to remove faces for %s: %s", file.get_path(),
-                    err.message);
-            }
-            
-            try {
-                PhotoEmbeddingTable.get_instance().remove_for_photo(photo_id);
-                LabelScanTable.get_instance().remove_for_photo(photo_id);
-                SearchRejectionTable.get_instance().remove_for_photo(photo_id);
-            } catch (DatabaseError err) {
-                GLib.warning("Unable to remove content-search data for %s: %s",
-                    file.get_path(), err.message);
-            }
-
-            try {
-                OcrLineTable.get_instance().remove_for_photo(photo_id);
-                OcrScanTable.get_instance().remove_for_photo(photo_id);
-            } catch (DatabaseError err) {
-                GLib.warning("Unable to remove OCR data for %s: %s", file.get_path(),
-                    err.message);
-            }
+            remove_derived_data(photo_id, file.get_path(), false);
         }
         
         Sqlite.Statement stmt;
@@ -957,14 +926,7 @@ public class PhotoTable : DatabaseTable {
     }
     
     public void remove(PhotoID photo_id) throws DatabaseError {
-        FaceTable.get_instance().remove(photo_id);
-        FaceDetectionTable.get_instance().remove(photo_id);
-        FaceScanTable.get_instance().remove_for_photo(photo_id);
-        PhotoEmbeddingTable.get_instance().remove_for_photo(photo_id);
-        LabelScanTable.get_instance().remove_for_photo(photo_id);
-        SearchRejectionTable.get_instance().remove_for_photo(photo_id);
-        OcrLineTable.get_instance().remove_for_photo(photo_id);
-        OcrScanTable.get_instance().remove_for_photo(photo_id);
+        remove_derived_data(photo_id, "removed photo", true);
         delete_by_id(photo_id.id);
     }
     
