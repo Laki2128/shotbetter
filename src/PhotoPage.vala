@@ -3480,7 +3480,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         
         EditTitleDialog edit_title_dialog = new EditTitleDialog(item.get_title());
         string? new_title = edit_title_dialog.execute();
-        if (new_title == null)
+        if (new_title == null || new_title == item.get_title())
             return;
         
         EditTitleCommand command = new EditTitleCommand(item, new_title);

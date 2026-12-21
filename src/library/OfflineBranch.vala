@@ -27,7 +27,7 @@ public class Library.OfflineBranch : Sidebar.RootOnlyBranch {
     
     ~OfflineBranch() {
         foreach (MediaSourceCollection media_sources in MediaCollectionRegistry.get_instance().get_all())
-            media_sources.trashcan_contents_altered.disconnect(on_offline_contents_altered);
+            media_sources.offline_contents_altered.disconnect(on_offline_contents_altered);
     }
     
     private void on_offline_contents_altered() {

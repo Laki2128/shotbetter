@@ -887,6 +887,7 @@ public abstract class MediaPage : CheckerboardPage {
         if (response != Gtk.ResponseType.ACCEPT || filename == null)
             return;
 
+        filename = ensure_file_extension(filename, Backup.EXTENSION);
         AppWindow.get_instance().set_busy_cursor();
         string? error_message = null;
         bool success = Backup.export_to(File.new_for_path(filename), out error_message);
@@ -930,8 +931,11 @@ public abstract class MediaPage : CheckerboardPage {
 
         string summary;
         if (manifest.photo_count >= 0) {
-            summary = _("This backup was created on %s by Shotbetter %s and contains %d photos.")
-                .printf(manifest.created, manifest.app_version, manifest.photo_count);
+            summary = ngettext(
+                "This backup was created on %s by Shotbetter %s and contains %d photo.",
+                "This backup was created on %s by Shotbetter %s and contains %d photos.",
+                manifest.photo_count).printf(manifest.created, manifest.app_version,
+                manifest.photo_count);
         } else {
             summary = _("This backup was created on %s by Shotbetter %s.")
                 .printf(manifest.created, manifest.app_version);
@@ -1167,7 +1171,17 @@ public abstract class MediaPage : CheckerboardPage {
         
         EditTitleDialog edit_title_dialog = new EditTitleDialog(media_sources[0].get_title());
         string? new_title = edit_title_dialog.execute();
-        if (new_title != null)
+        if (new_title == null)
+            return;
+
+        bool changed = false;
+        foreach (MediaSource media in media_sources) {
+            if (media.get_title() != new_title) {
+                changed = true;
+                break;
+            }
+        }
+        if (changed)
             get_command_manager().execute(new EditMultipleTitlesCommand(media_sources, new_title));
     }
 

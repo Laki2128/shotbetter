@@ -139,6 +139,10 @@ open it from the sidebar. It groups photos by full-file hash or by the same
 embedded image preview, which also catches copies whose metadata changed. Mark
 the copy to keep and move the rest to the Shotbetter trash.
 
+If the library folder is set to your home directory, importing asks first:
+choose **Library Location** to open Preferences and change it, or **Import** to
+continue anyway.
+
 Photos and videos without a capture date are shown as undated. Enable **Edit >
 Preferences > Library > Dates > Use file modification date for undated photos
 and videos** to display and sort them using their file timestamp. The date is
@@ -409,7 +413,8 @@ appear next to `photo.db` while Shotbetter is open. It is folded back into
 ## Backing up and restoring
 
 Use **File > Back Up Library...** to save your catalogue and settings to a
-single `.sbb` backup file. The backup contains `photo.db` (photos, events,
+single `.sbb` backup file; if the chosen filename has no `.sbb` suffix,
+Shotbetter appends it. The backup contains `photo.db` (photos, events,
 tags, albums, faces, people and edits) and `settings.ini`. It does
 **not** contain your original photo files; back those up with your normal file
 backup tools, especially if you imported them in place.

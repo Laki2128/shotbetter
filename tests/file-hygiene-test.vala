@@ -80,6 +80,17 @@ private int main(string[] args) {
     delete_empty_parent_directories(outside_file, root);
     check(outside_dir.query_exists(null), "outside empty directory is not removed");
 
+    check(ensure_file_extension("/tmp/backup", ".sbb") == "/tmp/backup.sbb",
+        "backup filename receives .sbb extension");
+    check(ensure_file_extension("/tmp/backup.sbb", ".sbb") == "/tmp/backup.sbb",
+        "backup filename keeps an existing .sbb extension");
+    check(ensure_file_extension("/tmp/backup.SBB", ".sbb") == "/tmp/backup.SBB",
+        "backup extension check ignores case");
+    check(ensure_file_extension("/tmp/backup.v1", ".sbb") == "/tmp/backup.v1.sbb",
+        "backup filename with another dot still receives .sbb");
+    check(ensure_file_extension("/tmp/backup", "sbb") == "/tmp/backup.sbb",
+        "extension argument works without a leading dot");
+
     remove_tree(tmp);
 
     stdout.printf("\n%d checks, %d failures\n", checks, failures);

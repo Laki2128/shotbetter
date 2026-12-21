@@ -344,7 +344,9 @@ public class OcrTextPage : Page {
                 desired_names += photo.get_name();
             }
 
-            status_label.set_text(_("%d photo(s) with recognized text — engine: %s").printf(
+            status_label.set_text(ngettext(
+                "%d photo with recognized text — engine: %s",
+                "%d photos with recognized text — engine: %s", desired_ids.length).printf(
                 desired_ids.length, descriptor.get_pluggable_name()));
             if (desired_ids.length == 0) {
                 empty_label.set_text(

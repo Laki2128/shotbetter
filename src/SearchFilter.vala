@@ -2408,7 +2408,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             if (item_count > 0)
                 submenu.append(new Gtk.SeparatorMenuItem());
             submenu.append(create_menu_label_item(
-                _("Indexing camera metadata… %d photos left").printf(
+                ngettext("Indexing camera metadata… %d photo left",
+                    "Indexing camera metadata… %d photos left", indexer.get_remaining()).printf(
                     indexer.get_remaining()), false));
         } else if (item_count == 0) {
             submenu.append(create_menu_label_item(
@@ -2822,7 +2823,8 @@ public class SearchFilterToolbar : Gtk.Toolbar {
             
             int failed = indexer.get_failed_count();
             if (failed > 0) {
-                content_status.set_text(_("OCR failed for %d photo(s)").printf(failed));
+                content_status.set_text(ngettext("OCR failed for %d photo",
+                    "OCR failed for %d photos", failed).printf(failed));
                 content_status.visible = true;
                 update_search_control_separators();
                 

@@ -208,7 +208,9 @@ public class SearchDateDialog : Object {
         range_box.pack_start(to_date, true, true, 0);
         notebook.append_page(range_box, new Gtk.Label(_("Date range")));
 
-        Gtk.Label hint = new Gtk.Label(_("Calendar days are inclusive and use the stored exposure date."));
+        Gtk.Label hint = new Gtk.Label(
+            _("Calendar days are inclusive and use the effective display date, including " +
+            "the file-date fallback for undated media when enabled."));
         hint.set_alignment(0.0f, 0.5f);
         hint.set_line_wrap(true);
 

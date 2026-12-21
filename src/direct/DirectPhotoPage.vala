@@ -83,7 +83,7 @@ public class DirectPhotoPage : EditingHostPage {
         actions += print;
         
         Gtk.ActionEntry edit = { "EditMenu", null, TRANSLATABLE, null, null, null };
-        edit.label = _("Edit");
+        edit.label = _("_Edit");
         actions += edit;
 
         Gtk.ActionEntry photo = { "PhotoMenu", null, "", null, null, null };
@@ -105,7 +105,7 @@ public class DirectPhotoPage : EditingHostPage {
         Gtk.ActionEntry rotate_right = { "RotateClockwise", Resources.CLOCKWISE,
             TRANSLATABLE, "<Ctrl>R", TRANSLATABLE, on_rotate_clockwise };
         rotate_right.label = Resources.ROTATE_CW_MENU;
-        rotate_right.tooltip = Resources.ROTATE_CCW_TOOLTIP;
+        rotate_right.tooltip = Resources.ROTATE_CW_TOOLTIP;
         actions += rotate_right;
 
         Gtk.ActionEntry rotate_left = { "RotateCounterclockwise", Resources.COUNTERCLOCKWISE,

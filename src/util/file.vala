@@ -235,6 +235,19 @@ public string strip_pretty_path(string path) {
     return Environment.get_home_dir() + path.substring(1);
 }
 
+// Appends extension (including its leading dot) unless filename already ends
+// with it, ignoring case.
+public string ensure_file_extension(string filename, string extension) {
+    if (filename.length == 0 || extension.length == 0)
+        return filename;
+
+    string suffix = extension.has_prefix(".") ? extension : "." + extension;
+    if (filename.casefold().has_suffix(suffix.casefold()))
+        return filename;
+
+    return filename + suffix;
+}
+
 public string? get_file_info_id(FileInfo info) {
     return info.get_attribute_string(FileAttribute.ID_FILE);
 }

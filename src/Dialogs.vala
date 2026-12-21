@@ -446,6 +446,9 @@ public class ExportDialog : Gtk.Dialog {
     }
     
     private void on_activate() {
+        if (!ok_button.sensitive)
+            return;
+
         response(Gtk.ResponseType.OK);
     }
     

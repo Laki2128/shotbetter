@@ -33,6 +33,15 @@
 
 8. Make "cameras" not crash the program
 
+### Bug-fix pass (2026-12-21)
+
+- OCR failures are no longer stored as successful empty scans, schema upgrades preserve OCR data, backup/WAL handling and transaction nesting are safe, and stored numeric zero settings are preserved.
+- Direct-editor save/Save As safety, undo snapshots for favorites, tags and dates, welcome/camera/export/trash data-loss cases, and import/archive/download security bounds are fixed.
+- Selection and scroll are preserved during People, OCR, Places, Find Duplicates, Preferences and plugin-list refreshes.
+- Places double-click no longer flashes the Library page; transient pages, video Escape, fullscreen toolbars, slideshow controls, search state and sidebar ordering are fixed.
+- People caches and face dialogs, plugin store and maps lifecycle, OCR/label helpers, transitions and video player state are corrected.
+- Final polish: backup filenames are normalized to `.sbb`, restore counts use singular/plural text, export Enter respects a disabled OK button, home-directory import offers a Library Location button, no-op title/event renames no longer create undo entries, the Offline branch disconnects the right signal, the date hint describes the effective display date, and direct-editor tooltips/labels match their actions.
+
 ## Almost done/unsure
 
 ## Needs work

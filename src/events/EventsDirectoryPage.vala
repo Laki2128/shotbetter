@@ -196,7 +196,7 @@ public abstract class EventsDirectoryPage : CheckerboardPage {
         
         EventRenameDialog rename_dialog = new EventRenameDialog(item.event.get_raw_name());
         string? new_name = rename_dialog.execute();
-        if (new_name == null)
+        if (new_name == null || new_name == item.event.get_raw_name())
             return;
         
         RenameEventCommand command = new RenameEventCommand(item.event, new_name);

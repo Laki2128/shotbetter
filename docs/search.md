@@ -34,7 +34,8 @@
   `Config.BOOL_USE_FILE_DATE_FOR_UNDATED` is enabled. Bounds use local calendar
   days with half-open intervals. Relative tokens ("Today", "Last 30 days",
   "This month", "This year") resolve at evaluation time, and toggling the
-  fallback preference refreshes an active date filter.
+  fallback preference refreshes an active date filter. The custom date dialog's
+  hint describes this same effective display date rather than the stored date.
 - **Adjust Date and Time** and the custom date filter accept typed dates as
   `DD/MM/YYYY` in addition to the calendars. `DateText` in
   `src/SearchQuery.vala` (pure logic, unit tested) accepts padded or unpadded

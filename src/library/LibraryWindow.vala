@@ -1215,13 +1215,26 @@ public class LibraryWindow : AppWindow {
     
     private void dispatch_import_jobs(GLib.SList<string> uris, string job_name, bool copy_to_library) {
         if (AppDirs.get_import_dir().get_path() == Environment.get_home_dir() && notify_library_is_home_dir) {
-            Gtk.ResponseType response = AppWindow.affirm_cancel_question(
-                _("Shotbetter is configured to import photos to your home directory.\n" + 
-                "We recommend changing this in <span weight=\"bold\">Edit %s Preferences</span>.\n" + 
-                "Do you want to continue importing photos?").printf("▸"),
-                _("_Import"), _("Library Location"), AppWindow.get_instance());
+            string message = _("Shotbetter is configured to import photos to your home directory.\n" +
+                "We recommend changing this in <span weight=\"bold\">Edit %s Preferences</span>.\n" +
+                "Do you want to continue importing photos?").printf("▸");
+            Gtk.MessageDialog dialog = new Gtk.MessageDialog.with_markup(AppWindow.get_instance(),
+                Gtk.DialogFlags.MODAL, Gtk.MessageType.QUESTION, Gtk.ButtonsType.NONE, "%s",
+                message);
+            dialog.title = Resources.APP_TITLE;
+            dialog.add_buttons(_("Library Location"), Gtk.ResponseType.NO,
+                _("_Import"), Gtk.ResponseType.YES,
+                _("_Cancel"), Gtk.ResponseType.CANCEL);
+            dialog.set_markup(message);
+            dialog.use_markup = true;
+            int response = dialog.run();
+            dialog.destroy();
             
-            if (response == Gtk.ResponseType.CANCEL)
+            if (response == Gtk.ResponseType.NO) {
+                PreferencesDialog.show();
+                return;
+            }
+            if (response != Gtk.ResponseType.YES)
                 return;
             
             notify_library_is_home_dir = false;

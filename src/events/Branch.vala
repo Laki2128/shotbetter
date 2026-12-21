@@ -521,7 +521,7 @@ public class Events.EventEntry : Sidebar.SimplePageEntry, Sidebar.RenameableEntr
     
     public void rename(string new_name) {
         string? prepped = Event.prep_event_name(new_name);
-        if (prepped != null)
+        if (prepped != null && prepped != event.get_raw_name())
             AppWindow.get_command_manager().execute(new RenameEventCommand(event, prepped));
     }
     
