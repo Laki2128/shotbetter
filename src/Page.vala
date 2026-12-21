@@ -570,6 +570,28 @@ public abstract class Page : Gtk.ScrolledWindow {
     // Adds the top-level File, optional Edit, View and Help menu actions shared
     // by most pages.  Pages that omit Edit or supply a custom View callback can
     // configure the entries without repeating the blocks.
+    // Header bar used by transient pages with a title and a close button.
+    protected static Gtk.HBox build_close_header(string title,
+        out Gtk.Label title_label, out Gtk.Button close_button) {
+        Gtk.HBox header = new Gtk.HBox(false, 10);
+        header.set_border_width(12);
+
+        title_label = new Gtk.Label(title);
+        title_label.set_ellipsize(Pango.EllipsizeMode.END);
+        title_label.set_alignment(0, 0.5f);
+        header.pack_start(title_label, true, true, 0);
+
+        close_button = new Gtk.Button();
+        close_button.set_image(new Gtk.Image.from_stock(Gtk.Stock.CLOSE,
+            Gtk.IconSize.BUTTON));
+        close_button.set_relief(Gtk.ReliefStyle.NONE);
+        close_button.set_tooltip_text(_("Close"));
+        header.pack_end(close_button, false, false, 0);
+        header.show_all();
+
+        return header;
+    }
+
     protected Gtk.ActionEntry[] add_standard_menu_actions(Gtk.ActionEntry[] actions,
         bool include_edit, bool translatable_tooltip,
         Gtk.ActionCallback? view_callback = null) {

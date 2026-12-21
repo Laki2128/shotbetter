@@ -43,21 +43,9 @@ public class Camera.PreviewPage : SinglePhotoPage {
     }
 
     private void build_header(string title) {
-        header = new Gtk.HBox(false, 10);
-        header.set_border_width(12);
-
-        title_label = new Gtk.Label(title);
-        title_label.set_ellipsize(Pango.EllipsizeMode.END);
-        title_label.set_alignment(0, 0.5f);
-        header.pack_start(title_label, true, true, 0);
-
-        Gtk.Button close = new Gtk.Button();
-        close.set_image(new Gtk.Image.from_stock(Gtk.Stock.CLOSE, Gtk.IconSize.BUTTON));
-        close.set_relief(Gtk.ReliefStyle.NONE);
-        close.set_tooltip_text(_("Close"));
+        Gtk.Button close;
+        header = build_close_header(title, out title_label, out close);
         close.clicked.connect(on_close_clicked);
-        header.pack_end(close, false, false, 0);
-        header.show_all();
     }
 
     public override Gtk.Widget? get_page_header() {
