@@ -2153,8 +2153,8 @@ public class PreferencesDialog {
         
         Analysis.FaceIndexer.get_instance().delete_all_face_data();
         face_progress.set_fraction(0.0);
-        face_status.set_text(_("Face data deleted."));
         update_face_controls();
+        face_status.set_text(_("Face data deleted."));
     }
     
     private void on_face_scan_started(int total) {
@@ -2287,8 +2287,8 @@ public class PreferencesDialog {
         
         Analysis.LabelIndexer.get_instance().delete_all_content_data();
         label_progress.set_fraction(0.0);
-        label_status.set_text(_("Content-search data deleted."));
         update_label_controls();
+        label_status.set_text(_("Content-search data deleted."));
     }
     
     private void on_label_scan_started(int total) {
@@ -2490,8 +2490,8 @@ public class PreferencesDialog {
         
         Analysis.OcrIndexer.get_instance().delete_all_ocr_data();
         ocr_progress.set_fraction(0.0);
-        ocr_status.set_text(_("OCR data deleted."));
         update_ocr_controls();
+        ocr_status.set_text(_("OCR data deleted."));
     }
     
     private void on_rescan_ocr_engine() {
@@ -2510,8 +2510,8 @@ public class PreferencesDialog {
         
         indexer.delete_engine_data(engine_key);
         ocr_progress.set_fraction(0.0);
-        ocr_status.set_text(_("Data for the active OCR engine was deleted."));
         update_ocr_controls();
+        ocr_status.set_text(_("Data for the active OCR engine was deleted."));
     }
     
     private void on_ocr_scan_started(int total) {
