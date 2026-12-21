@@ -121,6 +121,18 @@ public abstract class CheckerboardItem : ThumbnailView {
     public const int TRINKET_PADDING = 1;
     
     public const int BRIGHTEN_SHIFT = 0x18;
+
+    // Shared square-tile size for Events, Albums and People directory items.
+    public static int DIRECTORY_ITEM_SCALE {
+        get {
+            return ThumbnailCache.Size.MEDIUM.get_scale()
+                + ((ThumbnailCache.Size.BIG.get_scale()
+                    - ThumbnailCache.Size.MEDIUM.get_scale()) / 2);
+        }
+    }
+
+    public static Scaling DIRECTORY_ITEM_SCALING =
+        Scaling.to_fill_viewport(Dimensions(DIRECTORY_ITEM_SCALE, DIRECTORY_ITEM_SCALE));
     
     public Dimensions requisition = Dimensions();
     public Gdk.Rectangle allocation = Gdk.Rectangle();
@@ -397,6 +409,27 @@ public abstract class CheckerboardItem : ThumbnailView {
             ctx.rectangle(origin.x, origin.y, pixbuf.get_width(), pixbuf.get_height());
             ctx.fill();
         }
+        Gdk.cairo_set_source_pixbuf(ctx, pixbuf, origin.x, origin.y);
+        ctx.paint();
+    }
+
+    // Rounded-corner painting shared by the square Event and Album tile items.
+    protected static void paint_directory_border(Cairo.Context ctx,
+        Dimensions object_dimensions, Gdk.Point object_origin, int border_width) {
+        Dimensions dimensions = get_border_dimensions(object_dimensions, border_width);
+        Gdk.Point origin = get_border_origin(object_origin, border_width);
+
+        draw_rounded_corners_filled(ctx, dimensions, origin, 6.0);
+    }
+
+    protected static void paint_directory_image(Cairo.Context ctx, Gdk.Pixbuf pixbuf,
+        Gdk.Point origin) {
+        Dimensions dimensions = Dimensions.for_pixbuf(pixbuf);
+
+        if (pixbuf.get_has_alpha())
+            draw_rounded_corners_filled(ctx, dimensions, origin, 6.0);
+
+        context_rounded_corners(ctx, dimensions, origin, 6.0);
         Gdk.cairo_set_source_pixbuf(ctx, pixbuf, origin.x, origin.y);
         ctx.paint();
     }

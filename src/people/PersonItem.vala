@@ -22,11 +22,7 @@ namespace People {
  */
 public class PersonItem : CheckerboardItem {
     private static int CROPPED_SCALE {
-        get {
-            return ThumbnailCache.Size.MEDIUM.get_scale()
-                + ((ThumbnailCache.Size.BIG.get_scale()
-                    - ThumbnailCache.Size.MEDIUM.get_scale()) / 2);
-        }
+        get { return CheckerboardItem.DIRECTORY_ITEM_SCALE; }
     }
     
     public PersonRow person;

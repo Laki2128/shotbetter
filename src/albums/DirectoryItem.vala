@@ -17,14 +17,13 @@
 
 public class Albums.DirectoryItem : CheckerboardItem {
     private static int CROPPED_SCALE {
-        get {
-            return ThumbnailCache.Size.MEDIUM.get_scale()
-                + ((ThumbnailCache.Size.BIG.get_scale() - ThumbnailCache.Size.MEDIUM.get_scale()) / 2);
-        }
+        get { return CheckerboardItem.DIRECTORY_ITEM_SCALE; }
     }
 
-    public static Scaling squared_scaling = Scaling.to_fill_viewport(Dimensions(CROPPED_SCALE,
-        CROPPED_SCALE));
+    private static Scaling squared_scaling {
+        get { return CheckerboardItem.DIRECTORY_ITEM_SCALING; }
+    }
+
 
     public Album album;
 
@@ -162,21 +161,11 @@ public class Albums.DirectoryItem : CheckerboardItem {
 
     protected override void paint_border(Cairo.Context ctx, Dimensions object_dimensions,
         Gdk.Point object_origin, int border_width) {
-        Dimensions dimensions = get_border_dimensions(object_dimensions, border_width);
-        Gdk.Point origin = get_border_origin(object_origin, border_width);
-
-        draw_rounded_corners_filled(ctx, dimensions, origin, 6.0);
+        paint_directory_border(ctx, object_dimensions, object_origin, border_width);
     }
 
     protected override void paint_image(Cairo.Context ctx, Gdk.Pixbuf pixbuf,
         Gdk.Point origin) {
-        Dimensions dimensions = Dimensions.for_pixbuf(pixbuf);
-
-        if (pixbuf.get_has_alpha())
-            draw_rounded_corners_filled(ctx, dimensions, origin, 6.0);
-
-        context_rounded_corners(ctx, dimensions, origin, 6.0);
-        Gdk.cairo_set_source_pixbuf(ctx, pixbuf, origin.x, origin.y);
-        ctx.paint();
+        paint_directory_image(ctx, pixbuf, origin);
     }
 }
