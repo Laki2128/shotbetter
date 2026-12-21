@@ -26,7 +26,6 @@ UNIT_DIR := analysis
 # NOTE: Do *not* include the unit's master file, i.e. UNIT_NAME.vala.
 UNIT_FILES := \
 	FaceIndexer.vala \
-	FaceClusterer.vala \
 	GenerationTracker.vala \
 	ImportGate.vala \
 	LabelIndexer.vala \

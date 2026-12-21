@@ -119,8 +119,8 @@
 - Clustering runs as a background job after `FaceIndexer.finished` and is
   applied on the GTK loop. Set `SHOTBETTER_DEBUG_PEOPLE=1` to log people count,
   assigned/unassigned faces and the three lowest-similarity members per person.
-  `FaceTable`/`PersonTable` legacy methods and `FaceClusterer` remain for old
-  code paths but the new pipeline does not call the legacy clusterer.
+  `FaceTable`/`PersonTable` legacy methods remain for old code paths, but the
+  legacy `FaceClusterer` has been removed.
 - `src/people/Branch.vala` supplies the **People** sidebar entry. LibraryWindow
   grafts it only while an enabled analyzer supplies `FACES`, and prunes it when
   the provider is disabled. The root entry opens `DirectoryPage`.

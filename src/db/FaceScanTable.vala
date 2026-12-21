@@ -15,12 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-public class FaceScanRow : Object {
-    public int64 photo_id = 0;
-    public string model_id = "";
-    public time_t scanned_at = 0;
-}
-
 /**
  * Records which photos have been analysed by which face model.
  *
