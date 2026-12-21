@@ -460,6 +460,14 @@ repository only contains the host side and the SDK.  In short:
   libgee 0.8 APIs that are not in the bundled vapi files.
 - Prefer focused changes over refactors. Do not delete or rewrite unrelated
   uncommitted user work.
+- Keep the codebase lean. Prefer changing or deleting existing code over
+  adding new code: reuse existing helpers, fix the root cause instead of
+  layering a workaround, and avoid speculative abstractions or duplicate
+  code paths. When a bug fix or behaviour change without a new feature is
+  net-positive in lines, look first for code that can be simplified,
+  replaced or made obsolete. Do not remove working code purely to reduce
+  line count or sacrifice readability; tests and genuinely required new
+  code are fine.
 - For non-destructive edits, add `Alteration` entries and commands rather than
   modifying original files.
 
