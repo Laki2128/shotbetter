@@ -243,8 +243,11 @@ entry units.
   GdkPixbuf loader is installed. Keep this runtime check when adding formats so
   import does not claim support for files it cannot decode.
 - New formats use the shared `GdkReader` and `GdkSniffer` classes in
-  `src/photos/`. A sniffer must reject files quickly using its magic bytes,
-  then let `GdkSniffer` fill in dimensions, metadata and the pixbuf format.
+  `src/photos/`. Simple GdkPixbuf formats (BMP, GIF, WebP, AVIF, JPEG XL) use
+  `GdkFileFormatDriver` and `GdkFileSniffer` with their format table and magic
+  signature; keep PNG, TIFF, JPEG, HEIF and RAW on their special-case drivers.
+  A sniffer must reject files quickly using its magic bytes, then let
+  `GdkSniffer` fill in dimensions, metadata and the pixbuf format.
 - All format enum values are persisted in the database. Append new values and
   serialization integers; never renumber existing ones. RAW remains value 1
   and is not included in `get_supported()`.
