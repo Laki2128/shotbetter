@@ -36,6 +36,7 @@ UNIT_FILES := \
 	system.vala \
 	KeyValueMap.vala \
 	LogPrivacy.vala \
+	RowSearch.vala \
 	ui.vala
 
 # Any unit this unit relies upon (and should be initialized before it's initialized) should

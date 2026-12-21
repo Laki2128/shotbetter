@@ -182,6 +182,38 @@ public bool query_is_directory_empty(File dir) throws Error {
     return enumerator.next_file(null) == null;
 }
 
+// Removes empty parent directories of file, stopping before root.  The root
+// itself is never deleted.
+public void delete_empty_parent_directories(File file, File root) {
+    if (file == null || root == null)
+        return;
+    if (!file.has_prefix(root) || file.equal(root))
+        return;
+
+    File? parent = file.get_parent();
+    while (parent != null && parent.has_prefix(root) && !parent.equal(root)) {
+        File current = parent;
+        try {
+            if (!query_is_directory_empty(current))
+                break;
+        } catch (Error err) {
+            warning("Unable to query file info for %s: %s", current.get_path(), err.message);
+            break;
+        }
+
+        try {
+            current.delete(null);
+            debug("Deleted empty directory %s", current.get_path());
+        } catch (Error err) {
+            message("Unable to delete empty directory %s: %s", current.get_path(),
+                err.message);
+            break;
+        }
+
+        parent = current.get_parent();
+    }
+}
+
 public string get_display_pathname(File file) {
     // attempt to replace home path with tilde in a user-pleasable way
     string path = file.get_parse_name();

@@ -38,13 +38,6 @@ if ! command -v python3 >/dev/null 2>&1; then
     exit 0
 fi
 
-# Unique.App is session-wide, not per --datadir, so a running copy would make
-# this test a no-op.
-if pgrep -x shotbetter >/dev/null 2>&1; then
-    echo "skip: Shotbetter is already running" >&2
-    exit 0
-fi
-
 if [ -z "${DISPLAY:-}" ]; then
     if command -v xvfb-run >/dev/null 2>&1; then
         exec xvfb-run -a "$0" "$@"

@@ -190,6 +190,33 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling row search tests with $("$VALAC" --version | awk '{print $2}') ..."
+ROW_SEARCH_LOG="$BUILD_DIR/row-search-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    -o "$BUILD_DIR/row-search-test" \
+    "$ROOT/tests/row-search-test.vala" \
+    "$ROOT/src/util/RowSearch.vala" >"$ROW_SEARCH_LOG" 2>&1; then
+    cat "$ROW_SEARCH_LOG" >&2
+    echo "Row search test compilation failed." >&2
+    exit 1
+fi
+
+echo "Compiling file hygiene tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
+FILE_HYGIENE_LOG="$BUILD_DIR/file-hygiene-compile.log"
+if ! "$VALAC" \
+    --pkg gio-2.0 \
+    --pkg "$GEE_PKG" \
+    $GEE_DEFINE \
+    -o "$BUILD_DIR/file-hygiene-test" \
+    "$ROOT/tests/file-hygiene-test.vala" \
+    "$ROOT/src/util/file.vala" \
+    "$ROOT/src/util/string.vala" >"$FILE_HYGIENE_LOG" 2>&1; then
+    cat "$FILE_HYGIENE_LOG" >&2
+    echo "File hygiene test compilation failed." >&2
+    exit 1
+fi
+
 echo "Compiling search query tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
 SEARCH_QUERY_LOG="$BUILD_DIR/search-query-compile.log"
 if ! "$VALAC" \
@@ -225,4 +252,6 @@ run_test "$BUILD_DIR/geo-coords-test"
 run_test "$BUILD_DIR/log-privacy-test"
 run_test "$BUILD_DIR/crash-report-test"
 run_test "$BUILD_DIR/video-metadata-test"
+run_test "$BUILD_DIR/row-search-test"
+run_test "$BUILD_DIR/file-hygiene-test"
 run_test "$BUILD_DIR/search-query-test"

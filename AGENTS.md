@@ -197,9 +197,10 @@ Screenshots use ImageMagick's `import` (or `scrot`) with `DISPLAY=:2`.
   use `Xvfb`/`xvfb-run` only when no real display is available.
 - Keep every command on the nested display. Never run XTEST against the user's
   real `DISPLAY`; that moves their pointer and can click their windows.
-- Shotbetter is single-instance (`Unique.App` is session-wide). Close the
-  normal app first, or run the nested instance in an isolated session if it
-  refuses to start.
+- Shotbetter takes a per-data-directory instance lock (`<datadir>/shotbetter.lock`
+  with `flock`), so a nested instance using its own `--datadir` can run beside
+  a normal app. There is currently no cross-process activation or camera-mount
+  forwarding; a second instance against the same data directory exits.
 - Tear down the app and Xephyr when done. Remove a stale `/tmp/.X2-lock` only
   after confirming that no Xephyr process is using it.
 

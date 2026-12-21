@@ -632,6 +632,8 @@ public class CheckerboardLayout : Gtk.DrawingArea {
     private ViewCollection view;
     private string page_name = "";
     private LayoutRow[] item_rows = null;
+    private int[] row_search_tops = null;
+    private int[] row_search_heights = null;
     private Gee.HashSet<CheckerboardItem> exposed_items = new Gee.HashSet<CheckerboardItem>();
     private Gtk.Adjustment hadjustment = null;
     private Gtk.Adjustment vadjustment = null;
@@ -836,6 +838,8 @@ public class CheckerboardLayout : Gtk.DrawingArea {
         // release spatial data structure ... contents_altered means a reflow is required, and since
         // items may be removed, this ensures we're not holding the ref on a removed view
         item_rows = null;
+        row_search_tops = null;
+        row_search_heights = null;
         
         need_reflow("on_contents_altered");
     }
@@ -936,38 +940,19 @@ public class CheckerboardLayout : Gtk.DrawingArea {
     }
     
     public CheckerboardItem? get_item_at_pixel(double xd, double yd) {
-        if (message != null || item_rows == null)
+        if (message != null || item_rows == null || item_rows.length == 0
+            || row_search_tops == null || row_search_heights == null)
             return null;
             
         int x = (int) xd;
         int y = (int) yd;
         
         // binary search the rows for the one in range of the pixel
-        LayoutRow in_range = null;
-        int min = 0;
-        int max = item_rows.length;
-        for(;;) {
-            int mid = min + ((max - min) / 2);
-            LayoutRow row = item_rows[mid];
-            
-            if (row == null || y < row.y) {
-                // undershot
-                // row == null happens when there is an exact number of elements to fill the last row
-                max = mid - 1;
-            } else if (y > (row.y + row.height)) {
-                // undershot
-                min = mid + 1;
-            } else {
-                // bingo
-                in_range = row;
-                
-                break;
-            }
-            
-            if (min > max)
-                break;
-        }
+        int row_index = RowSearch.find_row(y, row_search_tops, row_search_heights);
+        if (row_index < 0 || row_index >= item_rows.length)
+            return null;
         
+        LayoutRow in_range = item_rows[row_index];
         if (in_range == null)
             return null;
         
@@ -1250,6 +1235,8 @@ public class CheckerboardLayout : Gtk.DrawingArea {
         if (total_items == 0) {
             set_size_request(allocation.width, 0);
             item_rows = new LayoutRow[0];
+            row_search_tops = new int[0];
+            row_search_heights = new int[0];
 
             return;
         }
@@ -1264,6 +1251,8 @@ public class CheckerboardLayout : Gtk.DrawingArea {
         
         // clear the rows data structure, as the reflow will completely rearrange it
         item_rows = null;
+        row_search_tops = null;
+        row_search_heights = null;
         
         // Step 1: Determine the widest row in the layout, and from it the number of columns.
         // If owner supplies an image scaling for all items in the layout, then this can be
@@ -1516,6 +1505,19 @@ public class CheckerboardLayout : Gtk.DrawingArea {
         if (current_row != null)
             item_rows[row] = current_row;
         
+        row_search_tops = new int[item_rows.length];
+        row_search_heights = new int[item_rows.length];
+        for (int index = 0; index < item_rows.length; index++) {
+            LayoutRow? search_row = item_rows[index];
+            if (search_row == null) {
+                row_search_tops[index] = 0;
+                row_search_heights[index] = -1;
+            } else {
+                row_search_tops[index] = search_row.y;
+                row_search_heights[index] = search_row.height;
+            }
+        }
+
         // save dimensions of checkerboard
         columns = max_cols;
         rows = row + 1;

@@ -144,33 +144,10 @@ public abstract class MediaSource : ThumbnailSource, Indexable {
         }
         
         // remove empty directories corresponding to imported path, but only if file is located
-        // inside the user's Pictures directory
-        if (file.has_prefix(AppDirs.get_import_dir())) {
-            File parent = file;
-            while(!parent.equal(AppDirs.get_import_dir())) {
-                parent = parent.get_parent();
-                if (parent == null)
-                    break;
-                
-                try {
-                    if (!query_is_directory_empty(parent))
-                        break;
-                } catch (Error err) {
-                    warning("Unable to query file info for %s: %s", parent.get_path(), err.message);
-                    
-                    break;
-                }
-                
-                try {
-                    parent.delete(null);
-                    debug("Deleted empty directory %s", parent.get_path());
-                } catch (Error err) {
-                    // again, log error but don't abend
-                    message("Unable to delete empty directory %s: %s", parent.get_path(),
-                        err.message);
-                }
-            }
-        }
+        // inside the user's Pictures directory; never remove the import root itself
+        File import_dir = AppDirs.get_import_dir();
+        if (file.has_prefix(import_dir) && !file.equal(import_dir))
+            delete_empty_parent_directories(file, import_dir);
         
         return ret;
     }

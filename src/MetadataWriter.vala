@@ -599,14 +599,21 @@ public class MetadataWriter : Object {
     private void on_update_completed(BackgroundJob j) {
         CommitJob job = (CommitJob) j;
         
-        if (job.err != null)
-            warning("Unable to update metadata for %s: %s", job.photo.to_string(), job.err.message);
-        else
-            message("Completed writing metadata for %s", job.photo.to_string());
-        
         bool removed = pending.unset(job.photo);
         assert(removed);
         
+        if (job.err != null) {
+            // Leave the reimport state untouched and keep the metadata dirty so a
+            // later rescan/retry can try again instead of silently losing the edit.
+            warning("Unable to update metadata for %s: %s (leaving dirty)",
+                job.photo.to_string(), job.err.message);
+            count_completed_work(1, true);
+
+            return;
+        }
+
+        message("Completed writing metadata for %s", job.photo.to_string());
+
         // since there's potentially multiple state-change operations here, use the transaction
         // controller
         LibraryPhoto.global.transaction_controller.begin();

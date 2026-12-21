@@ -1,44 +1,3 @@
-
-// Minimal libunique compatibility shim (libunique is no longer available).
-namespace Unique {
-    public enum Response {
-        OK,
-        PASSTHROUGH
-    }
-
-    public enum Command {
-        ACTIVATE
-    }
-
-    public class MessageData : GLib.Object {
-        private string text = "";
-
-        public void set_text(string text, int length) {
-            this.text = text;
-        }
-
-        public string get_text() {
-            return text;
-        }
-    }
-
-    public class App : GLib.Object {
-        public signal Response message_received(int command, MessageData data, uint timestamp);
-
-        private bool running = false;
-        public bool is_running { get { return running; } }
-
-        public App(string name, string? data) {
-        }
-
-        public void add_command(string name, int command) {
-        }
-
-        public void send_message(int command, MessageData? data) {
-        }
-    }
-}
-
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright 2009-2011 Yorba Foundation
  *
@@ -56,36 +15,8 @@ namespace Unique {
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-enum ShotbetterCommand {
-    // user-defined commands must be positive ints
-    MOUNTED_CAMERA = 1
-}
-
-Unique.Response on_shotbetter_message(Unique.App shotbetter, int command, Unique.MessageData data, 
-    uint timestamp) {
-    Unique.Response response = Unique.Response.OK;
-    
-    switch (command) {
-        case ShotbetterCommand.MOUNTED_CAMERA:
-            LibraryWindow.get_app().mounted_camera_shell_notification(data.get_text(), false);
-        break;
-        
-        case Unique.Command.ACTIVATE:
-            LibraryWindow.get_app().present_with_time(timestamp);
-        break;
-        
-        default:
-            // should be Unique.Response.PASSTHROUGH, but value isn't bound in vapi
-            response = (Unique.Response) 4;
-        break;
-    }
-    
-    return response;
-}
-
 private Timer startup_timer = null;
 private double startup_stage_mark = 0.0;
-private bool was_already_running = false;
 
 // Logs the time spent since the previous startup stage.  The helper is silent
 // unless SHOTBETTER_DEBUG is set, so normal runs pay only a getenv call.
@@ -98,35 +29,15 @@ void log_startup_stage(string stage) {
     startup_stage_mark = elapsed;
 }
 
-void library_exec(string[] mounts) {
+// Returns true when this process acquired the library instance lock (and is
+// therefore allowed to run exit cleanup such as the database backup).
+bool library_exec(string[] mounts) {
     // Only one library instance may run at a time.  Two instances sharing the
     // same database and thumbnail cache can corrupt both.
     File instance_lock = AppDirs.get_data_dir().get_child("shotbetter.lock");
     if (!shotbetter_acquire_instance_lock(instance_lock.get_path())) {
         stderr.printf(_("Shotbetter is already running.\n"));
-        return;
-    }
-
-    // the library is single-instance; editing windows are one-process-per
-    Unique.App shotbetter = new Unique.App("org.laki.shotbetter", null);
-    shotbetter.add_command("MOUNTED_CAMERA", (int) ShotbetterCommand.MOUNTED_CAMERA);
-    shotbetter.message_received.connect(on_shotbetter_message);
-
-    was_already_running = shotbetter.is_running;
-    
-    if (shotbetter.is_running) {
-        // send attached cameras & activate the window
-        foreach (string mount in mounts) {
-            Unique.MessageData data = new Unique.MessageData();
-            data.set_text(mount, -1);
-            
-            shotbetter.send_message((int) ShotbetterCommand.MOUNTED_CAMERA, data);
-        }
-        
-        shotbetter.send_message((int) Unique.Command.ACTIVATE, null);
-        
-        // notified running app; this one exits
-        return;
+        return false;
     }
     
     // Apply a restore that was staged from the UI on the previous run.  This
@@ -144,7 +55,7 @@ void library_exec(string[] mounts) {
     } catch (Error err) {
         AppWindow.panic(err.message);
         
-        return;
+        return true;
     }
     log_startup_stage("Library.app_init");
     
@@ -191,7 +102,7 @@ void library_exec(string[] mounts) {
         
         DatabaseTable.terminate();
         
-        return;
+        return true;
     }
     log_startup_stage("verify database");
 
@@ -336,6 +247,8 @@ void library_exec(string[] mounts) {
     Video.terminate();
 
     Library.app_terminate();
+
+    return true;
 }
 
 private bool do_system_pictures_import = false;
@@ -549,8 +462,9 @@ void main(string[] args) {
     // since it's possible for a mount name to be passed that's not supported (and hence an empty
     // mount list), or for nothing to be on the command-line at all, only go to direct editing if a
     // filename is spec'd
+    bool primary_library_instance = false;
     if (is_string_empty(filename))
-        library_exec(mounts);
+        primary_library_instance = library_exec(mounts);
     else
         editing_exec(filename);
 
@@ -564,8 +478,8 @@ void main(string[] args) {
 
     // Back up db on successful run so we have something to roll back to if
     // it gets corrupted in the next session.  Don't do this if another shotbetter
-    // is open or if we're in direct mode.
-    if (is_string_empty(filename) && !was_already_running) {
+    // holds the instance lock or if we're in direct mode.
+    if (is_string_empty(filename) && primary_library_instance) {
         File db_file = AppDirs.get_data_subdir("data").get_child("photo.db");
         if (db_file.query_exists(null)) {
             File backup_file = File.new_for_path(db_file.get_path() + ".bak");
