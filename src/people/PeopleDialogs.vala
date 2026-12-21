@@ -78,15 +78,20 @@ public class Ui : Object {
         return scaled_circular(pixbuf, size);
     }
 
+    public delegate void FaceImageLoaded();
+
     /**
      * Shows a cached face immediately, otherwise a placeholder followed by the
      * asynchronously generated crop.  Dialogs can keep running their GTK loop
      * while the crop is generated on a worker.
      */
     public static void load_face_image(Gtk.Image image, int64 person_id,
-        FaceDetectionRow? face, int size, Cancellable? cancellable = null) {
+        FaceDetectionRow? face, int size, Cancellable? cancellable = null,
+        FaceImageLoaded? on_loaded = null) {
         if (face == null) {
             image.set_from_pixbuf(face_placeholder(size));
+            if (on_loaded != null)
+                on_loaded();
             return;
         }
 
@@ -96,6 +101,8 @@ public class Ui : Object {
             Gdk.Pixbuf? circular = scaled_circular(cached, size);
             if (circular != null) {
                 image.set_from_pixbuf(circular);
+                if (on_loaded != null)
+                    on_loaded();
                 return;
             }
         }
@@ -111,6 +118,8 @@ public class Ui : Object {
                 ? scaled_circular(pixbuf, size) : face_placeholder(size);
             if (circular != null)
                 image.set_from_pixbuf(circular);
+            if (on_loaded != null)
+                on_loaded();
         }, cancellable);
     }
 }
@@ -213,10 +222,37 @@ public class SuggestionReviewDialog : Object {
             if (image_cancellable != null)
                 image_cancellable.cancel();
             image_cancellable = new Cancellable();
+            Gtk.Widget? no_button = dialog.get_widget_for_response(
+                Gtk.ResponseType.NO);
+            Gtk.Widget? skip_button = dialog.get_widget_for_response(
+                Gtk.ResponseType.APPLY);
+            Gtk.Widget? yes_button = dialog.get_widget_for_response(
+                Gtk.ResponseType.YES);
+            if (no_button != null)
+                no_button.set_sensitive(false);
+            if (skip_button != null)
+                skip_button.set_sensitive(false);
+            if (yes_button != null)
+                yes_button.set_sensitive(false);
+            Cancellable current_cancellable = image_cancellable;
+            int loaded = 0;
+            Ui.FaceImageLoaded image_loaded = () => {
+                if (current_cancellable.is_cancelled())
+                    return;
+                loaded++;
+                if (loaded < 2)
+                    return;
+                if (no_button != null)
+                    no_button.set_sensitive(true);
+                if (skip_button != null)
+                    skip_button.set_sensitive(true);
+                if (yes_button != null)
+                    yes_button.set_sensitive(true);
+            };
             Ui.load_face_image(candidate_image, person_id, candidate, 128,
-                image_cancellable);
+                image_cancellable, image_loaded);
             Ui.load_face_image(person_image, person_id, cover_face, 128,
-                image_cancellable);
+                image_cancellable, image_loaded);
             question.set_markup("<b>%s</b>".printf(guarded_markup_escape_text(
                 _("Is this the same person?"))));
             dialog.show_all();
@@ -352,13 +388,19 @@ public class FaceActionDialog : Object {
             Gtk.Label or_label = new Gtk.Label(_("or new person:"));
             assign_row.pack_start(or_label, false, false, 0);
             new_name_entry = new Gtk.Entry();
-            new_name_entry.activate.connect(() => {
-                dialog.response(RESPONSE_CREATE);
-            });
             assign_row.pack_start(new_name_entry, true, true, 0);
             Gtk.Button create_button = new Gtk.Button.with_label(_("Create"));
+            create_button.set_sensitive(false);
+            new_name_entry.changed.connect(() => {
+                create_button.set_sensitive(new_name_entry.get_text().strip() != "");
+            });
+            new_name_entry.activate.connect(() => {
+                if (new_name_entry.get_text().strip() != "")
+                    dialog.response(RESPONSE_CREATE);
+            });
             create_button.clicked.connect(() => {
-                dialog.response(RESPONSE_CREATE);
+                if (new_name_entry.get_text().strip() != "")
+                    dialog.response(RESPONSE_CREATE);
             });
             assign_row.pack_start(create_button, false, false, 0);
             content.pack_start(assign_row, false, false, 0);
@@ -475,8 +517,15 @@ public class KeyPhotoDialog : Object {
         content.pack_start(label, false, false, 0);
         
         combo = new Gtk.ComboBox.text();
-        foreach (FaceDetectionRow face in
-            FaceDetectionTable.get_instance().get_available_for_person(person_id)) {
+        PersonRow? person = PersonTable.get_instance().get_person(person_id);
+        Gee.ArrayList<FaceDetectionRow> available =
+            FaceDetectionTable.get_instance().get_available_for_person(person_id);
+        if (person != null) {
+            // Current key face first, then the same quality ordering used by
+            // the person header and overview tiles.
+            available = FaceDetectionTable.order_cover_candidates(person, available);
+        }
+        foreach (FaceDetectionRow face in available) {
             LibraryPhoto? photo = LibraryPhoto.global.fetch(PhotoID(face.photo_id));
             if (photo == null || photo.is_trashed() || photo.is_offline()
                 || photo.get_file_format() == PhotoFileFormat.RAW) {
@@ -498,7 +547,9 @@ public class KeyPhotoDialog : Object {
     public int64? execute() {
         if (faces.size == 0) {
             dialog.destroy();
-            
+            AppWindow.error_message(
+                _("This person has no available photos to choose a key photo from."));
+
             return null;
         }
         

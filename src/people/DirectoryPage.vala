@@ -98,6 +98,9 @@ public class DirectoryPage : CheckerboardPage {
         Analysis.FaceIndexer.get_instance().progress.connect(on_scan_progress);
         Analysis.FaceIndexer.get_instance().finished.connect(on_scan_finished);
         Analysis.FaceIndexer.get_instance().paused_changed.connect(on_scan_paused);
+        Config.get_instance().bool_changed.connect(on_config_bool_changed);
+        Config.get_instance().int_changed.connect(on_config_int_changed);
+        Config.get_instance().double_changed.connect(on_config_double_changed);
         signals_connected = true;
         
         update_scan_ui();
@@ -143,7 +146,26 @@ public class DirectoryPage : CheckerboardPage {
         Analysis.FaceIndexer.get_instance().progress.disconnect(on_scan_progress);
         Analysis.FaceIndexer.get_instance().finished.disconnect(on_scan_finished);
         Analysis.FaceIndexer.get_instance().paused_changed.disconnect(on_scan_paused);
+        Config.get_instance().bool_changed.disconnect(on_config_bool_changed);
+        Config.get_instance().int_changed.disconnect(on_config_int_changed);
+        Config.get_instance().double_changed.disconnect(on_config_double_changed);
         signals_connected = false;
+    }
+
+    private void on_config_bool_changed(string path, bool value) {
+        if (path.has_prefix("/apps/shotbetter/people/"))
+            schedule_reload("people setting changed");
+    }
+
+    private void on_config_int_changed(string path, int value) {
+        if (path.has_prefix("/apps/shotbetter/people/")
+            || path == Config.STRING_BLOCKED_FOLDERS)
+            schedule_reload("people setting changed");
+    }
+
+    private void on_config_double_changed(string path, double value) {
+        if (path.has_prefix("/apps/shotbetter/people/"))
+            schedule_reload("people setting changed");
     }
     
     private void setup_drag_merge() {
@@ -933,7 +955,13 @@ public class DirectoryPage : CheckerboardPage {
                 if (cached_face_count == null)
                     cached_face_count = FaceDetectionTable.get_instance().count();
                 int face_count = (cached_face_count != null) ? cached_face_count : 0;
-                if (face_count > 0) {
+                bool has_hidden_people =
+                    PersonTable.get_instance().get_people(false).size == 0
+                    && PersonTable.get_instance().get_people(true).size > 0;
+                if (face_count > 0 && has_hidden_people) {
+                    set_empty_message(_("People are hidden"),
+                        _("All people are hidden.  Use Show Hidden in the search bar to include them."));
+                } else if (face_count > 0) {
                     set_empty_message(_("Faces detected"),
                         _("People will appear once detected faces are grouped."));
                 } else {

@@ -31,6 +31,14 @@ private class FacePair : Object {
     }
 }
 
+private class RemovedFaceState : Object {
+    public int64 face_id;
+    public int64 old_person_id = -1;
+    public FaceState old_state = FaceState.AUTO;
+    public int64 old_suggestion_id = -1;
+    public double old_suggestion_score = 0.0;
+}
+
 public abstract class PeopleCommand : Command {
     protected PeopleCommand(string name, string explanation) {
         base (name, explanation);
@@ -220,33 +228,56 @@ public class MergePeopleCommand : PeopleCommand {
 }
 
 public class RemoveFaceFromPersonCommand : PeopleCommand {
-    private int64 face_id;
+    private Gee.ArrayList<int64?> face_ids = new Gee.ArrayList<int64?>();
+    private Gee.ArrayList<RemovedFaceState> removed_faces =
+        new Gee.ArrayList<RemovedFaceState>();
     private int64 person_id;
-    private int64 old_person_id;
-    private FaceState old_state;
-    private int64 old_suggestion_id;
-    private double old_suggestion_score;
     private Gee.ArrayList<int64?> person_face_ids = new Gee.ArrayList<int64?>();
     private Gee.ArrayList<FacePair> added_not_same = new Gee.ArrayList<FacePair>();
     private Gee.ArrayList<FacePair> removed_same = new Gee.ArrayList<FacePair>();
     
     public RemoveFaceFromPersonCommand(int64 face_id, int64 person_id) {
         base (_("Remove Face From Person"), _("Mark a face as not this person"));
-        
-        this.face_id = face_id;
+
+        init(face_id, person_id);
+    }
+
+    public RemoveFaceFromPersonCommand.for_faces(int64[] faces, int64 person_id) {
+        base (_("Remove Face From Person"), _("Mark faces as not this person"));
+
+        init_many(person_id, faces);
+    }
+
+    private void init(int64 face_id, int64 person_id) {
+        init_many(person_id, new int64[] { face_id });
+    }
+
+    private void init_many(int64 person_id, int64[] faces) {
         this.person_id = person_id;
-        
+        Gee.HashSet<int64?> removed_ids = new Gee.HashSet<int64?>(
+            Int64Keys.hash, Int64Keys.equal);
+        foreach (int64 face_id in faces) {
+            if (removed_ids.contains(face_id))
+                continue;
+            FaceDetectionRow? face =
+                FaceDetectionTable.get_instance().get(face_id);
+            if (face == null)
+                continue;
+            removed_ids.add(face_id);
+            face_ids.add(face_id);
+            RemovedFaceState state = new RemovedFaceState();
+            state.face_id = face_id;
+            state.old_person_id = face.person_id;
+            state.old_state = face.state;
+            state.old_suggestion_id = face.suggested_person_id;
+            state.old_suggestion_score = face.suggestion_score;
+            removed_faces.add(state);
+        }
+
         foreach (FaceDetectionRow face in
             FaceDetectionTable.get_instance().get_for_person(person_id)) {
-            if (face.id != face_id)
+            if (!removed_ids.contains(face.id))
                 person_face_ids.add(face.id);
-            
-            if (face.id == face_id) {
-                old_person_id = face.person_id;
-                old_state = face.state;
-                old_suggestion_id = face.suggested_person_id;
-                old_suggestion_score = face.suggestion_score;
-            }
         }
     }
     
@@ -254,24 +285,29 @@ public class RemoveFaceFromPersonCommand : PeopleCommand {
         begin();
         bool success = false;
         try {
-            FaceDetectionTable.get_instance().set_person(face_id, -1,
-                FaceState.AUTO);
-            
-            foreach (int64? other_id in person_face_ids) {
-                if (other_id == null)
-                    continue;
-                
-                int64 person_face_id = (int64) other_id;
-                if (FaceConstraintTable.get_instance().has(face_id, person_face_id,
-                    FaceConstraintKind.SAME_PERSON)) {
-                    FaceConstraintTable.get_instance().remove(face_id, person_face_id,
-                        FaceConstraintKind.SAME_PERSON);
-                    removed_same.add(new FacePair(face_id, person_face_id));
-                }
-                
-                if (FaceConstraintTable.get_instance().add(face_id, person_face_id,
-                    FaceConstraintKind.NOT_SAME_PERSON)) {
-                    added_not_same.add(new FacePair(face_id, person_face_id));
+            foreach (RemovedFaceState state in removed_faces)
+                FaceDetectionTable.get_instance().set_person(state.face_id, -1,
+                    FaceState.AUTO);
+
+            foreach (RemovedFaceState state in removed_faces) {
+                foreach (int64? other_id in person_face_ids) {
+                    if (other_id == null)
+                        continue;
+
+                    int64 person_face_id = (int64) other_id;
+                    if (FaceConstraintTable.get_instance().has(state.face_id,
+                        person_face_id, FaceConstraintKind.SAME_PERSON)) {
+                        FaceConstraintTable.get_instance().remove(state.face_id,
+                            person_face_id, FaceConstraintKind.SAME_PERSON);
+                        removed_same.add(new FacePair(state.face_id,
+                            person_face_id));
+                    }
+
+                    if (FaceConstraintTable.get_instance().add(state.face_id,
+                        person_face_id, FaceConstraintKind.NOT_SAME_PERSON)) {
+                        added_not_same.add(new FacePair(state.face_id,
+                            person_face_id));
+                    }
                 }
             }
             
@@ -295,11 +331,13 @@ public class RemoveFaceFromPersonCommand : PeopleCommand {
                 FaceConstraintTable.get_instance().add(pair.a, pair.b,
                     FaceConstraintKind.SAME_PERSON);
             
-            FaceDetectionTable.get_instance().set_person(face_id, person_id,
-                old_state);
-            if (old_suggestion_id >= 0) {
-                FaceDetectionTable.get_instance().set_suggestion(face_id,
-                    old_suggestion_id, old_suggestion_score);
+            foreach (RemovedFaceState state in removed_faces) {
+                FaceDetectionTable.get_instance().set_person(state.face_id,
+                    person_id, state.old_state);
+                if (state.old_suggestion_id >= 0) {
+                    FaceDetectionTable.get_instance().set_suggestion(state.face_id,
+                        state.old_suggestion_id, state.old_suggestion_score);
+                }
             }
             success = true;
         } catch (DatabaseError err) {

@@ -287,6 +287,7 @@ public class LibraryWindow : AppWindow {
         
         CameraTable.get_instance().camera_added.connect(on_camera_added);
         CameraTable.get_instance().initialization_failed.connect(on_camera_table_failed);
+        People.Notifier.get_instance().changed.connect(on_people_changed);
         log_startup_stage("LibraryWindow: ready");
     }
     
@@ -321,6 +322,7 @@ public class LibraryWindow : AppWindow {
         
         CameraTable.get_instance().camera_added.disconnect(on_camera_added);
         CameraTable.get_instance().initialization_failed.disconnect(on_camera_table_failed);
+        People.Notifier.get_instance().changed.disconnect(on_people_changed);
         
         Plugins.Notifier.get_instance().pluggable_activation.disconnect(on_pluggable_activation);
         
@@ -331,6 +333,31 @@ public class LibraryWindow : AppWindow {
         update_plugin_views();
         update_people_branch();
         update_ocr_text_branch();
+    }
+
+    private void on_people_changed() {
+        if (person_pages.size == 0)
+            return;
+
+        Gee.ArrayList<int64?> stale_ids = new Gee.ArrayList<int64?>();
+        foreach (int64? person_id in person_pages.keys) {
+            if (PersonTable.get_instance().get_person(person_id) == null)
+                stale_ids.add(person_id);
+        }
+
+        foreach (int64? person_id in stale_ids) {
+            People.PersonPage? page = person_pages.has_key(person_id)
+                ? person_pages.get(person_id) : null;
+            person_pages.unset(person_id);
+            if (page == null)
+                continue;
+            if (page == get_current_page())
+                switch_to_people();
+            if (page_layouts.has_key(page))
+                remove_from_notebook(page);
+            else
+                page.destroy();
+        }
     }
     
     private void register_sidebar_branch(string key, Sidebar.Branch branch, int position) {

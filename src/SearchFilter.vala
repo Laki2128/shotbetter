@@ -92,6 +92,7 @@ public abstract class SearchViewFilter : ViewFilter {
     // Cached person-name search.  A photo can match any named person in it.
     private string? face_search_word = null;
     private Gee.HashSet<int64?>? face_search_matches = null;
+    private uint64 face_search_generation = 0;
     
     // Content-search matches for the current query.  These are a union with the
     // keyword predicates: a photo may match either source.
@@ -513,8 +514,11 @@ public abstract class SearchViewFilter : ViewFilter {
         if (!(source is LibraryPhoto))
             return false;
         
-        if (face_search_word != word) {
+        uint64 generation = PersonTable.get_instance().get_names_generation();
+        if (face_search_word != word || face_search_matches == null
+            || face_search_generation != generation) {
             face_search_word = word;
+            face_search_generation = generation;
             face_search_matches = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
             foreach (int64 photo_id in PersonTable.get_instance().search_photos(word))
                 face_search_matches.add(photo_id);

@@ -59,6 +59,7 @@ public class PersonTable : DatabaseTable {
     // person/face changes.  See get_names_for_photo().
     private Gee.HashMap<int64?, string>? photo_names_cache = null;
     private bool? has_named_people_cache = null;
+    private uint64 names_generation = 0;
     
     private PersonTable() {
         set_table_name("PersonTable");
@@ -638,6 +639,16 @@ public class PersonTable : DatabaseTable {
     public void invalidate_names_cache() {
         has_named_people_cache = null;
         photo_names_cache = null;
+        names_generation++;
+    }
+
+    /**
+     * Monotonic generation of the person-name caches.  Search filters can
+     * compare it against their cached face-search matches to notice renames,
+     * hides, deletes and reassignments.
+     */
+    public uint64 get_names_generation() {
+        return names_generation;
     }
     
     public int64[] get_face_ids(int64 person_id) {

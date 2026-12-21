@@ -356,6 +356,8 @@ public class FaceIndexer : Object {
         
         try {
             FaceDetectionTable.get_instance().remove_all_face_data();
+            PersonTable.get_instance().invalidate_names_cache();
+            People.Notifier.get_instance().changed();
         } catch (DatabaseError err) {
             warning("Unable to delete face data: %s", err.message);
         }

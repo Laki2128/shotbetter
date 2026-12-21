@@ -158,8 +158,8 @@ public class FaceDetectionTable : DatabaseTable {
     
     public int count_for_photo(PhotoID photo_id) {
         Sqlite.Statement stmt;
-        int res = db.prepare_v2("SELECT COUNT(*) FROM FaceDetectionTable WHERE photo_id=?",
-            -1, out stmt);
+        int res = db.prepare_v2("SELECT COUNT(*) FROM FaceDetectionTable "
+            + "WHERE photo_id=? AND state != 2", -1, out stmt);
         assert(res == Sqlite.OK);
         res = stmt.bind_int64(1, photo_id.id);
         assert(res == Sqlite.OK);
@@ -744,6 +744,7 @@ public class FaceDetectionTable : DatabaseTable {
         delete_table_rows("FaceConstraintTable");
         delete_table_rows("FaceTable");
         delete_table_rows("PersonTable");
+        PersonTable.get_instance().invalidate_names_cache();
     }
     
     private static FaceDetectionRow row_from_statement(Sqlite.Statement stmt) {

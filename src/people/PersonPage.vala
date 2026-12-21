@@ -34,6 +34,8 @@ public class PersonPage : CollectionPage {
     private bool updating_name = false;
     private bool connected = false;
     private bool refresh_scheduled = false;
+    private uint refresh_source_id = 0;
+    private bool page_destroyed = false;
     private int key_face_generation = 0;
     private Cancellable? key_face_cancellable = null;
     private Gee.ArrayList<int64?> loaded_photo_ids = new Gee.ArrayList<int64?>();
@@ -66,6 +68,12 @@ public class PersonPage : CollectionPage {
     }
     
     public override void destroy() {
+        page_destroyed = true;
+        if (refresh_source_id != 0) {
+            Source.remove(refresh_source_id);
+            refresh_source_id = 0;
+        }
+        refresh_scheduled = false;
         disconnect_signals();
         cancel_key_face();
         
@@ -213,27 +221,28 @@ public class PersonPage : CollectionPage {
         LibraryPhoto? photo = selected_photo();
         bool has_face = photo != null && find_face_in_photo(photo) != null;
         set_action_sensitive("RemoveFaceFromPerson", has_face);
-        set_action_sensitive("SetPersonCover", photo != null);
-        set_action_sensitive("NamePerson", true);
-        set_action_sensitive("MergePerson", true);
-        set_action_sensitive("HidePerson", true);
-        set_action_sensitive("DeletePerson", true);
+        set_action_sensitive("SetPersonCover",
+            person != null && person.photo_count > 0);
+        set_action_sensitive("NamePerson", person != null);
+        set_action_sensitive("MergePerson", person != null);
+        set_action_sensitive("HidePerson", person != null);
+        set_action_sensitive("DeletePerson", person != null);
         
         if (not_this_item != null)
             not_this_item.set_sensitive(has_face);
         if (set_key_item != null)
-            set_key_item.set_sensitive(photo != null);
+            set_key_item.set_sensitive(photo != null && has_face);
         
         base.update_actions(selected_count, count);
     }
     
     private void refresh() {
-        PersonRow? person = PersonTable.get_instance().get_person(person_id);
-        if (person == null) {
-            LibraryWindow.get_app().switch_to_people();
-            
+        if (page_destroyed)
             return;
-        }
+
+        PersonRow? person = PersonTable.get_instance().get_person(person_id);
+        if (person == null)
+            return;
         
         string display_name = is_string_empty(person.name) ? _("Person") : person.name;
         set_page_name(display_name);
@@ -587,7 +596,7 @@ public class PersonPage : CollectionPage {
         FaceDetectionRow? best = null;
         foreach (FaceDetectionRow face in
             FaceDetectionTable.get_instance().get_for_photo(photo.get_photo_id())) {
-            if (face.person_id != person_id)
+            if (face.person_id != person_id || face.state == FaceState.REJECTED)
                 continue;
             
             if (best == null || face.quality > best.quality
@@ -597,15 +606,28 @@ public class PersonPage : CollectionPage {
         
         return best;
     }
+
+    private int64[] find_faces_in_photo(LibraryPhoto photo) {
+        int64[] ids = new int64[0];
+        foreach (FaceDetectionRow face in
+            FaceDetectionTable.get_instance().get_for_photo(photo.get_photo_id())) {
+            if (face.person_id == person_id && face.state != FaceState.REJECTED)
+                ids += face.id;
+        }
+
+        return ids;
+    }
     
     private void on_people_changed() {
-        if (refresh_scheduled)
+        if (page_destroyed || refresh_scheduled)
             return;
         
         refresh_scheduled = true;
-        Idle.add(() => {
+        refresh_source_id = Idle.add(() => {
+            refresh_source_id = 0;
             refresh_scheduled = false;
-            refresh();
+            if (!page_destroyed)
+                refresh();
             
             return false;
         });
@@ -673,7 +695,9 @@ public class PersonPage : CollectionPage {
         }
         
         PersonRow? source = PersonTable.get_instance().get_person(source_id);
-        if (source == null || !confirm_merge(source.name, target.name))
+        PersonRow? final_target = PersonTable.get_instance().get_person(merge_target);
+        if (source == null || final_target == null
+            || !confirm_merge(source.name, final_target.name))
             return;
         
         AppWindow.get_command_manager().execute(new MergePeopleCommand(merge_target,
@@ -694,16 +718,7 @@ public class PersonPage : CollectionPage {
         PersonRow? person = PersonTable.get_instance().get_person(person_id);
         if (person == null)
             return;
-        
-        LibraryPhoto? photo = selected_photo();
-        FaceDetectionRow? face = (photo != null) ? find_face_in_photo(photo) : null;
-        if (face != null) {
-            AppWindow.get_command_manager().execute(new SetPersonCoverCommand(person_id,
-                face.id));
-            
-            return;
-        }
-        
+
         KeyPhotoDialog dialog = new KeyPhotoDialog(person_id);
         int64? face_id = dialog.execute();
         if (face_id != null) {
@@ -713,7 +728,16 @@ public class PersonPage : CollectionPage {
     }
     
     private void on_set_cover_from_photo() {
-        on_set_cover();
+        LibraryPhoto? photo = selected_photo();
+        FaceDetectionRow? face = (photo != null) ? find_face_in_photo(photo) : null;
+        if (face == null) {
+            on_set_cover();
+
+            return;
+        }
+
+        AppWindow.get_command_manager().execute(new SetPersonCoverCommand(person_id,
+            face.id));
     }
     
     private void on_remove_face_from_person() {
@@ -721,12 +745,12 @@ public class PersonPage : CollectionPage {
         if (photo == null)
             return;
         
-        FaceDetectionRow? face = find_face_in_photo(photo);
-        if (face == null)
+        int64[] faces = find_faces_in_photo(photo);
+        if (faces.length == 0)
             return;
         
-        AppWindow.get_command_manager().execute(new RemoveFaceFromPersonCommand(face.id,
-            person_id));
+        AppWindow.get_command_manager().execute(
+            new RemoveFaceFromPersonCommand.for_faces(faces, person_id));
     }
     
     private void on_delete_person() {

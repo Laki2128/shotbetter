@@ -24,6 +24,11 @@ private ClusteringCoordinator? coordinator = null;
 private bool faces_finished_connected = false;
 private bool notifier_connected = false;
 private bool photo_signals_connected = false;
+private bool config_connected = false;
+
+// Photos whose keyword cache last included person names.  Kept so deleting
+// all face data (which removes every face row) can still clear stale names.
+private Gee.HashSet<int64?>? people_keyword_photo_ids = null;
 
 
 public class Notifier : Object {
@@ -44,6 +49,10 @@ public class Notifier : Object {
 }
 
 public void init() throws Error {
+    if (people_keyword_photo_ids == null) {
+        people_keyword_photo_ids = new Gee.HashSet<int64?>(Int64Keys.hash,
+            Int64Keys.equal);
+    }
     people_icon = new ThemedIcon("system-users");
     people_open_icon = new ThemedIcon("system-users");
     
@@ -51,6 +60,8 @@ public void init() throws Error {
     faces_finished_connected = true;
     Notifier.get_instance().changed.connect(on_people_changed);
     notifier_connected = true;
+    Config.get_instance().blocked_folders_changed.connect(on_blocked_folders_changed);
+    config_connected = true;
     
     // Settle faces written by an earlier build and print the startup summary.
     Idle.add(() => {
@@ -74,12 +85,20 @@ public void terminate() {
         notifier_connected = false;
     }
 
+    if (config_connected) {
+        Config.get_instance().blocked_folders_changed.disconnect(on_blocked_folders_changed);
+        config_connected = false;
+    }
+
     if (photo_signals_connected && LibraryPhoto.global != null) {
         LibraryPhoto.global.items_altered.disconnect(on_library_photos_altered);
         LibraryPhoto.global.contents_altered.disconnect(on_library_contents_altered);
         photo_signals_connected = false;
     }
     
+    if (people_keyword_photo_ids != null)
+        people_keyword_photo_ids.clear();
+    people_keyword_photo_ids = null;
     coordinator = null;
     people_icon = null;
     people_open_icon = null;
@@ -145,14 +164,30 @@ public void regroup_people() {
     ClusteringCoordinator.get_instance().regroup();
 }
 
+private void on_blocked_folders_changed() {
+    Notifier.get_instance().changed();
+}
+
 private void on_people_changed() {
     // Person names and assignments feed the per-photo search keywords.  Only
     // photos that actually carry a detected face can be affected, so never
-    // walk the whole library here.
+    // walk the whole library here.  Keep the previous set too: after "Delete
+    // All Face Data" the current query is empty, but the old face-bearing
+    // photos still need their cached names cleared.
     PersonTable.get_instance().invalidate_names_cache();
-    Gee.HashSet<int64?> photo_ids =
+    Gee.HashSet<int64?> current_ids =
         PersonTable.get_instance().get_photo_ids_with_faces();
-    if (photo_ids.size == 0)
+    if (people_keyword_photo_ids == null) {
+        people_keyword_photo_ids = new Gee.HashSet<int64?>(Int64Keys.hash,
+            Int64Keys.equal);
+    }
+    Gee.HashSet<int64?> photo_ids = new Gee.HashSet<int64?>(Int64Keys.hash,
+        Int64Keys.equal);
+    photo_ids.add_all(current_ids);
+    photo_ids.add_all(people_keyword_photo_ids);
+    people_keyword_photo_ids.clear();
+    people_keyword_photo_ids.add_all(current_ids);
+    if (photo_ids.size == 0 || LibraryPhoto.global == null)
         return;
 
     // Coalesce keyword alterations into one collection notification instead

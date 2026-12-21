@@ -260,10 +260,14 @@ public class Config {
     public signal void external_app_changed();
     
     public signal void bool_changed(string path, bool value);
+
+    public signal void int_changed(string path, int value);
     
     public signal void string_changed(string path, string value);
     
     public signal void double_changed(string path, double value);
+
+    public signal void blocked_folders_changed();
     
     private Config() {
         client = new SettingsStore();
@@ -363,6 +367,8 @@ public class Config {
     private bool set_int(string path, int value) {
         try {
             client.set_int(path, value);
+
+            int_changed(path, value);
             
             return true;
         } catch (GLib.Error err) {
@@ -685,6 +691,7 @@ public class Config {
         lock (blocked_folder_mutex)
             blocked_folder_cache = paths;
         BlockedFoldersFilter.get_instance().refresh();
+        blocked_folders_changed();
         
         return true;
     }
