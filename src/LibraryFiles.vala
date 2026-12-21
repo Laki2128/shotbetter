@@ -31,9 +31,8 @@ public File? generate_unique_file(string basename, MediaMetadata? metadata, time
         MetadataDateTime? date_time = metadata.get_creation_date_time();
         if (date_time != null)
             timestamp = date_time.get_timestamp();
-        else if (timestamp == 0)
-            timestamp = time_t();
     }
+    timestamp = ImportHygiene.resolve_import_timestamp(timestamp, time_t());
     
     // build a directory tree inside the library
     File dir = AppDirs.get_baked_import_dir(timestamp);

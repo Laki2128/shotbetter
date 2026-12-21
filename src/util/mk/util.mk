@@ -30,6 +30,7 @@ UNIT_FILES := \
 	CrashReporter.vala \
 	Float32Codec.vala \
 	file.vala \
+	ImportHygiene.vala \
 	image.vala \
 	misc.vala \
 	string.vala \

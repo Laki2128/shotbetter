@@ -217,6 +217,18 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling import hygiene tests with $("$VALAC" --version | awk '{print $2}') ..."
+IMPORT_HYGIENE_LOG="$BUILD_DIR/import-hygiene-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    -o "$BUILD_DIR/import-hygiene-test" \
+    "$ROOT/tests/import-hygiene-test.vala" \
+    "$ROOT/src/util/ImportHygiene.vala" >"$IMPORT_HYGIENE_LOG" 2>&1; then
+    cat "$IMPORT_HYGIENE_LOG" >&2
+    echo "Import hygiene test compilation failed." >&2
+    exit 1
+fi
+
 echo "Compiling search query tests with $("$VALAC" --version | awk '{print $2}') ($GEE_PKG) ..."
 SEARCH_QUERY_LOG="$BUILD_DIR/search-query-compile.log"
 if ! "$VALAC" \
@@ -254,4 +266,10 @@ run_test "$BUILD_DIR/crash-report-test"
 run_test "$BUILD_DIR/video-metadata-test"
 run_test "$BUILD_DIR/row-search-test"
 run_test "$BUILD_DIR/file-hygiene-test"
+if [ -n "$RUNTIME_LIBS" ]; then
+    LD_LIBRARY_PATH="$RUNTIME_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+        TZ=America/New_York "$BUILD_DIR/import-hygiene-test"
+else
+    TZ=America/New_York "$BUILD_DIR/import-hygiene-test"
+fi
 run_test "$BUILD_DIR/search-query-test"

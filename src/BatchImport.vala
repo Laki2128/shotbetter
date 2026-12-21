@@ -761,6 +761,21 @@ public class BatchImport : Object {
         process_prepared_files.begin(cluster.list);
     }
     
+    // Resolves the master path for a resurrected duplicate.  Copy imports must
+    // place a fresh copy in the library rather than pointing at the source.
+    private File? get_duplicate_master_file(PreparedFile prepared_file) throws Error {
+        if (!prepared_file.copy_to_library)
+            return prepared_file.file;
+
+        PhotoMetadata? ignored_metadata = null;
+        File? copy = LibraryFiles.duplicate_with_metadata(prepared_file.file, null, true,
+            out ignored_metadata);
+        if (copy == null)
+            throw new FileError.FAILED("Unable to copy duplicate into library");
+
+        return copy;
+    }
+
     // TODO: This logic can be cleaned up.  Attempt to remove all calls to
     // the database, as it's a blocking call (use in-memory lookups whenever possible)
     private async void process_prepared_files(Gee.List<PreparedFile> list) {
@@ -854,39 +869,81 @@ public class BatchImport : Object {
                     ImportResult.PHOTO_EXISTS);
             } else if (Photo.is_duplicate(null, prepared_file.full_md5,
                 prepared_file.file_format)) {
+                // Only a resurrection below attaches an existing photo to this import.
+                photo = null;
+
+
                 if (untrash_duplicates) {
                     // If a file is being linked and has a dupe in the trash, we take it out of the trash
                     // and revert its edits.
-                    photo = LibraryPhoto.global.get_trashed_by_file(prepared_file.file);
+                    LibraryPhoto? trashed = LibraryPhoto.global.get_trashed_by_file(prepared_file.file);
                     
-                    if (photo == null && prepared_file.full_md5 != null)
-                        photo = LibraryPhoto.global.get_trashed_by_md5(prepared_file.full_md5);
+                    if (trashed == null && prepared_file.full_md5 != null)
+                        trashed = LibraryPhoto.global.get_trashed_by_md5(prepared_file.full_md5);
                     
-                    if (photo != null) {
-                        debug("duplicate linked photo found in trash, untrashing and removing transforms");
+                    if (trashed != null) {
+                        File? duplicate_master = null;
+                        try {
+                            duplicate_master = get_duplicate_master_file(prepared_file);
+                        } catch (Error err) {
+                            import_result = new BatchImportResult.from_error(prepared_file.job,
+                                prepared_file.file, prepared_file.file.get_path(),
+                                prepared_file.file.get_path(), err, ImportResult.FILE_ERROR);
+                        }
                         
-                        photo.set_master_file(prepared_file.file);
-                        photo.untrash();
-                        photo.remove_all_transformations();
+                        if (import_result == null) {
+                            if (duplicate_master != null) {
+                                debug("duplicate linked photo found in trash, untrashing and removing transforms");
+
+
+                                photo = trashed;
+                                photo.set_master_file(duplicate_master);
+                                photo.untrash();
+                                photo.remove_all_transformations();
+                            } else {
+                                import_result = new BatchImportResult(prepared_file.job,
+                                    prepared_file.file, prepared_file.file.get_path(),
+                                    prepared_file.file.get_path(), ImportResult.FILE_ERROR);
+                            }
+                        }
                     }
                 }
                 
-                if (photo == null && mark_duplicates_online) {
+                if (import_result == null && photo == null && mark_duplicates_online) {
                     // if a duplicate is found marked offline, make it online
-                    photo = LibraryPhoto.global.get_offline_by_file(prepared_file.file);
+                    LibraryPhoto? offline = LibraryPhoto.global.get_offline_by_file(prepared_file.file);
                     
-                    if (photo == null && prepared_file.full_md5 != null)
-                        photo = LibraryPhoto.global.get_offline_by_md5(prepared_file.full_md5);
+                    if (offline == null && prepared_file.full_md5 != null)
+                        offline = LibraryPhoto.global.get_offline_by_md5(prepared_file.full_md5);
                     
-                    if (photo != null) {
-                        debug("duplicate photo found marked offline, marking online");
+                    if (offline != null) {
+                        File? duplicate_master = null;
+                        try {
+                            duplicate_master = get_duplicate_master_file(prepared_file);
+                        } catch (Error err) {
+                            import_result = new BatchImportResult.from_error(prepared_file.job,
+                                prepared_file.file, prepared_file.file.get_path(),
+                                prepared_file.file.get_path(), err, ImportResult.FILE_ERROR);
+                        }
                         
-                        photo.set_master_file(prepared_file.file);
-                        photo.mark_online();
+                        if (import_result == null) {
+                            if (duplicate_master != null) {
+                                debug("duplicate photo found marked offline, marking online");
+
+
+                                photo = offline;
+                                photo.set_master_file(duplicate_master);
+                                photo.mark_online();
+                            } else {
+                                import_result = new BatchImportResult(prepared_file.job,
+                                    prepared_file.file, prepared_file.file.get_path(),
+                                    prepared_file.file.get_path(), ImportResult.FILE_ERROR);
+                            }
+                        }
                     }
                 }
                 
-                if (photo != null) {
+                if (import_result == null && photo != null) {
                     import_result = new BatchImportResult(prepared_file.job, prepared_file.file,
                         prepared_file.file.get_path(), prepared_file.file.get_path(), 
                         ImportResult.SUCCESS);
@@ -900,15 +957,20 @@ public class BatchImport : Object {
                     continue;
                 }
                 
-                debug("duplicate photo detected, not importing");
-                
-                // Ticket #3163 - display full path, not just folder when
-                // can't import, due to duplicate.
-                //
-                // Instead of using the job's source or destination identifiers, which would be 
-                // directory the image lived in, we now use the exact path to the file.
-                import_result = new BatchImportResult(prepared_file.job, prepared_file.file, 
-                    prepared_file.file.get_path(), prepared_file.file.get_path(), ImportResult.PHOTO_EXISTS); 
+                if (import_result == null) {
+                    debug("duplicate photo detected, not importing");
+
+
+                    // Ticket #3163 - display full path, not just folder when
+                    // can't import, due to duplicate.
+                    //
+                    // Instead of using the job's source or destination identifiers, which would be
+
+                    // directory the image lived in, we now use the exact path to the file.
+                    import_result = new BatchImportResult(prepared_file.job, prepared_file.file,
+
+                        prepared_file.file.get_path(), prepared_file.file.get_path(), ImportResult.PHOTO_EXISTS);
+                }
             }
             
             if (import_result != null) {
@@ -1013,6 +1075,7 @@ public class BatchImport : Object {
         
         ready_database_flush_scheduled = false;
         
+        Gee.ArrayList<CompletedImportObject> staged = new Gee.ArrayList<CompletedImportObject>();
         DatabaseTable.begin_transaction();
         while (ready_database_jobs.size > 0) {
             PreparedFileImportJob job = ready_database_jobs.remove_at(0);
@@ -1031,14 +1094,17 @@ public class BatchImport : Object {
                 report_failure(job.ready.batch_result);
                 file_import_complete();
             } else {
-                ready_thumbnails.add(new CompletedImportObject(source,
+                staged.add(new CompletedImportObject(source,
                     job.ready.get_thumbnails(), job.ready.prepared_file.job,
-                    job.ready.batch_result));
+                    job.ready.batch_result, job.ready.final_file,
+                    job.ready.prepared_file.file));
             }
         }
         
+        bool committed = false;
         try {
             DatabaseTable.commit_transaction();
+            committed = true;
         } catch (DatabaseError err) {
             warning("Unable to commit imported photos: %s", err.message);
             try {
@@ -1048,6 +1114,19 @@ public class BatchImport : Object {
             }
         }
         
+        if (committed) {
+            foreach (CompletedImportObject completed in staged)
+                ready_thumbnails.add(completed);
+        } else {
+            foreach (CompletedImportObject completed in staged) {
+                completed.batch_result.result = ImportResult.DATABASE_ERROR;
+                report_failure(completed.batch_result);
+                completed.delete_import_copy();
+                file_import_complete();
+            }
+        }
+
+
         flush_import_jobs();
     }
     
@@ -1102,7 +1181,9 @@ public class BatchImport : Object {
             else if (completed.source is Video)
                 Video.import_failed(completed.source as Video);
 
+
             report_failure(completed.batch_result);
+            completed.delete_import_copy();
             file_import_complete();
         } else {
             manifest.imported.add(completed.source);
@@ -1139,7 +1220,9 @@ public class BatchImport : Object {
         else if (completed.source is Video)
             Video.import_failed(completed.source as Video);
 
+
         report_failure(completed.batch_result);
+        completed.delete_import_copy();
         file_import_complete();
         
         flush_import_jobs();
@@ -1876,7 +1959,7 @@ private class ReadyForImport {
     
     public BatchImportResult abort() {
         // if file copied, delete it
-        if (final_file != null && final_file != prepared_file.file) {
+        if (final_file != null && !final_file.equal(prepared_file.file)) {
             debug("Deleting aborted import copy");
             try {
                 final_file.delete(null);
@@ -1960,7 +2043,7 @@ private class PreparedFileImportJob : BackgroundJob {
             result = Photo.prepare_for_import(photo_import_params);
         }
         
-        if (result != ImportResult.SUCCESS && final_file != prepared_file.file) {
+        if (result != ImportResult.SUCCESS && !final_file.equal(prepared_file.file)) {
             debug("Deleting failed imported copy");
             try {
                 final_file.delete(null);
@@ -1986,14 +2069,34 @@ private class CompletedImportObject {
     public MediaSource source;
     public BatchImportJob original_job;
     public Gdk.Pixbuf user_preview;
+    public File? final_file;
+    public bool is_import_copy;
     
     public CompletedImportObject(MediaSource source, Thumbnails thumbnails,
-        BatchImportJob original_job, BatchImportResult import_result) {
+        BatchImportJob original_job, BatchImportResult import_result, File? final_file,
+        File? source_file) {
         this.thumbnails = thumbnails;
         this.batch_result = import_result;
         this.source = source;
         this.original_job = original_job;
+        this.final_file = final_file;
+        this.is_import_copy = (final_file != null && source_file != null
+            && !final_file.equal(source_file));
         user_preview = thumbnails.get(ThumbnailCache.Size.LARGEST);
+    }
+
+
+    public void delete_import_copy() {
+        if (!is_import_copy || final_file == null)
+            return;
+
+
+        debug("Deleting import copy after failed import");
+        try {
+            final_file.delete(null);
+        } catch (Error err) {
+            warning("Unable to delete copy of failed import: %s", err.message);
+        }
     }
 }
 

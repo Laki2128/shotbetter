@@ -213,20 +213,13 @@ public class VideoReader {
     // Performs video thumbnailing.
     // Note: not thread-safe if called from the same instance of the class.
     private Gdk.Pixbuf? thumbnailer(string video_file) {
-        int[] pipefd = {0, 0};
-        
-        if (Posix.pipe(pipefd) < 0) {
-            warning("Error: unable to open pipe.");
-            return null;
-        }
-        Posix.close(pipefd[1]); // Close the write end of the pipe.
-        
         // Use Shotbetter's thumbnailer, redirect output to stdout.
         debug("Launching thumbnailer process: %s", AppDirs.get_thumbnailer_bin().get_path());
         string[] argv = {AppDirs.get_thumbnailer_bin().get_path(), video_file};
+        int stdout_fd = -1;
         try {
             GLib.Process.spawn_async_with_pipes(null, argv, null, GLib.SpawnFlags.SEARCH_PATH | 
-                GLib.SpawnFlags.DO_NOT_REAP_CHILD, null, out thumbnailer_pid, null, out pipefd[0], null);
+                GLib.SpawnFlags.DO_NOT_REAP_CHILD, null, out thumbnailer_pid, null, out stdout_fd, null);
             debug("Spawned thumbnailer, child pid: %d", (int) thumbnailer_pid);
         } catch (Error e) {
             debug("Error spawning process: %s", e.message);
@@ -238,28 +231,32 @@ public class VideoReader {
         // Start timer.
         Timeout.add(THUMBNAILER_TIMEOUT, on_thumbnailer_timer);
         
-        // Read pixbuf from stream.
+        // Read pixbuf from stream. The stream owns and closes stdout_fd.
         Gdk.Pixbuf? buf = null;
-        try {
-            GLib.UnixInputStream unix_input = new GLib.UnixInputStream(pipefd[0], true);
-            buf = new Gdk.Pixbuf.from_stream(unix_input, null);
-        } catch (Error e) {
-            warning("Error creating pixbuf: %s", e.message);
-            buf = null;
+        if (stdout_fd >= 0) {
+            try {
+                GLib.UnixInputStream unix_input = new GLib.UnixInputStream(stdout_fd, true);
+                buf = new Gdk.Pixbuf.from_stream(unix_input, null);
+            } catch (Error e) {
+                warning("Error creating pixbuf: %s", e.message);
+                buf = null;
+            }
         }
         
-        // Make sure process exited properly.
+        // Make sure process exited normally and successfully.
         int child_status = 0;
         int ret_waitpid = Posix.waitpid(thumbnailer_pid, out child_status, 0);
         if (ret_waitpid < 0) {
             debug("waitpid returned error code: %d", ret_waitpid);
+            buf = null;
+        } else if ((child_status & 0x7f) != 0) {
+            debug("Thumbnailer terminated by signal: %d", child_status & 0x7f);
             buf = null;
         } else if (0 != posix_wexitstatus(child_status)) {
             debug("Thumbnailer exited with error code: %d", posix_wexitstatus(child_status));
             buf = null;
         }
         
-        Posix.close(pipefd[0]);
         GLib.Process.close_pid(thumbnailer_pid);
         thumbnailer_pid = 0;
         return buf;

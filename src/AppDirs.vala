@@ -124,8 +124,8 @@ class AppDirs {
         if (is_string_empty(pattern))
             pattern = "%Y" + Path.DIR_SEPARATOR_S + "%m" + Path.DIR_SEPARATOR_S + "%d"; // default
             
-        DateTime date = new DateTime.from_unix_utc(tm);
-        return File.new_for_path(get_import_dir().get_path() + Path.DIR_SEPARATOR_S + date.format(pattern));
+        string baked = ImportHygiene.format_import_directory_pattern(pattern, tm);
+        return File.new_for_path(get_import_dir().get_path() + Path.DIR_SEPARATOR_S + baked);
     }
     
     // Returns true if the File is in or is equal to the library/import directory.

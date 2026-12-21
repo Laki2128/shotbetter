@@ -86,33 +86,66 @@ public abstract class PhotoFileSniffer {
         return true;
     }
 
-    // Checks the ISO base media file brand in a BMFF header.  HEIF, AVIF and
-    // JPEG XL can all use this container.
+    // Checks the ISO base media file major and compatible brands in an "ftyp"
+    // box.  HEIF, AVIF and JPEG XL can all use this container.
     protected static bool is_supported_bmff_with_variants(File file,
         string[] variants) throws Error {
-        FileInputStream instream = file.read(null);
+        const uint32 MAX_FTYP_BOX_BYTES = 64 * 1024;
 
-        uint8[] header = new uint8[12];
+        FileInputStream instream = file.read(null);
+        uint8[] box = new uint8[0];
+        bool valid = true;
+
+        uint8[] header = new uint8[8];
         size_t bytes_read = instream.read(header, null);
+        if (bytes_read < header.length) {
+            valid = false;
+        } else if (header[4] != 'f' || header[5] != 't'
+            || header[6] != 'y' || header[7] != 'p') {
+            // Bytes 4..7 are the box type, which must be "ftyp".
+            valid = false;
+        } else {
+            uint32 box_size = ((uint32) header[0] << 24)
+                | ((uint32) header[1] << 16)
+                | ((uint32) header[2] << 8)
+                | (uint32) header[3];
+            if (box_size > 1 && box_size < 16) {
+                valid = false;
+            } else {
+                int read_size = (int) MAX_FTYP_BOX_BYTES;
+                if (box_size > 1 && box_size < MAX_FTYP_BOX_BYTES)
+                    read_size = (int) box_size;
+
+                box = new uint8[read_size];
+                for (int i = 0; i < header.length; i++)
+                    box[i] = header[i];
+
+                size_t total = header.length;
+                while (total < (size_t) read_size) {
+                    uint8[] chunk = new uint8[read_size - (int) total];
+                    size_t count = instream.read(chunk, null);
+                    if (count == 0)
+                        break;
+
+                    for (size_t i = 0; i < count; i++)
+                        box[total + i] = chunk[i];
+                    total += count;
+                }
+
+                if (total < (size_t) read_size) {
+                    uint8[] trimmed = new uint8[total];
+                    for (size_t i = 0; i < total; i++)
+                        trimmed[i] = box[i];
+                    box = trimmed;
+                }
+            }
+        }
         instream.close(null);
 
-        if (bytes_read < header.length)
+        if (!valid)
             return false;
 
-        // Bytes 4..7 are the box type, which must be "ftyp".
-        if (header[4] != 'f' || header[5] != 't' || header[6] != 'y' || header[7] != 'p')
-            return false;
-
-        StringBuilder brand = new StringBuilder();
-        for (int i = 8; i < 12; i++)
-            brand.append_c((char) header[i]);
-
-        foreach (string variant in variants) {
-            if (brand.str == variant)
-                return true;
-        }
-
-        return false;
+        return ImportHygiene.bmff_ftyp_matches(box, variants);
     }
 }
 
