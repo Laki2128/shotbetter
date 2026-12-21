@@ -190,6 +190,18 @@ if ! "$VALAC" \
     exit 1
 fi
 
+echo "Compiling date boundary tests with $("$VALAC" --version | awk '{print $2}') ..."
+DATE_BOUNDARY_LOG="$BUILD_DIR/date-boundary-compile.log"
+if ! "$VALAC" \
+    --pkg glib-2.0 \
+    -o "$BUILD_DIR/date-boundary-test" \
+    "$ROOT/tests/date-boundary-test.vala" \
+    "$ROOT/src/util/DateBoundary.vala" >"$DATE_BOUNDARY_LOG" 2>&1; then
+    cat "$DATE_BOUNDARY_LOG" >&2
+    echo "Date boundary test compilation failed." >&2
+    exit 1
+fi
+
 echo "Compiling row search tests with $("$VALAC" --version | awk '{print $2}') ..."
 ROW_SEARCH_LOG="$BUILD_DIR/row-search-compile.log"
 if ! "$VALAC" \
@@ -276,6 +288,12 @@ run_test "$BUILD_DIR/geo-coords-test"
 run_test "$BUILD_DIR/log-privacy-test"
 run_test "$BUILD_DIR/crash-report-test"
 run_test "$BUILD_DIR/video-metadata-test"
+if [ -n "$RUNTIME_LIBS" ]; then
+    LD_LIBRARY_PATH="$RUNTIME_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+        TZ=America/New_York "$BUILD_DIR/date-boundary-test"
+else
+    TZ=America/New_York "$BUILD_DIR/date-boundary-test"
+fi
 run_test "$BUILD_DIR/row-search-test"
 run_test "$BUILD_DIR/file-hygiene-test"
 if [ -n "$RUNTIME_LIBS" ]; then

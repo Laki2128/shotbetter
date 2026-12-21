@@ -28,6 +28,7 @@ UNIT_FILES := \
 	CameraInfo.vala \
 	CrashReport.vala \
 	CrashReporter.vala \
+	DateBoundary.vala \
 	Float32Codec.vala \
 	file.vala \
 	ImportHygiene.vala \

@@ -89,6 +89,7 @@ public class CameraIndexer : Object {
 
             string path = row.master.filepath ?? "";
             bool skip = row.master.file_format == PhotoFileFormat.RAW
+                || LibraryPhoto.is_trashed_flags(row.flags)
                 || LibraryPhoto.is_offline_flags(row.flags)
                 || is_string_empty(path)
                 || config.is_file_blocked(File.new_for_path(path));

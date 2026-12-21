@@ -108,8 +108,6 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
     // In 24-hour time.
     public const int EVENT_BOUNDARY_HOUR = 4;
     
-    private const time_t TIME_T_DAY = 24 * 60 * 60;
-    
     private class EventSnapshot : SourceSnapshot {
         private EventRow row;
         private MediaSource primary_source;
@@ -565,21 +563,7 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
     
     /** Returns the start of the event day containing the supplied exposure time. */
     public static time_t calculate_start_boundary(time_t time) {
-        Time local_tm = Time.local(time);
-        Time start_boundary_tm = Time();
-        start_boundary_tm.second = 0;
-        start_boundary_tm.minute = 0;
-        start_boundary_tm.hour = EVENT_BOUNDARY_HOUR;
-        start_boundary_tm.day = local_tm.day;
-        start_boundary_tm.month = local_tm.month;
-        start_boundary_tm.year = local_tm.year;
-        start_boundary_tm.isdst = -1;
-
-        time_t start_boundary = start_boundary_tm.mktime();
-        if (local_tm.hour < EVENT_BOUNDARY_HOUR)
-            start_boundary -= TIME_T_DAY;
-
-        return start_boundary;
+        return DateBoundary.calculate_start_boundary(time, EVENT_BOUNDARY_HOUR);
     }
 
     /** Start boundary of this event based on its earliest media source, or 0 when empty. */
@@ -601,9 +585,8 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
             return false;
         
         time_t start_boundary = get_start_boundary_time();
-        time_t end_boundary = start_boundary + TIME_T_DAY - 1;
         
-        return time >= start_boundary && time <= end_boundary;
+        return DateBoundary.is_in_starting_day(time, start_boundary, EVENT_BOUNDARY_HOUR);
     }
     
     // This method attempts to add a media source to an event in the supplied list that it would
@@ -804,7 +787,7 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
         Time start = Time.local(start_time);
         Time end = Time.local(end_time);
         
-        if (start.day == end.day && start.month == end.month && start.day == end.day)
+        if (DateBoundary.same_local_date(start_time, end_time))
             return format_local_date(Time.local(start_time));
         
         return format_local_datespan(start, end);
