@@ -253,23 +253,6 @@ public class DirectPhotoPage : EditingHostPage {
         return true;
     }
 
-    private void update_zoom_menu_item_sensitivity() {
-        set_action_sensitive("IncreaseSize", !get_zoom_state().is_max() && !get_photo_missing());
-        set_action_sensitive("DecreaseSize", !get_zoom_state().is_default() && !get_photo_missing());
-    }
-
-    protected override void on_increase_size() {
-        base.on_increase_size();
-        
-        update_zoom_menu_item_sensitivity();
-    }
-    
-    protected override void on_decrease_size() {
-        base.on_decrease_size();
-
-        update_zoom_menu_item_sensitivity();
-    }
-    
     private void on_photos_altered(Gee.Map<DataObject, Alteration> map) {
         bool contains = false;
         if (has_photo()) {
