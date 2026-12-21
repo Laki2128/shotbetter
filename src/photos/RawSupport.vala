@@ -197,11 +197,15 @@ public class RawSniffer : PhotoFileSniffer {
         detected.channels = 3;
         detected.bits_per_channel = 8;
         
-        RawReader reader = new RawReader(file.get_path());
-        try {
-            detected.metadata = reader.read_metadata();
-        } catch (Error err) {
-            // ignored
+        if (provided_metadata != null) {
+            detected.metadata = provided_metadata;
+        } else {
+            RawReader reader = new RawReader(file.get_path());
+            try {
+                detected.metadata = reader.read_metadata();
+            } catch (Error err) {
+                // ignored
+            }
         }
         
         if (detected.metadata != null) {

@@ -79,6 +79,7 @@ public class LabelIndexer : Object {
     private int batch_completed = 0;
     private bool active = false;
     private bool paused = false;
+    private bool import_paused = false;
     private bool model_resolved = false;
     private bool resolve_started = false;
     private string? model_id = null;
@@ -87,7 +88,7 @@ public class LabelIndexer : Object {
     
     private LabelIndexer() {
         int cpus = int.max(1, number_of_processors());
-        max_parallel_jobs = int.min(int.max(cpus / 2, 1), 4);
+        max_parallel_jobs = int.min(int.max(cpus / 4, 1), 2);
         string? override_count = Environment.get_variable("SHOTBETTER_LABEL_WORKERS");
         if (override_count != null && override_count.strip() != "") {
             int parsed = int.parse(override_count.strip());
@@ -120,6 +121,15 @@ public class LabelIndexer : Object {
     
     public bool is_paused() {
         return paused;
+    }
+
+    public void set_import_paused(bool paused) {
+        if (import_paused == paused)
+            return;
+
+        import_paused = paused;
+        if (!import_paused)
+            start_next();
     }
     
     public int get_completed() {
@@ -398,7 +408,7 @@ public class LabelIndexer : Object {
             return;
         }
         
-        if (paused || model_job != null)
+        if (paused || import_paused || model_job != null)
             return;
         
         if (!model_resolved) {
@@ -629,6 +639,7 @@ private class LabelModelJob : BackgroundJob {
             owner.on_model_job_cancelled);
         this.indexer = owner;
         this.generation = generation;
+        set_completion_priority(Priority.DEFAULT_IDLE);
     }
     
     public override JobPriority get_priority() {
@@ -662,6 +673,7 @@ private class LabelJob : BackgroundJob {
         this.photo = photo;
         this.automatic = automatic;
         this.generation = generation;
+        set_completion_priority(Priority.DEFAULT_IDLE);
     }
     
     public override JobPriority get_priority() {

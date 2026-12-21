@@ -48,6 +48,7 @@ public class PersonPage : CollectionPage {
         append_photo_context_items();
         
         People.Notifier.get_instance().changed.connect(on_people_changed);
+        People.Notifier.get_instance().photos_changed.connect(on_people_changed);
         connected = true;
         
         refresh();
@@ -81,6 +82,7 @@ public class PersonPage : CollectionPage {
             return;
         
         People.Notifier.get_instance().changed.disconnect(on_people_changed);
+        People.Notifier.get_instance().photos_changed.disconnect(on_people_changed);
         connected = false;
     }
     

@@ -208,9 +208,18 @@ namespace Jpeg {
     
     public bool is_jpeg(File file) throws Error {
         FileInputStream fins = file.read(null);
-        
-        Marker marker;
-        int segment_length = read_marker(fins, out marker);
+        Jpeg.Marker marker = Jpeg.Marker.SOI;
+        int segment_length = 0;
+        try {
+            segment_length = read_marker(fins, out marker);
+        } catch (Error err) {
+            try {
+                fins.close(null);
+            } catch (Error close_err) {
+            }
+            throw err;
+        }
+        fins.close(null);
         
         // for now, merely checking for SOI
         return (marker == Marker.SOI) && (segment_length == 0);

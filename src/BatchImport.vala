@@ -351,16 +351,33 @@ public class BatchImport : Object {
     public const int REPORT_EVERY_N_PREPARED_FILES = 100;
     public const int REPORT_PREPARED_FILES_EVERY_N_MSEC = 3000;
     
-    private const int READY_SOURCES_COUNT_OVERFLOW = 10;
+    // Integrate imported photos in moderate batches.  Small batches caused
+    // full collection/view notifications (and previously a People keyword
+    // rebuild over the whole library) every ten photos.
+    private const int READY_SOURCES_COUNT_OVERFLOW = 64;
     
     private const int DISPLAY_QUEUE_TIMER_MSEC = 125;
     private const int DISPLAY_QUEUE_HYSTERESIS_OVERFLOW = (3 * 1000) / DISPLAY_QUEUE_TIMER_MSEC;
     private const int DISPLAY_QUEUE_MAX = 64;
     private const int PREPARED_FILES_PER_YIELD = 16;
     private const int READY_DATABASE_BATCH_SIZE = 32;
+    public const int MAX_IMPORT_WORKERS = 4;
+
+    private static int import_worker_limit() {
+        int cpus = int.max(1, number_of_processors());
+        int limit = int.min(int.max(cpus / 2, 1), MAX_IMPORT_WORKERS);
+        string? override_count = Environment.get_variable("SHOTBETTER_IMPORT_WORKERS");
+        if (override_count != null && override_count.strip() != "") {
+            int parsed = int.parse(override_count.strip());
+            if (parsed > 0)
+                limit = parsed.clamp(1, 16);
+        }
+
+        return limit;
+    }
     
     private static Workers feeder_workers = new Workers(1, false);
-    private static Workers import_workers = new Workers(Workers.thread_per_cpu_minus_one(), false);
+    private static Workers import_workers = new Workers(import_worker_limit(), false);
     
     // Automatic analysis is queued only after every active/queued batch import
     // has finished, so analyzers do not compete with import workers.
@@ -386,7 +403,7 @@ public class BatchImport : Object {
     private Gee.HashSet<string> imported_full_md5 = new Gee.HashSet<string>();
 #endif
     private uint throbber_id = 0;
-    private int max_outstanding_import_jobs = Workers.thread_per_cpu_minus_one();
+    private int max_outstanding_import_jobs = import_worker_limit() * 2;
     private bool untrash_duplicates = true;
     private bool mark_duplicates_online = true;
     
@@ -568,6 +585,7 @@ public class BatchImport : Object {
         completed = true;
         assert(active_imports > 0);
         active_imports--;
+        Analysis.ImportGate.get_instance().end_import();
         
         // Imported sources are already staged in ready_sources; drop any
         // previews that have not been animated yet instead of holding memory
@@ -624,6 +642,7 @@ public class BatchImport : Object {
         assert(scheduled == false);
         scheduled = true;
         active_imports++;
+        Analysis.ImportGate.get_instance().begin_import();
         
         // halt the MimicManager will performing import, as it will drag the system down
         LibraryPhoto.mimic_manager.pause();
@@ -974,7 +993,7 @@ public class BatchImport : Object {
                 flush_ready_database_imports();
             } else if (!ready_database_flush_scheduled) {
                 ready_database_flush_scheduled = true;
-                Idle.add_full(Priority.LOW, on_ready_database_flush);
+                Idle.add_full(Priority.DEFAULT_IDLE, on_ready_database_flush);
             }
         }
         
@@ -1524,7 +1543,7 @@ private class PrepareFilesJob : BackgroundImportJob {
         fail_every = get_test_variable("SHOTBETTER_FAIL_EVERY");
         skip_every = get_test_variable("SHOTBETTER_SKIP_EVERY");
         
-        set_notification_priority(Priority.LOW);
+        set_notification_priority(Priority.DEFAULT_IDLE);
     }
     
     private static int get_test_variable(string name) {
@@ -1572,7 +1591,7 @@ private class PrepareFilesJob : BackgroundImportJob {
             work.add(new PrepareWorkItem(job, file, copy_to_library));
         }
 
-        int thread_count = Workers.thread_per_cpu_minus_one().clamp(1, 8);
+        int thread_count = int.min(Workers.thread_per_cpu_minus_one(), BatchImport.MAX_IMPORT_WORKERS);
         if (fail_every > 0 || skip_every > 0 || work.size < 2)
             thread_count = 1;
         else
@@ -1628,19 +1647,23 @@ private class PrepareFilesJob : BackgroundImportJob {
                 ImportResult abort_result = abort_check();
                 if (abort_result != ImportResult.SUCCESS)
                     stop_workers = true;
-                
+
                 PrepareWorkItem item = work[emitted];
-                if (!item.done) {
-                    if (active_workers > 0) {
-                        work_cond.wait(work_mutex);
-                        work_mutex.unlock();
-                        continue;
-                    }
-                    
+                if (!item.done && active_workers > 0) {
+                    work_cond.wait(work_mutex);
+                    work_mutex.unlock();
+                    continue;
+                }
+                bool workers_gone = !item.done;
+                work_mutex.unlock();
+
+                if (workers_gone) {
                     // No worker can produce the remaining items.  Report those
-                    // that did complete and abort the rest.
-                    ImportResult remaining_result = (abort_result != ImportResult.SUCCESS)
-                        ? abort_result : ImportResult.USER_ABORT;
+                    // that did complete and abort the rest.  Notifications are
+                    // delivered without holding work_mutex so prepare workers are
+                    // never blocked behind a slow GTK main loop.
+                    ImportResult remaining_result = (abort_check() != ImportResult.SUCCESS)
+                        ? abort_check() : ImportResult.USER_ABORT;
                     for (int i = emitted; i < work.size; i++) {
                         PrepareWorkItem rest = work[i];
                         if (rest.done) {
@@ -1657,7 +1680,7 @@ private class PrepareFilesJob : BackgroundImportJob {
                                 rest.job.get_source_identifier(), rest.file.get_path(),
                                 remaining_result);
                         }
-                        
+
                         if (list.size >= BatchImport.REPORT_EVERY_N_PREPARED_FILES
                             || ((timer.elapsed() * 1000.0) > BatchImport.REPORT_PREPARED_FILES_EVERY_N_MSEC && list.size > 0)) {
                             PreparedFileCluster cluster = new PreparedFileCluster(list);
@@ -1667,10 +1690,9 @@ private class PrepareFilesJob : BackgroundImportJob {
                         }
                     }
                     emitted = work.size;
-                    work_mutex.unlock();
                     break;
                 }
-                
+
                 if (item.result == ImportResult.SUCCESS && item.prepared_file != null) {
                     prepared_files++;
                     list.add(item.prepared_file);
@@ -1678,7 +1700,7 @@ private class PrepareFilesJob : BackgroundImportJob {
                     report_failure(item.job, item.file, item.job.get_source_identifier(),
                         item.file.get_path(), item.result);
                 }
-                
+
                 if (list.size >= BatchImport.REPORT_EVERY_N_PREPARED_FILES
                     || ((timer.elapsed() * 1000.0) > BatchImport.REPORT_PREPARED_FILES_EVERY_N_MSEC && list.size > 0)) {
 #if TRACE_IMPORT
@@ -1689,11 +1711,13 @@ private class PrepareFilesJob : BackgroundImportJob {
                     notify(notification, cluster);
                     timer.start();
                 }
-                
+
                 emitted++;
-                if (abort_check() != ImportResult.SUCCESS)
+                if (abort_check() != ImportResult.SUCCESS) {
+                    work_mutex.lock();
                     stop_workers = true;
-                work_mutex.unlock();
+                    work_mutex.unlock();
+                }
             }
             
             for (int ctr = 0; ctr < thread_count; ctr++)
@@ -1888,7 +1912,7 @@ private class PreparedFileImportJob : BackgroundJob {
         this.import_id = import_id;
         not_ready = prepared_file;
         
-        set_completion_priority(Priority.LOW);
+        set_completion_priority(Priority.DEFAULT_IDLE);
     }
     
     public override void execute() {
@@ -1896,9 +1920,11 @@ private class PreparedFileImportJob : BackgroundJob {
         not_ready = null;
         
         File final_file = prepared_file.file;
+        PhotoMetadata? preloaded_metadata = null;
         if (prepared_file.copy_to_library) {
             try {
-                final_file = LibraryFiles.duplicate(prepared_file.file, null, true);
+                final_file = LibraryFiles.duplicate_with_metadata(prepared_file.file, null, true,
+                    out preloaded_metadata);
                 if (final_file == null) {
                     failed = new BatchImportResult(prepared_file.job, prepared_file.file,
                         prepared_file.file.get_path(), prepared_file.file.get_path(), ImportResult.FILE_ERROR);
@@ -1929,6 +1955,7 @@ private class PreparedFileImportJob : BackgroundJob {
             photo_import_params = new PhotoImportParams(final_file, import_id,
                 PhotoFileSniffer.Options.GET_ALL, prepared_file.exif_md5,
                 prepared_file.thumbnail_md5, prepared_file.full_md5, new Thumbnails());
+            photo_import_params.preloaded_metadata = preloaded_metadata;
             
             result = Photo.prepare_for_import(photo_import_params);
         }
@@ -1980,7 +2007,7 @@ private class ThumbnailWriterJob : BackgroundImportJob {
         assert(completed_import_source.thumbnails != null);
         this.completed_import_source = completed_import_source;
         
-        set_completion_priority(Priority.LOW);
+        set_completion_priority(Priority.DEFAULT_IDLE);
     }
     
     public override void execute() {

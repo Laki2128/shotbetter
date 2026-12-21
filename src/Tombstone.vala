@@ -146,7 +146,7 @@ public class TombstoneSourceCollection : DatabaseSourceCollection {
             if (info == null)
                 marker.mark(tombstone);
             
-            Idle.add(async_scan.callback);
+            Idle.add_full(Priority.LOW, async_scan.callback);
             yield;
         }
         

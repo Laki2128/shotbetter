@@ -57,12 +57,16 @@ public abstract class GdkSniffer : PhotoFileSniffer {
         if (calc_md5)
             md5_checksum = new Checksum(ChecksumType.MD5);
         
-        detected.metadata = new PhotoMetadata();
-        try {
-            detected.metadata.read_from_file(file);
-        } catch (Error err) {
-            // no metadata detected
-            detected.metadata = null;
+        if (provided_metadata != null) {
+            detected.metadata = provided_metadata;
+        } else {
+            detected.metadata = new PhotoMetadata();
+            try {
+                detected.metadata.read_from_file(file);
+            } catch (Error err) {
+                // no metadata detected
+                detected.metadata = null;
+            }
         }
 
         if (calc_md5 && detected.metadata != null) {

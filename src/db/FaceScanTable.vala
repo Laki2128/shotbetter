@@ -65,6 +65,25 @@ public class FaceScanTable : DatabaseTable {
         
         return stmt.step() == Sqlite.ROW;
     }
+
+    /** Returns all photo ids already scanned for a model in one query. */
+    public Gee.HashSet<int64?> get_scanned_photo_ids(string model_id) {
+        Gee.HashSet<int64?> ids = new Gee.HashSet<int64?>(Int64Keys.hash, Int64Keys.equal);
+        Sqlite.Statement stmt;
+        int res = db.prepare_v2("SELECT photo_id FROM FaceScanTable WHERE model_id=?",
+            -1, out stmt);
+        if (res != Sqlite.OK)
+            return ids;
+
+        res = stmt.bind_text(1, model_id);
+        if (res != Sqlite.OK)
+            return ids;
+
+        while (stmt.step() == Sqlite.ROW)
+            ids.add(stmt.column_int64(0));
+
+        return ids;
+    }
     
     public void mark_scanned(PhotoID photo_id, string model_id) throws DatabaseError {
         Sqlite.Statement stmt;

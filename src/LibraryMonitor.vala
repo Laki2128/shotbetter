@@ -110,6 +110,9 @@ public class LibraryMonitor : DirectoryMonitor {
     private const int IMPORT_ROLL_QUIET_SEC = 5 * 60;
     private const int MIN_BLACKLIST_DURATION_MSEC = 5 * 1000;
     private const int MAX_VERIFY_EXISTING_MEDIA_JOBS = 5;
+    // Let a sync/copy burst settle before starting an auto-import batch so
+    // files are not imported while still being written.
+    private const int AUTO_IMPORT_QUIET_MSEC = 1500;
     
     private class FindMoveJob : BackgroundJob {
         public File file;
@@ -232,6 +235,8 @@ public class LibraryMonitor : DirectoryMonitor {
     private BatchImport current_batch_import = null;
     private int checksums_completed = 0;
     private int checksums_total = 0;
+    private ulong last_import_event_msec = 0;
+    private ulong import_queue_since_msec = 0;
     private uint import_queue_timer_id = 0;
     private Gee.Queue<VerifyJob> verify_queue = new Gee.LinkedList<VerifyJob>();
     private int outstanding_verify_jobs = 0;
@@ -386,7 +391,7 @@ public class LibraryMonitor : DirectoryMonitor {
                 workers.enqueue(new FindMoveJob(this, file, job_candidates));
             }
             
-            Idle.add(async_discovery_completed.callback);
+            Idle.add_full(Priority.LOW, async_discovery_completed.callback);
             yield;
         }
         
@@ -486,6 +491,7 @@ public class LibraryMonitor : DirectoryMonitor {
     private void enqueue_verify_monitorable(Monitorable monitorable, MediaMonitor monitor) {
         bool offered = verify_queue.offer(new VerifyJob(monitorable, monitor));
         assert(offered);
+        total_monitorable_verifies++;
         
         execute_next_verify_job();
     }
@@ -536,7 +542,11 @@ public class LibraryMonitor : DirectoryMonitor {
         }
         
         completed_monitorable_verifies++;
-        auto_update_progress(completed_monitorable_verifies, total_monitorable_verifies);
+        // Coalesce progress updates: updating a GTK progress bar for every one
+        // of 15k photos is needlessly expensive during startup/import.
+        if ((completed_monitorable_verifies % 64) == 0
+            || completed_monitorable_verifies == total_monitorable_verifies)
+            auto_update_progress(completed_monitorable_verifies, total_monitorable_verifies);
         
         Idle.add(verify_monitorable.callback, DEFAULT_PRIORITY);
         yield;
@@ -564,9 +574,21 @@ public class LibraryMonitor : DirectoryMonitor {
         }
     }
     
+    private void update_import_gate() {
+        Analysis.ImportGate.get_instance().set_pending_imports(
+            import_queue.size + pending_imports.size);
+    }
+
     private void enqueue_import(File file) {
-        if (!pending_imports.contains(file) && is_supported_filetype(file) && !is_blacklisted(file))
-            import_queue.add(file);
+        if (!pending_imports.contains(file) && is_supported_filetype(file) && !is_blacklisted(file)) {
+            if (import_queue.add(file)) {
+                ulong now = now_ms();
+                last_import_event_msec = now;
+                if (import_queue_since_msec == 0)
+                    import_queue_since_msec = now;
+                update_import_gate();
+            }
+        }
     }
     
     private void enqueue_import_many(Gee.Collection<File> files) {
@@ -575,7 +597,11 @@ public class LibraryMonitor : DirectoryMonitor {
     }
     
     private void remove_queued_import(File file) {
-        import_queue.remove(file);
+        if (import_queue.remove(file)) {
+            if (import_queue.size == 0)
+                import_queue_since_msec = 0;
+            update_import_gate();
+        }
     }
     
     private bool on_flush_import_queue() {
@@ -590,6 +616,16 @@ public class LibraryMonitor : DirectoryMonitor {
         if (current_batch_import != null)
             return true;
         
+        // Wait for a burst of filesystem changes (for example a sync client
+        // still writing files) to settle before importing, but don't postpone
+        // forever if files keep trickling in.
+        ulong now_msec = now_ms();
+        if (last_import_event_msec > 0
+            && now_msec - last_import_event_msec < AUTO_IMPORT_QUIET_MSEC
+            && (import_queue_since_msec == 0
+                || now_msec - import_queue_since_msec < 5000))
+            return true;
+
         mdbg("Auto-importing %d files".printf(import_queue.size));
         
         // If no import roll, or it's been over IMPORT_ROLL_QUIET_SEC since using the last one,
@@ -610,6 +646,8 @@ public class LibraryMonitor : DirectoryMonitor {
         }
         
         import_queue.clear();
+        import_queue_since_msec = 0;
+        update_import_gate();
         
         BatchImport importer = new BatchImport(jobs, "LibraryMonitor autoimport",
             null, null, null, null, current_import_roll);
@@ -650,6 +688,7 @@ public class LibraryMonitor : DirectoryMonitor {
         // individual BatchImports can't be cancelled, only all of them, this works
         if (batch_import_queue.size == 0)
             pending_imports.clear();
+        update_import_gate();
     }
     
     private void cancel_batch_imports() {
@@ -671,6 +710,7 @@ public class LibraryMonitor : DirectoryMonitor {
         
         // remove all pending so if a new import comes in, it won't be skipped
         pending_imports.clear();
+        update_import_gate();
     }
     
     private void on_import_preparing() {
@@ -687,6 +727,7 @@ public class LibraryMonitor : DirectoryMonitor {
         
         mdbg("auto-import batch completed %d".printf(manifest.all.size));
         auto_import_progress(0, 0);
+        last_import_event_msec = 0;
         
         foreach (BatchImportResult result in manifest.all) {
             // don't verify the pending_imports file is removed, it can be removed if the import
@@ -769,6 +810,9 @@ public class LibraryMonitor : DirectoryMonitor {
     }
     
     private bool is_supported_filetype(File file) {
+        if (Config.get_instance().is_file_blocked(file))
+            return false;
+
         return MediaCollectionRegistry.get_instance().get_collection_for_file(file) != null;
     }
     

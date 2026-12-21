@@ -66,6 +66,7 @@ public class FaceIndexer : Object {
     private int batch_completed = 0;
     private bool active = false;
     private bool paused = false;
+    private bool import_paused = false;
     private int generation = 0;
     private Spit.MediaAnalysis.Descriptor? batch_descriptor = null;
     private string? batch_engine_key = null;
@@ -75,8 +76,8 @@ public class FaceIndexer : Object {
         // Run several photos concurrently, leaving a few CPUs for the UI and
         // the rest of the desktop.  The helper's output is unchanged; only the
         // scheduling is parallel.
-        int cpus = number_of_processors();
-        max_parallel_jobs = int.min(int.max(cpus - 4, 2), MAX_PARALLEL_JOBS);
+        int cpus = int.max(1, number_of_processors());
+        max_parallel_jobs = int.min(int.max(cpus / 4, 1), 4);
         string? override_count = Environment.get_variable(
             "SHOTBETTER_FACE_WORKERS");
         if (override_count != null && override_count.strip() != "") {
@@ -145,6 +146,19 @@ public class FaceIndexer : Object {
     public bool is_paused() {
         return paused;
     }
+
+    /**
+     * Temporarily stops dequeuing automatic work while an import is active
+     * or settling.  User pause/resume remains independent.
+     */
+    public void set_import_paused(bool paused) {
+        if (import_paused == paused)
+            return;
+
+        import_paused = paused;
+        if (!import_paused)
+            start_next();
+    }
     
     public int get_completed() {
         return batch_completed;
@@ -207,7 +221,9 @@ public class FaceIndexer : Object {
 
         bool was_active = active;
         int added = 0;
-        
+        Gee.HashSet<int64?>? scanned_ids = force ? null
+            : FaceScanTable.get_instance().get_scanned_photo_ids(engine_key);
+
         foreach (LibraryPhoto photo in photos) {
             if (Config.get_instance().is_file_blocked(photo.get_file()))
                 continue;
@@ -215,10 +231,8 @@ public class FaceIndexer : Object {
             if (queued.contains(id))
                 continue;
             
-            if (!force && FaceScanTable.get_instance().is_scanned(photo.get_photo_id(),
-                engine_key)) {
+            if (scanned_ids != null && scanned_ids.contains(id))
                 continue;
-            }
             
             pending.add(new FaceQueueItem(photo, thorough, automatic));
             queued.add(id);
@@ -394,7 +408,7 @@ public class FaceIndexer : Object {
             return;
         }
         
-        if (paused)
+        if (paused || import_paused)
             return;
         
         Spit.MediaAnalysis.Descriptor? descriptor = batch_descriptor;
@@ -404,7 +418,8 @@ public class FaceIndexer : Object {
             return;
         }
 
-        while (active_jobs.size < max_parallel_jobs && pending.size > 0 && !paused) {
+        while (active_jobs.size < max_parallel_jobs && pending.size > 0
+            && !paused && !import_paused) {
             FaceQueueItem item = pending.remove_at(0);
             FaceJob job = new FaceJob(this, item.photo, descriptor,
                 batch_engine_key, item.thorough, item.automatic, generation);
@@ -566,6 +581,7 @@ private class FaceJob : BackgroundJob {
         this.thorough = thorough;
         this.automatic = automatic;
         this.generation = generation;
+        set_completion_priority(Priority.DEFAULT_IDLE);
     }
     
     public override JobPriority get_priority() {

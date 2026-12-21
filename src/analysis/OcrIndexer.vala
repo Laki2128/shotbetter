@@ -61,6 +61,7 @@ public class OcrIndexer : Object {
     private int batch_completed = 0;
     private bool active = false;
     private bool paused = false;
+    private bool import_paused = false;
     private int generation = 0;
     private Spit.MediaAnalysis.Descriptor? batch_descriptor = null;
     private string? batch_engine_key = null;
@@ -139,6 +140,15 @@ public class OcrIndexer : Object {
 
     public bool is_paused() {
         return paused;
+    }
+
+    public void set_import_paused(bool paused) {
+        if (import_paused == paused)
+            return;
+
+        import_paused = paused;
+        if (!import_paused)
+            start_next();
     }
 
     public int get_completed() {
@@ -476,7 +486,7 @@ public class OcrIndexer : Object {
             return;
         }
 
-        if (paused)
+        if (paused || import_paused)
             return;
 
         Spit.MediaAnalysis.Descriptor? descriptor = batch_descriptor;
@@ -642,6 +652,7 @@ private class OcrJob : BackgroundJob {
         this.thorough = thorough;
         this.automatic = automatic;
         this.generation = generation;
+        set_completion_priority(Priority.DEFAULT_IDLE);
     }
 
     public override JobPriority get_priority() {

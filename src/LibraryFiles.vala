@@ -55,7 +55,9 @@ public File? generate_unique_file(string basename, MediaMetadata? metadata, time
 }
 
 // This function is thread-safe.
-private File duplicate(File src, FileProgressCallback? progress_callback, bool blacklist) throws Error {
+public File duplicate_with_metadata(File src, FileProgressCallback? progress_callback,
+    bool blacklist, out PhotoMetadata? photo_metadata) throws Error {
+    photo_metadata = null;
     time_t timestamp = 0;
     try {
         timestamp = query_file_modified(src);
@@ -75,7 +77,8 @@ private File duplicate(File src, FileProgressCallback? progress_callback, bool b
         PhotoFileReader reader = PhotoFileFormat.get_by_file_extension(src).create_reader(
             src.get_path());
         try {
-            metadata = reader.read_metadata();
+            photo_metadata = reader.read_metadata() as PhotoMetadata;
+            metadata = photo_metadata;
         } catch (Error err) {
             // ignored, leave metadata as null
         }
@@ -108,5 +111,11 @@ private File duplicate(File src, FileProgressCallback? progress_callback, bool b
     }
     
     return dest;
+}
+
+// This function is thread-safe.
+private File duplicate(File src, FileProgressCallback? progress_callback, bool blacklist) throws Error {
+    PhotoMetadata? ignored = null;
+    return duplicate_with_metadata(src, progress_callback, blacklist, out ignored);
 }
 }

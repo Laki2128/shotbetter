@@ -130,17 +130,29 @@ public class PhotoMetadata : MediaMetadata {
     
     private GExiv2.Metadata exiv2 = new GExiv2.Metadata();
     private Exif.Data? exif = null;
+    private string? exif_source_path = null;
     string source_name = "<uninitialized>";
     
     public PhotoMetadata() {
     }
     
+    private void ensure_exif() {
+        if (exif != null || exif_source_path == null)
+            return;
+
+        exif = Exif.Data.new_from_file(exif_source_path);
+    }
+
     public override void read_from_file(File file) throws Error {
         exiv2 = new GExiv2.Metadata();
         exif = null;
+        exif_source_path = file.get_path();
+        string path = exif_source_path;
         
-        exiv2.open_path(file.get_path());
-        exif = Exif.Data.new_from_file(file.get_path());
+        // libexif is only needed for flatten_exif()/thumbnail removal.  Parse it
+        // lazily instead of reading every file twice for metadata that ordinary
+        // import paths do not use.
+        exiv2.open_path(path);
         source_name = file.get_basename();
     }
     
@@ -156,6 +168,7 @@ public class PhotoMetadata : MediaMetadata {
         
         exiv2 = new GExiv2.Metadata();
         exif = null;
+        exif_source_path = null;
         
         exiv2.open_buf(buffer[0:length]);
         exif = Exif.Data.new_from_data(buffer, length);
@@ -170,6 +183,7 @@ public class PhotoMetadata : MediaMetadata {
         
         exiv2 = new GExiv2.Metadata();
         exif = null;
+        exif_source_path = null;
         
         exiv2.from_app1_segment(buffer[0:length]);
         exif = Exif.Data.new_from_data(buffer, length);
@@ -565,6 +579,7 @@ public class PhotoMetadata : MediaMetadata {
     
     // Returns raw bytes of EXIF metadata, including signature and optionally the preview (if present).
     public uint8[]? flatten_exif(bool include_preview) {
+        ensure_exif();
         if (exif == null)
             return null;
         
@@ -620,6 +635,7 @@ public class PhotoMetadata : MediaMetadata {
     
     public void remove_exif_thumbnail() {
         exiv2.erase_exif_thumbnail();
+        ensure_exif();
         if (exif != null) {
             Exif.Mem.new_default().free(exif.data);
             exif.data = null;

@@ -92,6 +92,7 @@ public class DirectoryPage : CheckerboardPage {
         reload("initial");
         
         People.Notifier.get_instance().changed.connect(on_people_changed);
+        People.Notifier.get_instance().photos_changed.connect(on_people_changed);
         get_view().items_visibility_changed.connect(on_view_visibility_changed);
         Analysis.FaceIndexer.get_instance().started.connect(on_scan_started);
         Analysis.FaceIndexer.get_instance().progress.connect(on_scan_progress);
@@ -136,6 +137,7 @@ public class DirectoryPage : CheckerboardPage {
             return;
         
         People.Notifier.get_instance().changed.disconnect(on_people_changed);
+        People.Notifier.get_instance().photos_changed.disconnect(on_people_changed);
         get_view().items_visibility_changed.disconnect(on_view_visibility_changed);
         Analysis.FaceIndexer.get_instance().started.disconnect(on_scan_started);
         Analysis.FaceIndexer.get_instance().progress.disconnect(on_scan_progress);

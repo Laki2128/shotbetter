@@ -563,6 +563,35 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
         return indexable_keywords;
     }
     
+    /** Returns the start of the event day containing the supplied exposure time. */
+    public static time_t calculate_start_boundary(time_t time) {
+        Time local_tm = Time.local(time);
+        Time start_boundary_tm = Time();
+        start_boundary_tm.second = 0;
+        start_boundary_tm.minute = 0;
+        start_boundary_tm.hour = EVENT_BOUNDARY_HOUR;
+        start_boundary_tm.day = local_tm.day;
+        start_boundary_tm.month = local_tm.month;
+        start_boundary_tm.year = local_tm.year;
+        start_boundary_tm.isdst = -1;
+
+        time_t start_boundary = start_boundary_tm.mktime();
+        if (local_tm.hour < EVENT_BOUNDARY_HOUR)
+            start_boundary -= TIME_T_DAY;
+
+        return start_boundary;
+    }
+
+    /** Start boundary of this event based on its earliest media source, or 0 when empty. */
+    public time_t get_start_boundary_time() {
+        if (view.get_count() == 0)
+            return 0;
+
+        MediaSource earliest_media = (MediaSource) ((DataView) view.get_at(0)).get_source();
+
+        return calculate_start_boundary(get_effective_exposure_time(earliest_media));
+    }
+
     public bool is_in_starting_day(time_t time) {
         // it's possible the Event ref is held although it's been emptied
         // (such as the user removing items during an import, when events
@@ -571,28 +600,8 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
         if (view.get_count() == 0)
             return false;
         
-        // media sources are stored in ViewCollection from earliest to latest
-        MediaSource earliest_media = (MediaSource) ((DataView) view.get_at(0)).get_source();
-        Time earliest_tm = Time.local(get_effective_exposure_time(earliest_media));
-        
-        // use earliest to generate the boundary hour for that day
-        Time start_boundary_tm = Time();
-        start_boundary_tm.second = 0;
-        start_boundary_tm.minute = 0;
-        start_boundary_tm.hour = EVENT_BOUNDARY_HOUR;
-        start_boundary_tm.day = earliest_tm.day;
-        start_boundary_tm.month = earliest_tm.month;
-        start_boundary_tm.year = earliest_tm.year;
-        start_boundary_tm.isdst = -1;
-        
-        time_t start_boundary = start_boundary_tm.mktime();
-        
-        // if the earliest's exposure time was on the day but *before* the boundary hour,
-        // step it back a day to the prior day's boundary
-        if (earliest_tm.hour < EVENT_BOUNDARY_HOUR)
-            start_boundary -= TIME_T_DAY;
-        
-        time_t end_boundary = (start_boundary + TIME_T_DAY - 1);
+        time_t start_boundary = get_start_boundary_time();
+        time_t end_boundary = start_boundary + TIME_T_DAY - 1;
         
         return time >= start_boundary && time <= end_boundary;
     }
@@ -658,23 +667,59 @@ public class Event : EventSource, ContainerSource, Proxyable, Indexable {
     }
     
     public static void generate_many_events(Gee.Collection<MediaSource> sources, ViewCollection events_so_far) {
+        // Index existing events in this roll by start-boundary day.  Scanning
+        // every event for every imported photo became quadratic during large
+        // imports.  The first event for a day wins, matching the previous
+        // linear search order.
+        Gee.HashMap<int64?, Event> events_by_day = new Gee.HashMap<int64?, Event>(
+            Int64Keys.hash, Int64Keys.equal);
+        int event_count = events_so_far.get_count();
+        for (int ctr = 0; ctr < event_count; ctr++) {
+            Event existing = (Event) ((EventView) events_so_far.get_at(ctr)).get_source();
+            time_t boundary = existing.get_start_boundary_time();
+            if (boundary == 0)
+                continue;
+
+            int64? key = (int64) boundary;
+            if (!events_by_day.has_key(key))
+                events_by_day.set(key, existing);
+        }
+
         Gee.Collection<Event> to_add = new Gee.ArrayList<Event>();
         foreach (MediaSource media in sources) {
             // do not replace existing assignments
             if (media.get_event() != null)
                 continue;
-            
-            bool new_event;
-            Event? event = generate_event(media, events_so_far, null, out new_event);
-            if (event == null)
+
+            time_t exposure_time = get_effective_exposure_time(media);
+            if (exposure_time == 0) {
+                debug("Skipping event assignment to %s: no exposure time and no event name",
+                    media.to_string());
                 continue;
-            
+            }
+
+            time_t boundary = calculate_start_boundary(exposure_time);
+            int64? key = (int64) boundary;
+            Event? event = events_by_day.get(key);
+            bool new_event = false;
+            if (event == null) {
+                try {
+                    event = new Event(EventTable.get_instance().create(media.get_source_id()));
+                    events_so_far.add(new EventView(event));
+                    events_by_day.set(key, event);
+                    new_event = true;
+                } catch (DatabaseError err) {
+                    AppWindow.database_error(err);
+                    continue;
+                }
+            }
+
             media.set_event(event);
-            
+
             if (new_event)
                 to_add.add(event);
         }
-        
+
         if (to_add.size > 0)
             global.add_many(to_add);
     }

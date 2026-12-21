@@ -49,6 +49,7 @@ public abstract class PhotoFileSniffer {
     protected File file;
     protected Options options;
     protected bool calc_md5;
+    protected PhotoMetadata? provided_metadata = null;
     
     protected PhotoFileSniffer(File file, Options options) {
         this.file = file;
@@ -57,6 +58,12 @@ public abstract class PhotoFileSniffer {
         calc_md5 = (options & Options.NO_MD5) == 0;
     }
     
+    // Allows the import pipeline to reuse metadata already parsed for the same
+    // source file (for example while choosing a copy destination).
+    public void set_provided_metadata(PhotoMetadata? metadata) {
+        provided_metadata = metadata;
+    }
+
     public abstract DetectedPhotoInformation? sniff() throws Error;
 
     // Reads and compares the leading bytes of a file.  Used by the format
@@ -121,12 +128,15 @@ public abstract class PhotoFileSniffer {
 public class PhotoFileInterrogator {
     private File file;
     private PhotoFileSniffer.Options options;
+    private PhotoMetadata? provided_metadata;
     private DetectedPhotoInformation? detected = null;
     
     public PhotoFileInterrogator(File file,
-        PhotoFileSniffer.Options options = PhotoFileSniffer.Options.GET_ALL) {
+        PhotoFileSniffer.Options options = PhotoFileSniffer.Options.GET_ALL,
+        PhotoMetadata? provided_metadata = null) {
         this.file = file;
         this.options = options;
+        this.provided_metadata = provided_metadata;
     }
     
     // This should only be called after interrogate().  Will return null every time, otherwise.
@@ -138,6 +148,8 @@ public class PhotoFileInterrogator {
     public void interrogate() throws Error {
         foreach (PhotoFileFormat file_format in PhotoFileFormat.get_supported()) {
             PhotoFileSniffer sniffer = file_format.create_sniffer(file, options);
+            if (provided_metadata != null)
+                sniffer.set_provided_metadata(provided_metadata);
             detected = sniffer.sniff();
             if (detected != null) {
                 assert(detected.file_format == file_format);

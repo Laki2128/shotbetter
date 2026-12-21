@@ -27,6 +27,7 @@ UNIT_DIR := analysis
 UNIT_FILES := \
 	FaceIndexer.vala \
 	FaceClusterer.vala \
+	ImportGate.vala \
 	LabelIndexer.vala \
 	OcrNaming.vala \
 	OcrIndexer.vala \

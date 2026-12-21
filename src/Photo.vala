@@ -36,6 +36,8 @@ public class PhotoImportParams {
     public string? exif_md5;
     public string? thumbnail_md5;
     public string? full_md5;
+    // Optional metadata already parsed while choosing a copy destination.
+    public PhotoMetadata? preloaded_metadata = null;
     
     // IN/OUT:
     public Thumbnails? thumbnails;
@@ -707,7 +709,8 @@ public abstract class Photo : PhotoSource, Dateable {
             params.sniffer_options |= PhotoFileSniffer.Options.NO_MD5;
         
         // interrogate file for photo information
-        PhotoFileInterrogator interrogator = new PhotoFileInterrogator(file, params.sniffer_options);
+        PhotoFileInterrogator interrogator = new PhotoFileInterrogator(file, params.sniffer_options,
+            params.preloaded_metadata);
         try {
             interrogator.interrogate();
         } catch (Error err) {

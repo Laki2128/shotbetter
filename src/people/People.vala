@@ -29,8 +29,12 @@ private bool photo_signals_connected = false;
 public class Notifier : Object {
     private static Notifier? instance = null;
     
+    /** Person names, faces, assignments or clustering changed. */
     public signal void changed();
     
+    /** Only library photo membership changed (for example an import). */
+    public signal void photos_changed();
+
     public static Notifier get_instance() {
         if (instance == null)
             instance = new Notifier();
@@ -111,8 +115,12 @@ private void on_library_photos_altered(Gee.Map<DataObject, Alteration> items) {
 
 private void on_library_contents_altered(Gee.Iterable<DataObject>? added,
     Gee.Iterable<DataObject>? removed) {
+    // Newly imported photos have no face detections yet, so rebuilding search
+    // keywords for every face-bearing photo in the library here would be pure
+    // waste (and stalls import badly on large libraries).  Faces, names and
+    // clustering use Notifier.changed; photo membership only refreshes views.
     if (added != null || removed != null)
-        Notifier.get_instance().changed();
+        Notifier.get_instance().photos_changed();
 }
 
 private void on_face_indexing_finished(int total) {
@@ -147,10 +155,17 @@ private void on_people_changed() {
     if (photo_ids.size == 0)
         return;
 
-    foreach (DataObject object in LibraryPhoto.global.get_all()) {
-        LibraryPhoto? photo = object as LibraryPhoto;
-        if (photo != null && photo_ids.contains(photo.get_photo_id().id))
-            photo.refresh_people_keywords();
+    // Coalesce keyword alterations into one collection notification instead
+    // of firing one items_altered signal per face-bearing photo.
+    LibraryPhoto.global.freeze_notifications();
+    try {
+        foreach (DataObject object in LibraryPhoto.global.get_all()) {
+            LibraryPhoto? photo = object as LibraryPhoto;
+            if (photo != null && photo_ids.contains(photo.get_photo_id().id))
+                photo.refresh_people_keywords();
+        }
+    } finally {
+        LibraryPhoto.global.thaw_notifications();
     }
 }
 
