@@ -84,7 +84,7 @@ public class LabelIndexer : Object {
     private bool resolve_started = false;
     private string? model_id = null;
     private string? pruned_model_id = null;
-    private int generation = 0;
+    private GenerationTracker generations = new GenerationTracker();
     
     private LabelIndexer() {
         int cpus = int.max(1, number_of_processors());
@@ -318,7 +318,7 @@ public class LabelIndexer : Object {
     }
     
     public void cancel_all() {
-        generation++;
+        generations.next();
         
         foreach (LabelJob job in active_jobs) {
             int64 id = job.photo.get_photo_id().id;
@@ -354,7 +354,7 @@ public class LabelIndexer : Object {
      * faces and other library data are untouched.
      */
     public void delete_all_content_data() {
-        generation++;
+        generations.next();
         
         foreach (LabelJob job in active_jobs) {
             int64 id = job.photo.get_photo_id().id;
@@ -414,7 +414,7 @@ public class LabelIndexer : Object {
         if (!model_resolved) {
             if (!resolve_started) {
                 resolve_started = true;
-                model_job = new LabelModelJob(this, generation);
+                model_job = new LabelModelJob(this, generations.current());
                 workers.enqueue(model_job);
             }
             
@@ -440,7 +440,7 @@ public class LabelIndexer : Object {
                 continue;
             }
             
-            LabelJob job = new LabelJob(this, item.photo, item.automatic, generation);
+            LabelJob job = new LabelJob(this, item.photo, item.automatic, generations.current());
             active_jobs.add(job);
             workers.enqueue(job);
         }
@@ -448,9 +448,9 @@ public class LabelIndexer : Object {
         finish_if_idle();
     }
     
-    internal void mark_running(int64 photo_id) {
+    internal void mark_running(int64 photo_id, int job_generation) {
         Idle.add(() => {
-            if (queued.contains(photo_id))
+            if (generations.owns(job_generation) && queued.contains(photo_id))
                 set_status(photo_id, LabelStatus.RUNNING);
             
             return false;
@@ -463,12 +463,8 @@ public class LabelIndexer : Object {
         if (model_job == job)
             model_job = null;
         
-        if (job.generation != generation || !active) {
-            model_resolved = true;
-            start_next();
-            
+        if (!generations.owns(job.generation) || !active)
             return;
-        }
         
         if (job.model_id != null && job.model_id.strip() != "") {
             if (model_id != job.model_id)
@@ -489,25 +485,22 @@ public class LabelIndexer : Object {
         if (model_job == job)
             model_job = null;
         
-        if (job.generation == generation) {
-            model_resolved = true;
-            start_next();
-        }
+        if (!generations.owns(job.generation))
+            return;
+
+        model_resolved = true;
+        start_next();
     }
     
     internal void on_job_completed(BackgroundJob background_job) {
         LabelJob job = (LabelJob) background_job;
         int64 id = job.photo.get_photo_id().id;
-        bool current_generation = job.generation == generation;
         
         remove_active_job(job);
-        queued.remove(id);
-        
-        if (!current_generation) {
-            set_status(id, LabelStatus.NONE);
-            
+        if (!generations.owns(job.generation))
             return;
-        }
+
+        queued.remove(id);
         
         bool cancelled = background_job.is_cancelled();
         
@@ -566,12 +559,12 @@ public class LabelIndexer : Object {
         int64 id = job.photo.get_photo_id().id;
         
         remove_active_job(job);
-        queued.remove(id);
-        set_status(id, LabelStatus.NONE);
-        
-        if (job.generation != generation)
+        if (!generations.owns(job.generation))
             return;
         
+        queued.remove(id);
+        set_status(id, LabelStatus.NONE);
+
         batch_completed++;
         
         if (active)
@@ -684,7 +677,7 @@ private class LabelJob : BackgroundJob {
         if (is_cancelled())
             return;
         
-        indexer.mark_running(photo.get_photo_id().id);
+        indexer.mark_running(photo.get_photo_id().id, generation);
         
         Dimensions dimensions = photo.get_dimensions();
         Spit.MediaAnalysis.MediaItem item = new Spit.MediaAnalysis.MediaItem(

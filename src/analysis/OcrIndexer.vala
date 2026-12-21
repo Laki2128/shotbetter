@@ -62,7 +62,7 @@ public class OcrIndexer : Object {
     private bool active = false;
     private bool paused = false;
     private bool import_paused = false;
-    private int generation = 0;
+    private GenerationTracker generations = new GenerationTracker();
     private Spit.MediaAnalysis.Descriptor? batch_descriptor = null;
     private string? batch_engine_key = null;
 
@@ -373,10 +373,15 @@ public class OcrIndexer : Object {
     /**
      * Cancels any scan and removes every OCR line and scan row.
      */
-    public void delete_all_ocr_data() {        generation++;
+    public void delete_all_ocr_data() {
+        generations.next();
 
-        if (current_job != null)
+        if (current_job != null) {
+            int64 id = current_job.photo.get_photo_id().id;
+            queued.remove(id);
+            set_status(id, OcrStatus.NONE);
             current_job.cancel();
+        }
 
         foreach (OcrQueueItem item in pending) {
             int64 id = item.photo.get_photo_id().id;
@@ -441,7 +446,7 @@ public class OcrIndexer : Object {
     }
 
     private void abort_batch(bool notify_finished) {
-        generation++;
+        generations.next();
 
         OcrJob? job = current_job;
         current_job = null;
@@ -452,6 +457,12 @@ public class OcrIndexer : Object {
             set_status(id, OcrStatus.NONE);
         }
         pending.clear();
+
+        if (job != null) {
+            int64 id = job.photo.get_photo_id().id;
+            queued.remove(id);
+            set_status(id, OcrStatus.NONE);
+        }
 
         int total = batch_total;
         active = false;
@@ -499,14 +510,14 @@ public class OcrIndexer : Object {
 
         OcrQueueItem item = pending.remove_at(0);
         OcrJob job = new OcrJob(this, item.photo, descriptor, engine_key, item.thorough,
-            item.automatic, generation);
+            item.automatic, generations.current());
         current_job = job;
         workers.enqueue(job);
     }
 
-    internal void mark_running(int64 photo_id) {
+    internal void mark_running(int64 photo_id, int job_generation) {
         Idle.add(() => {
-            if (queued.contains(photo_id))
+            if (generations.owns(job_generation) && queued.contains(photo_id))
                 set_status(photo_id, OcrStatus.RUNNING);
 
             return false;
@@ -516,18 +527,14 @@ public class OcrIndexer : Object {
     internal void on_job_completed(BackgroundJob background_job) {
         OcrJob job = (OcrJob) background_job;
         int64 id = job.photo.get_photo_id().id;
-        bool current_generation = job.generation == generation;
 
         if (current_job == job)
             current_job = null;
 
-        queued.remove(id);
-
-        if (!current_generation) {
-            set_status(id, OcrStatus.NONE);
-
+        if (!generations.owns(job.generation))
             return;
-        }
+
+        queued.remove(id);
 
         bool cancelled = background_job.is_cancelled();
 
@@ -570,11 +577,11 @@ public class OcrIndexer : Object {
         if (current_job == job)
             current_job = null;
 
+        if (!generations.owns(job.generation))
+            return;
+
         queued.remove(id);
         set_status(id, OcrStatus.NONE);
-
-        if (job.generation != generation)
-            return;
 
         batch_completed++;
 
@@ -663,7 +670,7 @@ private class OcrJob : BackgroundJob {
         if (is_cancelled())
             return;
 
-        indexer.mark_running(photo.get_photo_id().id);
+        indexer.mark_running(photo.get_photo_id().id, generation);
 
         Dimensions dimensions = photo.get_dimensions();
         Spit.MediaAnalysis.MediaItem item = new Spit.MediaAnalysis.MediaItem(

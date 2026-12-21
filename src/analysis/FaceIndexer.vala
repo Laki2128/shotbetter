@@ -67,7 +67,7 @@ public class FaceIndexer : Object {
     private bool active = false;
     private bool paused = false;
     private bool import_paused = false;
-    private int generation = 0;
+    private GenerationTracker generations = new GenerationTracker();
     private Spit.MediaAnalysis.Descriptor? batch_descriptor = null;
     private string? batch_engine_key = null;
     
@@ -332,10 +332,14 @@ public class FaceIndexer : Object {
      * discarded by the generation check.
      */
     public void delete_all_face_data() {
-        generation++;
+        generations.next();
         
-        foreach (FaceJob job in active_jobs)
+        foreach (FaceJob job in active_jobs) {
+            int64 id = job.photo.get_photo_id().id;
+            queued.remove(id);
+            set_status(id, FaceStatus.NONE);
             job.cancel();
+        }
         active_jobs.clear();
         
         foreach (FaceQueueItem item in pending) {
@@ -362,7 +366,7 @@ public class FaceIndexer : Object {
     }
     
     private void abort_batch(bool notify_finished) {
-        generation++;
+        generations.next();
 
         Gee.ArrayList<FaceJob> jobs = new Gee.ArrayList<FaceJob>();
         jobs.add_all(active_jobs);
@@ -374,6 +378,12 @@ public class FaceIndexer : Object {
             set_status(id, FaceStatus.NONE);
         }
         pending.clear();
+
+        foreach (FaceJob job in jobs) {
+            int64 id = job.photo.get_photo_id().id;
+            queued.remove(id);
+            set_status(id, FaceStatus.NONE);
+        }
 
         int total = batch_total;
         active = false;
@@ -422,15 +432,15 @@ public class FaceIndexer : Object {
             && !paused && !import_paused) {
             FaceQueueItem item = pending.remove_at(0);
             FaceJob job = new FaceJob(this, item.photo, descriptor,
-                batch_engine_key, item.thorough, item.automatic, generation);
+                batch_engine_key, item.thorough, item.automatic, generations.current());
             active_jobs.add(job);
             workers.enqueue(job);
         }
     }
     
-    internal void mark_running(int64 photo_id) {
+    internal void mark_running(int64 photo_id, int job_generation) {
         Idle.add(() => {
-            if (queued.contains(photo_id))
+            if (generations.owns(job_generation) && queued.contains(photo_id))
                 set_status(photo_id, FaceStatus.RUNNING);
             
             return false;
@@ -440,16 +450,12 @@ public class FaceIndexer : Object {
     internal void on_job_completed(BackgroundJob background_job) {
         FaceJob job = (FaceJob) background_job;
         int64 id = job.photo.get_photo_id().id;
-        bool current_generation = job.generation == generation;
         
         remove_active_job(job);
-        queued.remove(id);
-        
-        if (!current_generation) {
-            set_status(id, FaceStatus.NONE);
-            
+        if (!generations.owns(job.generation))
             return;
-        }
+
+        queued.remove(id);
         
         bool cancelled = background_job.is_cancelled();
         
@@ -490,12 +496,12 @@ public class FaceIndexer : Object {
         int64 id = job.photo.get_photo_id().id;
         
         remove_active_job(job);
-        queued.remove(id);
-        set_status(id, FaceStatus.NONE);
-        
-        if (job.generation != generation)
+        if (!generations.owns(job.generation))
             return;
         
+        queued.remove(id);
+        set_status(id, FaceStatus.NONE);
+
         batch_completed++;
         
         if (active)
@@ -614,7 +620,7 @@ private class FaceJob : BackgroundJob {
         if (is_cancelled())
             return;
         
-        indexer.mark_running(photo.get_photo_id().id);
+        indexer.mark_running(photo.get_photo_id().id, generation);
         
         string? prepared_path = null;
         try {
