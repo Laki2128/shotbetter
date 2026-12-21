@@ -153,16 +153,6 @@ SYS_INTEGRATION_FILES = \
 SRC_HEADER_FILES = \
 	gphoto.h
 
-TEXT_FILES = \
-	AUTHORS \
-	COPYING \
-	COPYING.CC-BY-SA-3.0 \
-	INSTALL \
-	MAINTAINERS \
-	NEWS \
-	README \
-	THANKS
-
 ICON_FILES = \
 	all-rejected.png \
 	crop-pivot-reticle.png \
@@ -333,11 +323,9 @@ ifndef BUILD_DIR
 BUILD_DIR=src
 endif
 
-DESKTOP_APP_SHORT_NAME="Shotbetter"
 DESKTOP_APP_FULL_NAME="Shotbetter Photo Manager"
 DESKTOP_APPLICATION_COMMENT="Organize your photos"
 DESKTOP_APPLICATION_CLASS="Photo Manager"
-DIRECT_EDIT_DESKTOP_APP_SHORT_NAME="Shotbetter"
 DIRECT_EDIT_DESKTOP_APP_FULL_NAME="Shotbetter Photo Viewer"
 DIRECT_EDIT_DESKTOP_APPLICATION_CLASS="Photo Viewer"
 TEMPORARY_DESKTOP_FILES = misc/shotbetter.desktop misc/shotbetter-viewer.desktop
@@ -378,19 +366,6 @@ REMOVED_PLUGIN_FILES := \
 
 DATA_LABEL_FILES := data/labels/vocabulary.json
 
-# Bundled plugins that older installs left behind.  A package manager removes
-# these on upgrade, but a plain "make install" over an existing tree does not,
-# so delete them explicitly.  The old face models are intentionally kept: the
-# current shotbetter-faced helper still searches the builtin models directory.
-LEGACY_PLUGIN_FILES := \
-	shotbetter-face-detection.so \
-	shotbetter-people.so \
-	shotbetter-face-helper \
-	shotbetter-ocr.so \
-	shotbetter-labels.so \
-	shotbetter-undated.so \
-	shotbetter-example.so
-
 THUMBNAILER_DIR := thumbnailer
 THUMBNAILER_BIN := $(THUMBNAILER_DIR)/$(PROGRAM_THUMBNAILER)
 EXPANDED_THUMBNAILER_SRC_FILES := $(foreach file, $(THUMBNAILER_SRC_FILES), $(THUMBNAILER_DIR)/$(file))
@@ -400,7 +375,6 @@ EXPANDED_EXTRAS_PO_FILES := $(foreach po,$(EXTRAS_SUPPORTED_LANGUAGES),po/shotbe
 
 EXPANDED_SRC_FILES := $(UNITIZED_SRC_FILES) $(foreach src,$(UNUNITIZED_SRC_FILES),src/$(src)) \
 	$(UNITIZE_INITS) $(UNITIZE_ENTRIES)
-EXPANDED_DIST_SRC_FILES := $(UNITIZED_SRC_FILES) $(foreach src,$(UNUNITIZED_SRC_FILES),src/$(src))
 EXPANDED_C_FILES := $(foreach file,$(subst src,$(BUILD_DIR),$(EXPANDED_SRC_FILES)),$(file:.vala=.c))
 EXPANDED_OBJ_FILES := $(foreach file,$(subst src,$(BUILD_DIR),$(EXPANDED_SRC_FILES)),$(file:.vala=.o))
 EXPANDED_SYS_INTEGRATION_FILES := $(foreach file,$(SYS_INTEGRATION_FILES),misc/$(file))
@@ -416,20 +390,6 @@ MAKE_FILES := Makefile $(CONFIG_IN) $(UNIT_MKS) unitize.mk units.mk
 PC_INPUT := shotbetter-plugin-dev-1.0.m4
 PC_FILE := $(PC_INPUT:.m4=.pc)
 
-DIST_FILES = Makefile configure chkver $(EXPANDED_DIST_SRC_FILES) $(EXPANDED_VAPI_FILES) \
-	$(EXPANDED_SRC_HEADER_FILES) $(EXPANDED_RESOURCE_FILES) $(TEXT_FILES) $(EXPANDED_ICON_FILES) \
-	$(EXPANDED_SYS_INTEGRATION_FILES) $(EXPANDED_CORE_PO_FILES) $(EXPANDED_EXTRAS_PO_FILES) \
-	po/shotbetter-core/shotbetter.pot po/shotbetter-extras/shotbetter-extras.pot libraw-config \
-	$(EXPANDED_HELP_FILES) $(EXPANDED_HELP_IMAGES) apport/shotbetter.py $(UNIT_RESOURCES) $(UNIT_MKS) \
-	unitize.mk units.mk $(PC_INPUT) $(DATA_LABEL_FILES) \
-	$(EXPANDED_THUMBNAILER_SRC_FILES)
-	
-
-DIST_TAR = $(PROGRAM)-$(VERSION).tar
-DIST_TAR_BZ2 = $(DIST_TAR).bz2
-DIST_TAR_GZ = $(DIST_TAR).gz
-PACKAGE_ORIG_GZ = $(PROGRAM)_`parsechangelog | grep Version | sed 's/.*: //'`.orig.tar.gz
-
 VALA_CFLAGS := `pkg-config --cflags $(EXT_PKGS) $(DIRECT_LIBS) gthread-2.0` \
 	$(foreach hdir,$(HEADER_DIRS),-I$(hdir)) \
 	$(foreach def,$(DEFINES),-D$(def))
@@ -444,15 +404,12 @@ REQUIRED_CFLAGS := -fPIC
 ifndef CFLAGS
 ifdef BUILD_DEBUG
 CFLAGS = -O0 -g -pipe
-PLUGIN_CFLAGS = -O0 -g -pipe
 else
 CFLAGS = -O2 -g -pipe
-PLUGIN_CFLAGS = -O2 -g -pipe
 endif
 endif
 
 CFLAGS += $(REQUIRED_CFLAGS)
-PLUGIN_CFLAGS += $(REQUIRED_CFLAGS)
 
 # Required for gudev-1.0
 CFLAGS += -DG_UDEV_API_IS_SUBJECT_TO_CHANGE
@@ -524,26 +481,9 @@ cleantemps:
 	rm -f $(VALA_STAMP)
 	rm -f $(LANG_STAMP)
 	rm -f $(TEMPORARY_DESKTOP_FILES)
-	@$(MAKE) --directory=plugins cleantemps
-
-package:
-	$(MAKE) dist
-	cp $(DIST_TAR_GZ) $(PACKAGE_ORIG_GZ)
-	rm -f $(DIST_TAR_GZ)
-	rm -f $(DIST_TAR_BZ2)
-
-.PHONY: dist
-dist:
-	mkdir -p $(PROGRAM)-$(VERSION)
-	cp --parents --preserve $(DIST_FILES) $(PROGRAM)-$(VERSION)
-	tar --bzip2 -cvf $(DIST_TAR_BZ2) $(PROGRAM)-$(VERSION)
-	tar --gzip -cvf $(DIST_TAR_GZ) $(PROGRAM)-$(VERSION)
-	rm -rf $(PROGRAM)-$(VERSION)
 
 distclean: clean
 	rm -f configure.mk
-	rm -f $(DIST_TAR_BZ2)
-	rm -f $(DIST_TAR_GZ)
 
 .PHONY: install
 install: $(PLUGIN_VAPI) $(PLUGIN_HEADER) $(PLUGIN_DEPS) $(PC_FILE)
@@ -687,17 +627,6 @@ $(PROGRAM): $(EXPANDED_OBJ_FILES) $(RESOURCES) $(LANG_STAMP) $(THUMBNAILER_BIN)
 $(THUMBNAILER_BIN): $(EXPANDED_THUMBNAILER_SRC_FILES)
 	$(VALAC) $(EXPANDED_THUMBNAILER_SRC_FILES) $(VALAFLAGS) -o $@ $(foreach pkg,$(THUMBNAILER_PKGS),--pkg=$(pkg)) \
 		-X -Wl,-rpath,'$$ORIGIN/../lib/shotbetter' 
-
-.PHONY: docs
-docs:
-# valadoc complains if the directory already exists
-	@rm -rf docs
-	valadoc --directory=docs --package-name=shotbetter-plugin-dev --package-version=$(VERSION) --verbose \
-		--no-protected \
-		$(foreach def,$(DEFINES),--define=$(def)) \
-		$(foreach pkg,$(VALA_PKGS),--pkg=$(pkg)) \
-		$(foreach vapidir,$(VAPI_DIRS),--vapidir=$(vapidir)) \
-		$(PLUGIN_INTERFACES)
 
 .PHONY: pkgcheck
 pkgcheck:
