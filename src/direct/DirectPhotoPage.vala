@@ -479,23 +479,10 @@ public class DirectPhotoPage : EditingHostPage {
     }
     
     protected override bool on_app_key_pressed(Gdk.EventKey event) {
-        bool handled = true;
-        
-        switch (Gdk.keyval_name(event.keyval)) {
-            case "bracketright":
-                activate_action("RotateClockwise");
-            break;
-            
-            case "bracketleft":
-                activate_action("RotateClockwise");
-            break;
-            
-            default:
-                handled = false;
-            break;
-        }
-        
-        return handled ? true : base.on_app_key_pressed(event);
+        if (activate_rotate_key(Gdk.keyval_name(event.keyval)))
+            return true;
+
+        return base.on_app_key_pressed(event);
     }
     
     private void on_print() {
