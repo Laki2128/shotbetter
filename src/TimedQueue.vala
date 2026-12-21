@@ -77,9 +77,6 @@ public class TimedQueue<G> {
             Source.remove(timer_id);
     }
     
-    public uint get_dequeue_spacing_msec() {
-        return dequeue_spacing_msec;
-    }
     
     public void set_dequeue_spacing_msec(uint msec) {
         if (msec == dequeue_spacing_msec)

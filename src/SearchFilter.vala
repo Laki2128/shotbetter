@@ -240,14 +240,6 @@ public abstract class SearchViewFilter : ViewFilter {
         return words;
     }
     
-    public void clear_search_filter() {
-        search_filter = null;
-        search_filter_words = null;
-        search_query = new ContentSearch.SearchQuery();
-        face_search_word = null;
-        face_search_matches = null;
-        ocr_word_cache = null;
-    }
     
     public void set_require_ocr_text(bool require) {
         if (require_ocr_text == require)
@@ -257,9 +249,6 @@ public abstract class SearchViewFilter : ViewFilter {
         ocr_text_photo_ids = null;
     }
     
-    public bool get_require_ocr_text() {
-        return require_ocr_text;
-    }
     
     public void set_search_scope(SearchScope scope) {
         if (search_scope == scope)
@@ -389,9 +378,6 @@ public abstract class SearchViewFilter : ViewFilter {
         content_search_key = null;
     }
     
-    public bool has_content_search_matches() {
-        return content_search_matches != null && !content_search_matches.is_empty;
-    }
     
     public unowned string? get_content_search_key() {
         return content_search_key;
@@ -715,9 +701,6 @@ public class TextAction {
         set_text(null);
     }
     
-    public bool is_sensitive() {
-        return sensitive;
-    }
     
     public void set_sensitive(bool sensitive) {
         if (this.sensitive != sensitive) {
@@ -3016,9 +2999,6 @@ public class SearchFilterToolbar : Gtk.Toolbar {
         page_status_item.show_all();
     }
 
-    public void unset_view_filter() {
-        set_view_filter(new DisabledViewFilter());
-    }
     
     /**
      * Clears photo-browser filters and selects every rating, including

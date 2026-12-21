@@ -152,24 +152,8 @@ public inline bool contains_char(string haystack, unichar needle) {
     return haystack.index_of_char(needle) >= 0;
 }
 
-public inline bool contains_str(string haystack, string needle) {
-    return haystack.index_of(needle) >= 0;
-}
-
 public inline string? sliced_at(string str, int index) {
     return (index >= 0) ? str[index:str.length] : null;
-}
-
-public inline string? sliced_at_first_str(string haystack, string needle, int start_index = 0) {
-    return sliced_at(haystack, haystack.index_of(needle, start_index));
-}
-
-public inline string? sliced_at_last_str(string haystack, string needle, int start_index = 0) {
-    return sliced_at(haystack, haystack.last_index_of(needle, start_index));
-}
-
-public inline string? sliced_at_first_char(string haystack, unichar ch, int start_index = 0) {
-    return sliced_at(haystack, haystack.index_of_char(ch, start_index));
 }
 
 public inline string? sliced_at_last_char(string haystack, unichar ch, int start_index = 0) {
@@ -190,16 +174,6 @@ public string strip_leading_zeroes(string str) {
     }
     
     return stripped.str;
-}
-
-public string to_hex_string(string str) {
-    StringBuilder builder = new StringBuilder();
-    
-    uint8 *data = (uint8 *) str;
-    while (*data != 0)
-        builder.append_printf("%02Xh%s", *data++, (*data != 0) ? " " : "");
-    
-    return builder.str;
 }
 
 // A note on the collated_* and precollated_* methods:
@@ -225,9 +199,6 @@ public uint collated_hash(void *ptr) {
 }
 
 // See note above.
-public uint precollated_hash(void *ptr) {
-    return str_hash((string) ptr);
-}
 
 // See note above.
 public int collated_compare(void *a, void *b) {
@@ -252,8 +223,5 @@ public bool collated_equals(void *a, void *b) {
 }
 
 // See note above.
-public bool precollated_equals(string astr, string akey, string bstr, string bkey) {
-    return precollated_compare(astr, akey, bstr, bkey) == 0;
-}
 
 }

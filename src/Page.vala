@@ -47,9 +47,6 @@ public class InjectionGroup {
         elements.add(Element(name, action, Gtk.UIManagerItemType.MENUITEM));
     }
     
-    public void add_menu(string name, string? action = null) {
-        elements.add(Element(name, action, Gtk.UIManagerItemType.MENU));
-    }
     
     public void add_separator() {
         elements.add(Element("", null, Gtk.UIManagerItemType.SEPARATOR));
@@ -367,11 +364,6 @@ public abstract class Page : Gtk.ScrolledWindow {
             action.sensitive = sensitive;
     }
 
-    public void set_common_action_label(string name, string label) {
-        Gtk.Action? action = get_common_action(name);
-        if (action != null)
-            action.set_label(label);
-    }
     
     public void set_common_action_important(string name, bool important) {
         Gtk.Action? action = get_common_action(name);
@@ -379,11 +371,6 @@ public abstract class Page : Gtk.ScrolledWindow {
             action.is_important = important;
     }
     
-    public void activate_common_action(string name) {
-        Gtk.Action? action = get_common_action(name);
-        if (action != null)
-            action.activate();
-    }
     
     public bool get_ctrl_pressed() {
         return ctrl_pressed;
@@ -444,17 +431,6 @@ public abstract class Page : Gtk.ScrolledWindow {
         super_pressed = super_currently_pressed;
     }
     
-    public PageWindow? get_page_window() {
-        Gtk.Widget p = parent;
-        while (p != null) {
-            if (p is PageWindow)
-                return (PageWindow) p;
-            
-            p = p.parent;
-        }
-        
-        return null;
-    }
     
     public CommandManager get_command_manager() {
         return AppWindow.get_command_manager();
@@ -619,24 +595,6 @@ public abstract class Page : Gtk.ScrolledWindow {
     
     // This method enables drag-and-drop on the event source and routes its events through this
     // object
-    public void enable_drag_source(Gdk.DragAction actions, Gtk.TargetEntry[] source_target_entries) {
-        if (dnd_enabled)
-            return;
-            
-        assert(event_source != null);
-        
-        Gtk.drag_source_set(event_source, Gdk.ModifierType.BUTTON1_MASK, source_target_entries, actions);
-        
-        // hook up handlers which route the event_source's DnD signals to the Page's (necessary
-        // because Page is a NO_WINDOW widget and cannot support DnD on its own).
-        event_source.drag_begin.connect(on_drag_begin);
-        event_source.drag_data_get.connect(on_drag_data_get);
-        event_source.drag_data_delete.connect(on_drag_data_delete);
-        event_source.drag_end.connect(on_drag_end);
-        event_source.drag_failed.connect(on_drag_failed);
-        
-        dnd_enabled = true;
-    }
     
     public void disable_drag_source() {
         if (!dnd_enabled)
@@ -654,9 +612,6 @@ public abstract class Page : Gtk.ScrolledWindow {
         dnd_enabled = false;
     }
     
-    public bool is_dnd_enabled() {
-        return dnd_enabled;
-    }
     
     private void on_drag_begin(Gdk.DragContext context) {
         drag_begin(context);
@@ -1951,9 +1906,6 @@ public abstract class SinglePhotoPage : Page {
         set_event_source(canvas);
     }
     
-    public bool is_transition_in_progress() {
-        return transition_clock.is_in_progress();
-    }
     
     /**
      * Replaces the optional right-hand panel.  Passing null removes the panel
@@ -2093,9 +2045,6 @@ public abstract class SinglePhotoPage : Page {
         return null;
     }
     
-    protected ZoomState get_saved_zoom_state() {
-        return saved_zoom_state;
-    }
 
     protected void set_zoom_state(ZoomState zoom_state) {
         assert(is_zoom_supported());
@@ -2160,9 +2109,6 @@ public abstract class SinglePhotoPage : Page {
         invalidate_all();
     }
     
-    public Cairo.Surface? get_surface() {
-        return pixmap;
-    }
     
     public Dimensions get_surface_dim() {
         return pixmap_dim;

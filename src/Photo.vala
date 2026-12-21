@@ -218,9 +218,6 @@ public abstract class Photo : PhotoSource, Dateable {
         ADJUST          = 1 << 3,
         ALL             = 0xFFFFFFFF;
         
-        public bool prohibits(Exception exception) {
-            return ((this & exception) != 0);
-        }
         
         public bool allows(Exception exception) {
             return ((this & exception) == 0);
@@ -545,11 +542,6 @@ public abstract class Photo : PhotoSource, Dateable {
         }
     }
     
-    public bool is_mimicked() {
-        lock (readers) {
-            return readers.mimic != null;
-        }
-    }
     
     public bool has_editable() {
         lock (readers) {
@@ -557,11 +549,6 @@ public abstract class Photo : PhotoSource, Dateable {
         }
     }
     
-    public bool does_master_exist() {
-        lock (readers) {
-            return readers.master.file_exists();
-        }
-    }
     
     // Returns false if the backing editable does not exist OR the photo does not have an editable
     public bool does_editable_exist() {
@@ -1452,9 +1439,6 @@ public abstract class Photo : PhotoSource, Dateable {
     }
     
     // This is NOT thread-safe.
-    public inline int64 get_raw_event_id() {
-        return row.event_id.id;
-    }
     
     public override ImportID get_import_id() {
         lock (row) {
@@ -1548,61 +1532,8 @@ public abstract class Photo : PhotoSource, Dateable {
         return flags;
     }
     
-    public uint64 add_remove_flags(uint64 add, uint64 remove, Alteration? additional_alteration = null) {
-        uint64 flags = 0;
-        
-        bool committed = false;
-        lock (row) {
-            flags = (row.flags | add) & ~remove;
-            if (row.flags != flags) {
-                committed = PhotoTable.get_instance().replace_flags(get_photo_id(), flags);
-                if (committed)
-                    row.flags = flags;
-            }
-        }
-        
-        if (committed)
-            notify_flags_altered(additional_alteration);
-        
-        return flags;
-    }
     
-    public static void add_remove_many_flags(Gee.Collection<Photo>? add, uint64 add_mask,
-        Alteration? additional_add_alteration, Gee.Collection<Photo>? remove, uint64 remove_mask,
-        Alteration? additional_remove_alteration) throws DatabaseError {
-        DatabaseTable.begin_transaction();
-        
-        if (add != null) {
-            foreach (Photo photo in add)
-                photo.add_flags(add_mask, additional_add_alteration);
-        }
-        
-        if (remove != null) {
-            foreach (Photo photo in remove)
-                photo.remove_flags(remove_mask, additional_remove_alteration);
-        }
-        
-        DatabaseTable.commit_transaction();
-    }
     
-    public uint64 toggle_flags(uint64 mask, Alteration? additional_alteration = null) {
-        uint64 flags = 0;
-        
-        bool committed = false;
-        lock (row) {
-            flags = row.flags ^ mask;
-            if (row.flags != flags) {
-                committed = PhotoTable.get_instance().replace_flags(get_photo_id(), flags);
-                if (committed)
-                    row.flags = flags;
-            }
-        }
-        
-        if (committed)
-            notify_flags_altered(additional_alteration);
-        
-        return flags;
-    }
     
     public bool is_master_metadata_dirty() {
         lock (row) {
@@ -1760,11 +1691,6 @@ public abstract class Photo : PhotoSource, Dateable {
         }
     }
     
-    public uint64 get_editable_filesize() {
-        lock (row) {
-            return editable.filesize;
-        }
-    }
     
     public override time_t get_exposure_time() {
         lock (row) {
@@ -1839,34 +1765,6 @@ public abstract class Photo : PhotoSource, Dateable {
             notify_altered(new Alteration("metadata", "import-id"));
         else
             warning("Unable to write import ID for %s: %s", to_string(), dberr.message);
-    }
-
-    public void set_title_persistent(string? title) throws Error {
-        PhotoFileReader source = get_source_reader();
-        
-        // Try to write to backing file
-        if (!source.get_file_format().can_write_metadata()) {
-            warning("No photo file writer available for %s", source.get_filepath());
-            
-            set_title(title);
-            
-            return;
-        }
-        
-        PhotoMetadata metadata = source.read_metadata();
-        metadata.set_title(title);
-        
-        PhotoFileMetadataWriter writer = source.create_metadata_writer();
-        LibraryMonitor.blacklist_file(source.get_file(), "Photo.set_persistent_title");
-        try {
-            writer.write_metadata(metadata);
-        } finally {
-            LibraryMonitor.unblacklist_file(source.get_file());
-        }
-        
-        set_title(title);
-        
-        file_exif_updated();
     }
 
     public void set_exposure_time(time_t time) {
@@ -2060,9 +1958,6 @@ public abstract class Photo : PhotoSource, Dateable {
         return has_transformation("adjustments");
     }
     
-    public PixelTransformation? get_color_adjustment(PixelTransformationType type) {
-        return get_color_adjustments().get_transformation(type);
-    }
 
     public void set_color_adjustments(PixelTransformationBundle new_adjustments) {
         /* if every transformation in 'new_adjustments' is the identity, then just remove all
@@ -2444,9 +2339,6 @@ public abstract class Photo : PhotoSource, Dateable {
         return res;
     }
     
-    public bool has_redeye_transformations() {
-        return has_transformation("redeye");
-    }
 
     // All instances are against the coordinate system of the unrotated photo.
     private void add_raw_redeye_instance(RedeyeInstance redeye) {
@@ -3966,9 +3858,6 @@ public class LibraryPhotoSourceCollection : MediaSourceCollection {
         return (LibraryPhoto?) get_offline_bin().fetch_by_md5(md5);
     }
     
-    public int get_offline_count() {
-        return get_offline_bin().get_count();
-    }
     
     public LibraryPhoto? get_state_by_file(File file, out State state) {
         LibraryPhoto? photo = (LibraryPhoto?) fetch_by_master_file(file);

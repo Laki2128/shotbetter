@@ -160,20 +160,6 @@ public class PhotoMetadata : MediaMetadata {
         exiv2.save_file(file.get_path());
     }
     
-    public void read_from_buffer(uint8[] buffer, int length = 0) throws Error {
-        if (length <= 0)
-            length = buffer.length;
-        
-        assert(buffer.length >= length);
-        
-        exiv2 = new GExiv2.Metadata();
-        exif = null;
-        exif_source_path = null;
-        
-        exiv2.open_buf(buffer[0:length]);
-        exif = Exif.Data.new_from_data(buffer, length);
-        source_name = "<memory buffer %d bytes>".printf(length);
-    }
     
     public void read_from_app1_segment(uint8[] buffer, int length = 0) throws Error {
         if (length <= 0)
@@ -249,17 +235,8 @@ public class PhotoMetadata : MediaMetadata {
         }
     }
     
-    public bool can_write_exif() {
-        return can_write_to_domain(MetadataDomain.EXIF);
-    }
     
-    public bool can_write_xmp() {
-        return can_write_to_domain(MetadataDomain.XMP);
-    }
     
-    public bool can_write_iptc() {
-        return can_write_to_domain(MetadataDomain.IPTC);
-    }
     
     public bool has_tag(string tag) {
         return exiv2.has_tag(tag);
@@ -302,23 +279,6 @@ public class PhotoMetadata : MediaMetadata {
         return collection;
     }
     
-    public Gee.Collection<string> get_all_tags(CompareFunc? compare_func = null) {
-        Gee.Collection<string> all_tags = create_string_set(compare_func);
-        
-        Gee.Collection<string>? exif_tags = get_tags(MetadataDomain.EXIF);
-        if (exif_tags != null && exif_tags.size > 0)
-            all_tags.add_all(exif_tags);
-        
-        Gee.Collection<string>? xmp_tags = get_tags(MetadataDomain.XMP);
-        if (xmp_tags != null && xmp_tags.size > 0)
-            all_tags.add_all(xmp_tags);
-        
-        Gee.Collection<string>? iptc_tags = get_tags(MetadataDomain.IPTC);
-        if (iptc_tags != null && iptc_tags.size > 0)
-            all_tags.add_all(iptc_tags);
-        
-        return all_tags.size > 0 ? all_tags : null;
-    }
     
     public string? get_tag_label(string tag) {
         return GExiv2.Metadata.get_tag_label(tag);
@@ -476,14 +436,6 @@ public class PhotoMetadata : MediaMetadata {
         return true;
     }
     
-    public bool get_first_long(string[] tags, out long value) {
-        foreach (string tag in tags) {
-            if (get_long(tag, out value))
-                return true;
-        }
-        
-        return false;
-    }
     
     public void set_long(string tag, long value) {
         if (!exiv2.set_tag_long(tag, value))
@@ -498,14 +450,6 @@ public class PhotoMetadata : MediaMetadata {
         return exiv2.get_exif_tag_rational(tag, out rational.numerator, out rational.denominator);
     }
     
-    public bool get_first_rational(string[] tags, out MetadataRational rational) {
-        foreach (string tag in tags) {
-            if (get_rational(tag, out rational))
-                return true;
-        }
-        
-        return false;
-    }
     
     public void set_rational(string tag, MetadataRational rational) {
         if (!exiv2.set_exif_tag_rational(tag, rational.numerator, rational.denominator)) {
@@ -514,9 +458,6 @@ public class PhotoMetadata : MediaMetadata {
         }
     }
     
-    public void set_all_rational(string[] tags, MetadataRational rational, SetOption option) {
-        set_all_generic(tags, option, (tag) => { set_rational(tag, rational); });
-    }
     
     public MetadataDateTime? get_date_time(string tag) {
         string? value = get_string(tag);
@@ -652,45 +593,9 @@ public class PhotoMetadata : MediaMetadata {
             remove_tag(tag);
     }
     
-    public void clear_domain(MetadataDomain domain) {
-        switch (domain) {
-            case MetadataDomain.EXIF:
-                exiv2.clear_exif();
-            break;
-            
-            case MetadataDomain.XMP:
-                exiv2.clear_xmp();
-            break;
-            
-            case MetadataDomain.IPTC:
-                exiv2.clear_iptc();
-            break;
-
-            case MetadataDomain.UNKNOWN:
-            break;
-        }
-    }
     
     public void clear() {
         exiv2.clear();
-    }
-    
-    private static string[] DATE_TIME_TAGS = {
-        "Exif.Image.DateTime",
-        "Xmp.tiff.DateTime",
-        "Xmp.xmp.ModifyDate"
-    };
-    
-    public MetadataDateTime? get_modification_date_time() {
-        return get_first_date_time(DATE_TIME_TAGS);
-    }
-    
-    public void set_modification_date_time(MetadataDateTime? date_time,
-        SetOption option = SetOption.ALL_DOMAINS) {
-        if (date_time != null)
-            set_all_date_time(DATE_TIME_TAGS, date_time, option);
-        else
-            remove_tags(DATE_TIME_TAGS);
     }
     
     private static string[] EXPOSURE_DATE_TIME_TAGS = {
@@ -723,13 +628,6 @@ public class PhotoMetadata : MediaMetadata {
         return get_first_date_time(DIGITIZED_DATE_TIME_TAGS);
     }
     
-    public void set_digitized_date_time(MetadataDateTime? date_time,
-        SetOption option = SetOption.ALL_DOMAINS) {
-        if (date_time != null)
-            set_all_date_time(DIGITIZED_DATE_TIME_TAGS, date_time, option);
-        else
-            remove_tags(DIGITIZED_DATE_TIME_TAGS);
-    }
     
     public override MetadataDateTime? get_creation_date_time() {
         MetadataDateTime? creation = get_exposure_date_time();
@@ -876,9 +774,6 @@ public class PhotoMetadata : MediaMetadata {
             remove_tags(KEYWORD_TAGS);
     }
     
-    public bool has_orientation() {
-        return exiv2.get_orientation() == GExiv2.Orientation.UNSPECIFIED;
-    }
     
     // If not present, returns Orientation.TOP_LEFT.
     public Orientation get_orientation() {
@@ -942,9 +837,6 @@ public class PhotoMetadata : MediaMetadata {
         return true;
     }
 
-    public bool get_exposure(out MetadataRational exposure) {
-        return get_rational("Exif.Photo.ExposureTime", out exposure);
-    }
     
     public string? get_exposure_string() {
         MetadataRational exposure_time;
@@ -1003,19 +895,12 @@ public class PhotoMetadata : MediaMetadata {
         return get_string_interpreted("Exif.Image.Model");
     }
     
-    public bool get_flash(out long flash) {
-        // Exif.Image.Flash does not work for some reason
-        return get_long("Exif.Photo.Flash", out flash);
-    }
     
     public string? get_flash_string() {
         // Exif.Image.Flash does not work for some reason
         return get_string_interpreted("Exif.Photo.Flash");
     }
     
-    public bool get_focal_length(out MetadataRational focal_length) {
-        return get_rational("Exif.Photo.FocalLength", out focal_length);
-    }
     
     public string? get_focal_length_string() {
         return get_string_interpreted("Exif.Photo.FocalLength");
@@ -1048,11 +933,6 @@ public class PhotoMetadata : MediaMetadata {
         }
     }
     
-    public void remove_software() {
-        remove_tag("Exif.Image.Software");
-        remove_tag("Iptc.Application2.Program");
-        remove_tag("Iptc.Application2.ProgramVersion");
-    }
     
     public string? get_exposure_bias() {
         return get_string_interpreted("Exif.Photo.ExposureBiasValue");

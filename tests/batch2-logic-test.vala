@@ -17,18 +17,6 @@ private void check(bool condition, string what) {
 }
 
 int main(string[] args) {
-    string[] keys = { "a", "b", "c" };
-    check(SelectionRestore.index_of(keys, "b") == 1, "index: existing");
-    check(SelectionRestore.index_of(keys, "z") == -1, "index: missing");
-    check(SelectionRestore.contains(keys, "c"), "contains: present");
-    check(!SelectionRestore.contains(keys, "d"), "contains: absent");
-
-    string[] selected = { "c", "a", "z" };
-    string[] available = { "a", "b", "c" };
-    string[] kept = SelectionRestore.retained(selected, available);
-    check(kept.length == 2 && kept[0] == "c" && kept[1] == "a",
-        "retained: preserves selection order and drops missing");
-
     bool[] survives = { true, false, true, true };
     check(SelectionRestore.nearest_surviving_index(1, survives) == 2,
         "nearest surviving: prefers following entry on tie");

@@ -62,9 +62,6 @@ public abstract class PageCommand : Command {
             collection_page.destroy.disconnect(on_controller_destroyed);
     }
     
-    public void set_auto_return_to_page(bool auto_return) {
-        this.auto_return = auto_return;
-    }
     
     public override void prepare() {
         if (auto_return)
@@ -302,9 +299,6 @@ public abstract class MultipleDataSourceCommand : PageCommand {
         return source_list;
     }
     
-    public int get_source_count() {
-        return source_list.size;
-    }
     
     private void on_source_destroyed(DataSource source) {
         // as with SingleDataSourceCommand, too risky to selectively remove commands from the stack,

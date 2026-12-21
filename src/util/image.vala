@@ -180,10 +180,6 @@ Gdk.Point coord_scaled_in_space(int x, int y, Dimensions original, Dimensions sc
     return point;
 }
 
-public bool rectangles_equal(Gdk.Rectangle a, Gdk.Rectangle b) {
-    return (a.x == b.x) && (a.y == b.y) && (a.width == b.width) && (a.height == b.height);
-}
-
 public string rectangle_to_string(Gdk.Rectangle rect) {
     return "%d,%d %dx%d".printf(rect.x, rect.y, rect.width, rect.height);
 }

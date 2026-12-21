@@ -491,17 +491,11 @@ public class BatchImport : Object {
         cancellable.cancel();
     }
     
-    public bool get_untrash_duplicates() {
-        return untrash_duplicates;
-    }
     
     public void set_untrash_duplicates(bool untrash_duplicates) {
         this.untrash_duplicates = untrash_duplicates;
     }
     
-    public bool get_mark_duplicates_online() {
-        return mark_duplicates_online;
-    }
     
     public void set_mark_duplicates_online(bool mark_duplicates_online) {
         this.mark_duplicates_online = mark_duplicates_online;
@@ -872,7 +866,6 @@ public class BatchImport : Object {
                 // Only a resurrection below attaches an existing photo to this import.
                 photo = null;
 
-
                 if (untrash_duplicates) {
                     // If a file is being linked and has a dupe in the trash, we take it out of the trash
                     // and revert its edits.
@@ -894,7 +887,6 @@ public class BatchImport : Object {
                         if (import_result == null) {
                             if (duplicate_master != null) {
                                 debug("duplicate linked photo found in trash, untrashing and removing transforms");
-
 
                                 photo = trashed;
                                 photo.set_master_file(duplicate_master);
@@ -930,7 +922,6 @@ public class BatchImport : Object {
                             if (duplicate_master != null) {
                                 debug("duplicate photo found marked offline, marking online");
 
-
                                 photo = offline;
                                 photo.set_master_file(duplicate_master);
                                 photo.mark_online();
@@ -959,7 +950,6 @@ public class BatchImport : Object {
                 
                 if (import_result == null) {
                     debug("duplicate photo detected, not importing");
-
 
                     // Ticket #3163 - display full path, not just folder when
                     // can't import, due to duplicate.
@@ -1126,7 +1116,6 @@ public class BatchImport : Object {
             }
         }
 
-
         flush_import_jobs();
     }
     
@@ -1181,7 +1170,6 @@ public class BatchImport : Object {
             else if (completed.source is Video)
                 Video.import_failed(completed.source as Video);
 
-
             report_failure(completed.batch_result);
             completed.delete_import_copy();
             file_import_complete();
@@ -1219,7 +1207,6 @@ public class BatchImport : Object {
             LibraryPhoto.import_failed(completed.source as LibraryPhoto);
         else if (completed.source is Video)
             Video.import_failed(completed.source as Video);
-
 
         report_failure(completed.batch_result);
         completed.delete_import_copy();
@@ -2085,11 +2072,9 @@ private class CompletedImportObject {
         user_preview = thumbnails.get(ThumbnailCache.Size.LARGEST);
     }
 
-
     public void delete_import_copy() {
         if (!is_import_copy || final_file == null)
             return;
-
 
         debug("Deleting import copy after failed import");
         try {

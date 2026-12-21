@@ -61,7 +61,6 @@ public class LoadError {
     }
 }
 
-
 private class ModuleRep {
     public File file;
     public Module? module;
@@ -338,10 +337,6 @@ public Gee.Collection<ExtensionPoint> get_extension_points(CompareFunc? compare_
     sorted.add_all(extension_points.values);
 
     return sorted;
-}
-
-public ExtensionPoint? get_extension_point(Type type) {
-    return extension_points.get(type);
 }
 
 public ExtensionPoint? get_extension_point_for_pluggable(Spit.Pluggable pluggable) {

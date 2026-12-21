@@ -86,22 +86,6 @@ public class TombstoneSourceCollection : DatabaseSourceCollection {
         destroy_marked(mark(tombstone), false);
     }
     
-    public void resurrect_many(Gee.Collection<Tombstone> tombstones) {
-        Marker marker = mark_many(tombstones);
-        
-        freeze_notifications();
-        DatabaseTable.begin_transaction();
-        
-        destroy_marked(marker, false);
-        
-        try {
-            DatabaseTable.commit_transaction();
-        } catch (DatabaseError err) {
-            AppWindow.database_error(err);
-        }
-        
-        thaw_notifications();
-    }
     
     // This initiates a scan of the tombstoned files, resurrecting them if the file is no longer
     // present on disk.  If a DirectoryMonitor is supplied, the scan will use that object's FileInfo
@@ -288,13 +272,7 @@ public class Tombstone : DataSource {
         return file;
     }
     
-    public string? get_md5() {
-        return is_string_empty(row.md5) ? null : row.md5;
-    }
     
-    public Reason get_reason() {
-        return row.reason;
-    }
     
     public void move(File file) {
         try {

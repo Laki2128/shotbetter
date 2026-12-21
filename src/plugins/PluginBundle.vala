@@ -50,12 +50,6 @@ public class PluginBundleInfo : Object {
         this.runtime = runtime;
     }
 
-    public static PluginBundleInfo? from_store_plugin(StorePlugin plugin) {
-        return new PluginBundleInfo(plugin.id, plugin.name, plugin.version,
-            plugin.module_id, plugin.pluggable_ids, plugin.extension_point,
-            plugin.license, plugin.min_app_version, null, null);
-    }
-
     public static PluginBundleInfo? parse_text(string text, out string? error) {
         error = null;
         try {

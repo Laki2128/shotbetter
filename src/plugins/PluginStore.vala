@@ -733,10 +733,6 @@ public class StoreClient : Object {
         }
     }
 
-    public static bool is_installed(string module_id) {
-        return AppDirs.get_user_plugins_dir().get_child(module_id).query_exists(null);
-    }
-
     public static void remove_tree(File file) {
         if (!file.query_exists(null))
             return;

@@ -435,63 +435,6 @@ public class Config {
         }
     }
 
-    public bool clear_flickr_auth_token() {
-        return set_flickr_auth_token("");
-    }
-
-    public bool set_flickr_auth_token(string token) {
-    	return set_string("/apps/shotbetter/sharing/flickr/auth_token", token);
-    }
-
-    public string? get_flickr_auth_token() {
-            string stored_value = get_string("/apps/shotbetter/sharing/flickr/auth_token");
-            return (stored_value != "") ? stored_value : null;
-    }
-
-    public bool clear_flickr_username() {
-        return set_flickr_username("");
-    }
-
-    public bool set_flickr_username(string username) {
-		return set_string("/apps/shotbetter/sharing/flickr/username", username);
-    }
-
-    public string? get_flickr_username() {
-        string stored_value = get_string("/apps/shotbetter/sharing/flickr/username");
-        return (stored_value != "") ? stored_value : null;
-    }
-
-    public bool set_flickr_default_size(int sizecode) {
-        return set_int("/apps/shotbetter/sharing/flickr/default_size", sizecode + 1);
-    }
-
-    public int get_flickr_default_size() {
-        return get_int("/apps/shotbetter/sharing/flickr/default_size", 2) - 1;
-    }
-
-    public bool set_flickr_visibility(int viscode) {
-        return set_int("/apps/shotbetter/sharing/flickr/visibility", viscode + 1);
-    }
-
-    public int get_flickr_visibility() {
-        return get_int("/apps/shotbetter/sharing/flickr/visibility", 1) - 1;
-    }
-
-    public bool set_last_used_service(string service_name) {
-        return set_string("/apps/shotbetter/sharing/last_used_service", service_name);
-    }
-
-    public string get_last_used_service() {
-        return get_string("/apps/shotbetter/sharing/last_used_service");
-    }
-
-    public bool set_picasa_default_size(int default_size) {
-        return set_int("/apps/shotbetter/sharing/picasa/default_size", default_size + 1);
-    }
-
-    public int get_picasa_default_size() {
-        return get_int("/apps/shotbetter/sharing/picasa/default_size", 3) - 1;
-    }
     
     public static string? clean_plugin_id(string id) {
         string cleaned = id.replace("/", "_");
@@ -1083,9 +1026,6 @@ public class Config {
         return set_bool("/apps/shotbetter/preferences/ui/keep_relativity", keep_relativity);
     }
 
-    public bool get_modify_originals() {
-        return get_bool("/apps/shotbetter/preferences/ui/modify_originals", false);
-    }
     
     public bool set_modify_originals(bool modify_originals) {
         return set_bool("/apps/shotbetter/preferences/ui/modify_originals", modify_originals);

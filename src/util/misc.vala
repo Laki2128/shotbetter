@@ -43,18 +43,6 @@ public int int64_compare(void *a, void *b) {
         return 0;
 }
 
-public int uint64_compare(void *a, void *b) {
-    uint64 a64 = *((uint64 *) a);
-    uint64 b64 = *((uint64 *) b);
-    
-    if (a64 < b64)
-        return -1;
-    else if (a64 > b64)
-        return 1;
-    else
-        return 0;
-}
-
 public delegate bool ValueEqualFunc(Value a, Value b);
 
 public bool bool_value_equals(Value a, Value b) {
@@ -77,10 +65,6 @@ public ulong now_sec() {
     TimeVal time_val = TimeVal();
     
     return time_val.tv_sec;
-}
-
-public inline time_t now_time_t() {
-    return (time_t) now_sec();
 }
 
 public string md5_binary(uint8 *buffer, size_t length) {
@@ -171,34 +155,6 @@ public Gee.Set<string>? intersection_of_sets(Gee.Set<string>? a, Gee.Set<string>
     return intersection.size > 0 ? intersection : null;
 }
 
-public uchar[] serialize_photo_ids(Gee.Collection<Photo> photos) {
-    int64[] ids = new int64[photos.size];
-    int ctr = 0;
-    foreach (Photo photo in photos)
-        ids[ctr++] = photo.get_photo_id().id;
-    
-    size_t bytes = photos.size * sizeof(int64);
-    uchar[] serialized = new uchar[bytes];
-    Memory.copy(serialized, ids, bytes);
-    
-    return serialized;
-}
-
-public Gee.List<PhotoID?>? unserialize_photo_ids(uchar* serialized, int size) {
-    int count = 0;
-    if (serialized == null || !SerializedArraySize.get_count(size, sizeof(int64), out count))
-        return null;
-    
-    int64[] ids = new int64[count];
-    Memory.copy(ids, serialized, (size_t) count * sizeof(int64));
-    
-    Gee.ArrayList<PhotoID?> list = new Gee.ArrayList<PhotoID?>();
-    foreach (int64 id in ids)
-        list.add(PhotoID(id));
-    
-    return list;
-}
-
 public uchar[] serialize_media_sources(Gee.Collection<MediaSource> media) {
     Gdk.Atom[] atoms = new Gdk.Atom[media.size];
     int ctr = 0;
@@ -282,9 +238,6 @@ public class OneShotScheduler {
         cancel();
     }
     
-    public bool is_scheduled() {
-        return scheduled != 0;
-    }
     
     public void at_idle() {
         at_priority_idle(Priority.DEFAULT_IDLE);
@@ -369,5 +322,4 @@ public bool is_twentyfour_hr_time_system() {
     // if no AM/PM designation is found, the location is set to use a 24 hr time system
     return is_string_empty(Time.local(0).format("%p"));
 }
-
 

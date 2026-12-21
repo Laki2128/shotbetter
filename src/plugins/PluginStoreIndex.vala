@@ -23,7 +23,6 @@ namespace Plugins {
 internal const string STORE_SCHEMA = "shotbetter-plugin-store";
 internal const int STORE_SCHEMA_VERSION = 1;
 
-
 public class StoreVariant : Object {
     public string name { get; private set; }
     public string label { get; private set; }
@@ -48,16 +47,6 @@ public class StoreVariant : Object {
         return system_requires.length > 0;
     }
 
-    public string requirement_text() {
-        StringBuilder builder = new StringBuilder();
-        foreach (string requirement in system_requires) {
-            if (builder.len > 0)
-                builder.append(", ");
-            builder.append(requirement);
-        }
-
-        return builder.str;
-    }
 }
 
 public class StorePlugin : Object {
@@ -98,16 +87,6 @@ public class StorePlugin : Object {
         return null;
     }
 
-    public StoreVariant get_default_variant() {
-        // Prefer a variant whose system requirements are already met; fall
-        // back to the first variant when none are.
-        foreach (StoreVariant variant in variants) {
-            if (!variant.requires_system_libraries())
-                return variant;
-        }
-
-        return variants[0];
-    }
 }
 
 public class StoreRuntime : Object {
