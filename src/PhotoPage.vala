@@ -3854,10 +3854,7 @@ public class LibraryPhotoPage : EditingHostPage {
     
     protected override Gtk.ActionEntry[] init_collect_action_entries() {
         Gtk.ActionEntry[] actions = base.init_collect_action_entries();
-        
-        Gtk.ActionEntry file = { "FileMenu", null, TRANSLATABLE, null, null, null };
-        file.label = _("_File");
-        actions += file;
+        actions = add_standard_menu_actions(actions, true, false, on_view_menu);
         
         Gtk.ActionEntry export = { "Export", Gtk.Stock.SAVE_AS, TRANSLATABLE, "<Ctrl><Shift>E",
             TRANSLATABLE, on_export };
@@ -3875,10 +3872,6 @@ public class LibraryPhotoPage : EditingHostPage {
         share.tooltip = Resources.SHARE_TOOLTIP;
         actions += share;
         
-        Gtk.ActionEntry edit = { "EditMenu", null, TRANSLATABLE, null, null, null };
-        edit.label = _("_Edit");
-        actions += edit;
-        
         Gtk.ActionEntry remove_from_library = { "RemoveFromLibrary", Gtk.Stock.REMOVE, TRANSLATABLE,
             "<Shift>Delete", TRANSLATABLE, on_remove_from_library };
         remove_from_library.label = Resources.REMOVE_FROM_LIBRARY_MENU;
@@ -3889,10 +3882,6 @@ public class LibraryPhotoPage : EditingHostPage {
         move_to_trash.label = Resources.MOVE_TO_TRASH_MENU;
         actions += move_to_trash;
 
-        Gtk.ActionEntry view = { "ViewMenu", null, TRANSLATABLE, null, null, on_view_menu };
-        view.label = _("_View");
-        actions += view;
-        
         Gtk.ActionEntry photo = { "PhotoMenu", null, TRANSLATABLE, null, null, null };
         photo.label = _("_Photo");
         actions += photo;
@@ -4082,10 +4071,6 @@ public class LibraryPhotoPage : EditingHostPage {
             "5", TRANSLATABLE, on_rate_five };
         rate_five.label = Resources.rating_menu(Rating.FIVE);
         actions += rate_five;
-
-        Gtk.ActionEntry help = { "HelpMenu", null, TRANSLATABLE, null, null, null };
-        help.label = _("_Help");
-        actions += help;
 
         Gtk.ActionEntry increase_size = { "IncreaseSize", Gtk.Stock.ZOOM_IN, TRANSLATABLE,
             "<Ctrl>plus", TRANSLATABLE, on_increase_size };

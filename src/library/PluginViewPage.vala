@@ -508,21 +508,7 @@ public class PluginViewPage : Page, SearchablePage {
         
         // Plugin views share the common File/Edit/View/Help menu structure.  Page-specific
         // actions such as Export or Rotate do not apply here.
-        Gtk.ActionEntry file = { "FileMenu", null, TRANSLATABLE, null, null, null };
-        file.label = _("_File");
-        actions += file;
-        
-        Gtk.ActionEntry edit = { "EditMenu", null, TRANSLATABLE, null, null, null };
-        edit.label = _("_Edit");
-        actions += edit;
-        
-        Gtk.ActionEntry view = { "ViewMenu", null, TRANSLATABLE, null, null, null };
-        view.label = _("_View");
-        actions += view;
-        
-        Gtk.ActionEntry help = { "HelpMenu", null, TRANSLATABLE, null, null, null };
-        help.label = _("_Help");
-        actions += help;
+        actions = add_standard_menu_actions(actions, true, false);
         
         return actions;
     }

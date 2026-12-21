@@ -104,23 +104,12 @@ public class Camera.PreviewPage : SinglePhotoPage {
 
     protected override Gtk.ActionEntry[] init_collect_action_entries() {
         Gtk.ActionEntry[] actions = base.init_collect_action_entries();
-
-        Gtk.ActionEntry file = { "FileMenu", null, TRANSLATABLE, null, null, null };
-        file.label = _("_File");
-        actions += file;
+        actions = add_standard_menu_actions(actions, false, false);
 
         Gtk.ActionEntry close = { "CloseCameraPreview", Gtk.Stock.CLOSE, TRANSLATABLE,
             "<Ctrl>W", TRANSLATABLE, on_close };
         close.label = _("_Close Preview");
         actions += close;
-
-        Gtk.ActionEntry view = { "ViewMenu", null, TRANSLATABLE, null, null, null };
-        view.label = _("_View");
-        actions += view;
-
-        Gtk.ActionEntry help = { "HelpMenu", null, TRANSLATABLE, null, null, null };
-        help.label = _("_Help");
-        actions += help;
 
         return actions;
     }

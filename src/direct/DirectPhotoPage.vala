@@ -54,10 +54,7 @@ public class DirectPhotoPage : EditingHostPage {
     
     protected override Gtk.ActionEntry[] init_collect_action_entries() {
         Gtk.ActionEntry[] actions = base.init_collect_action_entries();
-        
-        Gtk.ActionEntry file = { "FileMenu", null, TRANSLATABLE, null, null, null };
-        file.label = _("_File");
-        actions += file;
+        actions = add_standard_menu_actions(actions, true, false);
 
         Gtk.ActionEntry save = { "Save", Gtk.Stock.SAVE, TRANSLATABLE, "<Ctrl>S", TRANSLATABLE,
             on_save };
@@ -82,10 +79,6 @@ public class DirectPhotoPage : EditingHostPage {
         print.tooltip = _("Print the photo to a printer connected to your computer");
         actions += print;
         
-        Gtk.ActionEntry edit = { "EditMenu", null, TRANSLATABLE, null, null, null };
-        edit.label = _("_Edit");
-        actions += edit;
-
         Gtk.ActionEntry photo = { "PhotoMenu", null, "", null, null, null };
         photo.label = _("_Photo");
         actions += photo;
@@ -173,14 +166,6 @@ public class DirectPhotoPage : EditingHostPage {
         photo_metadata_menu.label = _("_Metadata");
         actions += photo_metadata_menu;
         
-        Gtk.ActionEntry view = { "ViewMenu", null, TRANSLATABLE, null, null, null };
-        view.label = _("_View");
-        actions += view;
-
-        Gtk.ActionEntry help = { "HelpMenu", null, TRANSLATABLE, null, null, null };
-        help.label = _("_Help");
-        actions += help;
-
         Gtk.ActionEntry increase_size = { "IncreaseSize", Gtk.Stock.ZOOM_IN, TRANSLATABLE,
             "<Ctrl>plus", TRANSLATABLE, on_increase_size };
         increase_size.label = _("Zoom _In");

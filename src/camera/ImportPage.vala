@@ -734,10 +734,7 @@ public class ImportPage : CheckerboardPage {
 
     protected override Gtk.ActionEntry[] init_collect_action_entries() {
         Gtk.ActionEntry[] actions = base.init_collect_action_entries();
-        
-        Gtk.ActionEntry file = { "FileMenu", null, TRANSLATABLE, null, null, null };
-        file.label = _("_File");
-        actions += file;
+        actions = add_standard_menu_actions(actions, true, false);
 
         Gtk.ActionEntry import_selected = { "ImportSelected", Resources.IMPORT,
             TRANSLATABLE, null, null, on_import_selected };
@@ -751,18 +748,6 @@ public class ImportPage : CheckerboardPage {
         import_all.tooltip = _("Import all the photos into your library");
         actions += import_all;
         
-        Gtk.ActionEntry edit = { "EditMenu", null, TRANSLATABLE, null, null, null };
-        edit.label = _("_Edit");
-        actions += edit;
-
-        Gtk.ActionEntry view = { "ViewMenu", null, TRANSLATABLE, null, null, null };
-        view.label = _("_View");
-        actions += view;
-
-        Gtk.ActionEntry help = { "HelpMenu", null, TRANSLATABLE, null, null, null };
-        help.label = _("_Help");
-        actions += help;
-
         return actions;
     }
     

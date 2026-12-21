@@ -566,6 +566,37 @@ public abstract class Page : Gtk.ScrolledWindow {
     protected virtual Gtk.ActionEntry[] init_collect_action_entries() {
         return new Gtk.ActionEntry[0];
     }
+
+    // Adds the top-level File, optional Edit, View and Help menu actions shared
+    // by most pages.  Pages that omit Edit or supply a custom View callback can
+    // configure the entries without repeating the blocks.
+    protected Gtk.ActionEntry[] add_standard_menu_actions(Gtk.ActionEntry[] actions,
+        bool include_edit, bool translatable_tooltip,
+        Gtk.ActionCallback? view_callback = null) {
+        string? tooltip = translatable_tooltip ? TRANSLATABLE : null;
+        Gtk.ActionEntry[] result = actions;
+
+        Gtk.ActionEntry file = { "FileMenu", null, TRANSLATABLE, null, tooltip, null };
+        file.label = _("_File");
+        result += file;
+
+        if (include_edit) {
+            Gtk.ActionEntry edit = { "EditMenu", null, TRANSLATABLE, null, tooltip, null };
+            edit.label = _("_Edit");
+            result += edit;
+        }
+
+        Gtk.ActionEntry view = { "ViewMenu", null, TRANSLATABLE, null, tooltip,
+            view_callback };
+        view.label = _("_View");
+        result += view;
+
+        Gtk.ActionEntry help = { "HelpMenu", null, TRANSLATABLE, null, tooltip, null };
+        help.label = _("_Help");
+        result += help;
+
+        return result;
+    }
     
     // This is called during init_ui() to collect all Gtk.ToggleActionEntries for the page
     protected virtual Gtk.ToggleActionEntry[] init_collect_toggle_action_entries() {

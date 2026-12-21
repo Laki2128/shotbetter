@@ -427,26 +427,11 @@ public class DirectoryPage : CheckerboardPage {
     
     protected override Gtk.ActionEntry[] init_collect_action_entries() {
         Gtk.ActionEntry[] actions = base.init_collect_action_entries();
-        
-        Gtk.ActionEntry file = { "FileMenu", null, TRANSLATABLE, null, null, null };
-        file.label = _("_File");
-        actions += file;
-        
-        Gtk.ActionEntry edit = { "EditMenu", null, TRANSLATABLE, null, null, null };
-        edit.label = _("_Edit");
-        actions += edit;
-        
-        Gtk.ActionEntry view = { "ViewMenu", null, TRANSLATABLE, null, null, null };
-        view.label = _("_View");
-        actions += view;
+        actions = add_standard_menu_actions(actions, true, false);
         
         Gtk.ActionEntry people = { "PeopleMenu", null, TRANSLATABLE, null, null, null };
         people.label = _("_People");
         actions += people;
-        
-        Gtk.ActionEntry help = { "HelpMenu", null, TRANSLATABLE, null, null, null };
-        help.label = _("_Help");
-        actions += help;
         
         Gtk.ActionEntry scan = { "PeopleScanLibrary", null, TRANSLATABLE, null, TRANSLATABLE,
             on_scan_action };

@@ -78,26 +78,11 @@ public class Albums.DirectoryPage : CheckerboardPage {
 
     protected override Gtk.ActionEntry[] init_collect_action_entries() {
         Gtk.ActionEntry[] actions = base.init_collect_action_entries();
-
-        Gtk.ActionEntry file = { "FileMenu", null, TRANSLATABLE, null, null, null };
-        file.label = _("_File");
-        actions += file;
-
-        Gtk.ActionEntry edit = { "EditMenu", null, TRANSLATABLE, null, null, null };
-        edit.label = _("_Edit");
-        actions += edit;
-
-        Gtk.ActionEntry view = { "ViewMenu", null, TRANSLATABLE, null, null, null };
-        view.label = _("_View");
-        actions += view;
+        actions = add_standard_menu_actions(actions, true, false);
 
         Gtk.ActionEntry albums = { "AlbumsMenu", null, TRANSLATABLE, null, null, null };
         albums.label = Resources.ALBUMS_MENU;
         actions += albums;
-
-        Gtk.ActionEntry help = { "HelpMenu", null, TRANSLATABLE, null, null, null };
-        help.label = _("_Help");
-        actions += help;
 
         Gtk.ActionEntry new_album = { "NewAlbum", null, TRANSLATABLE, null, TRANSLATABLE,
             on_new_album };
