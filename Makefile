@@ -25,10 +25,6 @@ MIN_VALAC_VERSION := 0.11.7
 INSTALL_PROGRAM := install
 INSTALL_DATA := install -m 644
 
-# needed for testing
-VALADATE_PKG_NAME := valadate-1.0
-MIN_VALADATE_VERSION := 0.1.1
-
 # defaults that may be overridden by configure.mk
 PREFIX=/usr/local
 BUILD_RELEASE=1
@@ -64,7 +60,6 @@ UNUNITIZED_SRC_FILES = \
 	PhotoPage.vala \
 	Page.vala \
 	SortedList.vala \
-	SortedListTests.vala \
 	Dimensions.vala \
 	Box.vala \
 	Photo.vala \
@@ -146,7 +141,6 @@ RESOURCE_FILES = \
 	search_bar.ui \
 	set_background_dialog.glade \
 	shotbetter.glade \
-	shotbetter.xml \
 	sidebar_default.ui \
 	tags.ui \
 	trash.ui \
@@ -328,10 +322,6 @@ EXT_PKG_VERSIONS = \
 	libxml-2.0 >= 2.6.32 \
 	sqlite3 >= 3.5.9
 
-ifdef ENABLE_TESTS
-EXT_PKGS += valadate-1.0
-EXT_PKG_VERSIONS += valadate-1.0 >= 0.1.1
-endif
 DIRECT_LIBS_VERSIONS =
 
 LIBRAW_VERSION = \
@@ -440,11 +430,6 @@ DIST_TAR_BZ2 = $(DIST_TAR).bz2
 DIST_TAR_GZ = $(DIST_TAR).gz
 PACKAGE_ORIG_GZ = $(PROGRAM)_`parsechangelog | grep Version | sed 's/.*: //'`.orig.tar.gz
 
-ifdef ENABLE_TESTS
-VALAFLAGS := $(VALAFLAGS) --vapi=libshotbetter.vapi --define=ENABLE_TESTS 
-DEFINES := $(DEFINES) ENABLE_TESTS=true
-endif
-
 VALA_CFLAGS := `pkg-config --cflags $(EXT_PKGS) $(DIRECT_LIBS) gthread-2.0` \
 	$(foreach hdir,$(HEADER_DIRS),-I$(hdir)) \
 	$(foreach def,$(DEFINES),-D$(def))
@@ -482,28 +467,9 @@ define check_valac_version
 		@ ./chkver max $(VALAC_VERSION) $(MAX_VALAC_VERSION) || ( echo 'Shotbetter cannot be built by Vala compiler $(MAX_VALAC_VERSION) or greater.  You are running' $(VALAC_VERSION) '\b.'; exit 1 ),)
 endef
 
-define check_valadate_version
-	@ pkg-config $(VALADATE_PKG_NAME) --atleast-version=$(MIN_VALADATE_VERSION) || ( echo 'Shotbetter testing requires Valadate $(MIN_VALADATE_VERSION) or greater.  You are running' `pkg-config --modversion $(VALADATE_PKG_NAME)` '\b.'; exit 1 )
-endef
-
 all: pkgcheck
 
-ifdef ENABLE_BUILD_FOR_GLADE
-all: lib$(PROGRAM).so $(PROGRAM) $(PC_FILE)
-else
-ifdef ENABLE_TESTS
 all: $(PROGRAM) $(PC_FILE)
-
-valadate_check: 
-	$(call check_valadate_version)
-
-check-valadate: valadate_check $(PLUGIN_VAPI) $(PLUGIN_HEADER) $(PLUGIN_DEPS) lib$(PROGRAM).so $(PROGRAM) $(PC_FILE)
-	valadate -L shotbetter --dir=vapi --dir=. --verbose-search -f src/libshotbetter.vapi
-
-else
-all: $(PROGRAM) $(PC_FILE)
-endif
-endif
 
 # Pure-logic tests.  These need only valac, libgee and sqlite3, so they run
 # without a GUI, Valadate or an existing library.
@@ -546,7 +512,6 @@ clean:
 	rm -rf $(LOCAL_LANG_DIR)
 	rm -f $(LANG_STAMP)
 	rm -f $(TEMPORARY_DESKTOP_FILES)
-	rm -f lib$(PROGRAM).so
 	rm -rf $(UNITIZE_DIR)
 	rm -f $(PLUGIN_VAPI)
 	rm -f $(PLUGIN_HEADER)
@@ -733,11 +698,6 @@ docs:
 		$(foreach pkg,$(VALA_PKGS),--pkg=$(pkg)) \
 		$(foreach vapidir,$(VAPI_DIRS),--vapidir=$(vapidir)) \
 		$(PLUGIN_INTERFACES)
-
-glade: lib$(PROGRAM).so
-
-lib$(PROGRAM).so: $(EXPANDED_OBJ_FILES) $(RESOURCES) $(LANG_STAMP)
-	$(CC) $(EXPANDED_OBJ_FILES) $(CFLAGS) $(RESOURCES) $(VALA_LDFLAGS) `$(LIBRAW_CONFIG) --libs` $(EXPORT_FLAGS) -shared -o $@
 
 .PHONY: pkgcheck
 pkgcheck:
