@@ -66,6 +66,7 @@ UNUNITIZED_SRC_FILES = \
 	Orientation.vala \
 	BatchImport.vala \
 	Dialogs.vala \
+	PreferencesDialog.vala \
 	Resources.vala \
 	Debug.vala \
 	ColorTransformation.vala \
