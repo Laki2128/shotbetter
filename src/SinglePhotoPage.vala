@@ -46,7 +46,6 @@ public abstract class SinglePhotoPage : Page {
     private Gdk.Pixbuf old_scaled = null; // previous scaled image
     private Gdk.Rectangle scaled_pos = Gdk.Rectangle();
     private ZoomState static_zoom_state;
-    private bool zoom_high_quality = true;
     private ZoomState saved_zoom_state;
     private bool has_saved_zoom_state = false;
     
@@ -121,70 +120,56 @@ public abstract class SinglePhotoPage : Page {
         transition_duration_msec = duration_msec;
     }
     
-    // This method includes a call to pixmap_ctx.paint().
-    private void render_zoomed_to_pixmap(ZoomState zoom_state) {
+    // Draws the zoomed region directly into the canvas pixmap.  Interaction
+    // passes use the fast filter; the settled repaint uses the good filter.
+    private void render_zoomed_to_pixmap(ZoomState zoom_state, bool high_quality) {
         assert(is_zoom_supported());
         
         Gdk.Rectangle view_rect = zoom_state.get_viewing_rectangle_wrt_content();
-        
-        Gdk.Pixbuf zoomed;
-        if (get_zoom_buffer() != null) {
-            zoomed = (zoom_high_quality) ? get_zoom_buffer().get_zoomed_image(zoom_state) :
-                get_zoom_buffer().get_zoom_preview_image(zoom_state);
-        } else {
-            Gdk.Rectangle view_rect_proj = zoom_state.get_viewing_rectangle_projection(unscaled);
-            
-            Gdk.Pixbuf proj_subpixbuf = new Gdk.Pixbuf.subpixbuf(unscaled, view_rect_proj.x,
-                view_rect_proj.y, view_rect_proj.width, view_rect_proj.height);
-            
-            zoomed = proj_subpixbuf.scale_simple(view_rect.width, view_rect.height,
-                Gdk.InterpType.BILINEAR);
-        }
-
-        if (zoomed == null) {
-            return;
-        }
         
         int draw_x = (pixmap_dim.width - view_rect.width) / 2;
         draw_x = draw_x.clamp(0, int.MAX);
 
         int draw_y = (pixmap_dim.height - view_rect.height) / 2;
         draw_y = draw_y.clamp(0, int.MAX);
-        
-        Gdk.cairo_set_source_pixbuf(pixmap_ctx, zoomed, draw_x, draw_y);
-        pixmap_ctx.paint();
+
+        Gdk.Rectangle destination = { draw_x, draw_y, view_rect.width, view_rect.height };
+        ZoomBuffer? buffer = get_zoom_buffer();
+        if (buffer != null) {
+            buffer.paint(pixmap_ctx, zoom_state, destination, high_quality);
+            return;
+        }
+
+        if (unscaled == null)
+            return;
+
+        Dimensions source_dim = Dimensions.for_pixbuf(unscaled);
+        ZoomRenderRect source_rect = ZoomRender.project(view_rect.x, view_rect.y,
+            view_rect.width, view_rect.height, zoom_state.get_zoomed_width(),
+            zoom_state.get_zoomed_height(), source_dim.width, source_dim.height);
+        paint_pixbuf_region(pixmap_ctx, unscaled, source_rect, destination, high_quality);
     }
 
     protected void on_interactive_zoom(ZoomState interactive_zoom_state) {
         assert(is_zoom_supported());
+
+        ZoomBuffer? buffer = get_zoom_buffer();
+        if (buffer != null && !interactive_zoom_state.is_default())
+            buffer.request_detail();
+
         Cairo.Context canvas_ctx = Gdk.cairo_create(canvas.window);
         
         Gdk.cairo_set_source_color(pixmap_ctx, canvas.get_style().black);
         pixmap_ctx.paint();
         
-        bool old_quality_setting = zoom_high_quality;
-        zoom_high_quality = false;
-        render_zoomed_to_pixmap(interactive_zoom_state);
-        zoom_high_quality = old_quality_setting;
+        render_zoomed_to_pixmap(interactive_zoom_state, false);
         
         canvas_ctx.set_source_surface(pixmap, 0, 0);
         canvas_ctx.paint();
     }
 
-    protected void on_interactive_pan(ZoomState interactive_zoom_state) {
-        assert(is_zoom_supported());
-        Cairo.Context canvas_ctx = Gdk.cairo_create(canvas.window);
-        
-        Gdk.cairo_set_source_color(pixmap_ctx, canvas.style.black);
-        pixmap_ctx.paint();
-        
-        bool old_quality_setting = zoom_high_quality;
-        zoom_high_quality = true;
-        render_zoomed_to_pixmap(interactive_zoom_state);
-        zoom_high_quality = old_quality_setting;
-        
-        canvas_ctx.set_source_surface(pixmap, 0, 0);
-        canvas_ctx.paint();
+    public bool is_zoom_active() {
+        return is_zoom_supported() && !static_zoom_state.is_default();
     }
 
     protected virtual bool is_zoom_supported() {
@@ -378,7 +363,7 @@ public abstract class SinglePhotoPage : Page {
             ctx.rectangle(0, 0, pixmap_dim.width, pixmap_dim.height);
             ctx.fill();
             
-            render_zoomed_to_pixmap(static_zoom_state);
+            render_zoomed_to_pixmap(static_zoom_state, true);
         } else if (!transition_clock.paint(ctx, ctx_dim.width, ctx_dim.height)) {
             // transition is not running, so paint the full image on a black background
             Gdk.cairo_set_source_color(ctx, canvas.style.black);
@@ -478,8 +463,6 @@ public abstract class SinglePhotoPage : Page {
             updated_pixbuf(scaled, reason, old_scaled_dim);
         }
 
-        zoom_high_quality = !fast;
-        
         if (direction != null && !transition_clock.is_in_progress()) {
             Spit.Transitions.Visuals visuals = new Spit.Transitions.Visuals(old_scaled,
                 old_scaled_pos, scaled, scaled_pos, canvas.style.black);

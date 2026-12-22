@@ -318,18 +318,27 @@ repository only contains the host side and the SDK.  In short:
 
 ## Zoom and preview rules
 
-- `ZoomBuffer` works from a capped source (`MAX_SOURCE_EDGE`, reduced by a
-  power of two so JPEG decoders can honour the size while decoding). The cap
-  keeps the zoom memory spike near one screen-friendly pixbuf instead of
-  several full-resolution copies. Raise the constant if 100% sharpness on very
-  large originals matters more than memory.
-- Do not scale, copy or transform full-size pixbufs on the GTK loop. The
-  source fetch builds its reduced copy on the worker, and `TransformationJob`
-  copies and transforms in `execute()`. Photos without colour adjustments skip
-  the transformation copy entirely and release the source after use.
-- During wheel zoom, drag panning and keyboard panning, draw the preview
-  (`on_interactive_zoom`) and let `zoom_quality_scheduler` run one high-quality
-  repaint after 120 ms. Do not call `repaint()` synchronously per event.
+- Opening a photo must not read or decode thumbnails on the GTK loop. Use
+  `ThumbnailCache.get_cached()` for an in-memory placeholder only, and start the
+  viewport-sized decode immediately. `PhotoPage` owns one `ZoomBuffer` per page
+  and retargets it in place instead of rebuilding it when the view image
+  arrives.
+- Zoom uses two sources: the viewport image from `PixbufCache` and one capped
+  detail image (`MAX_SOURCE_EDGE`, reduced by a power of two so JPEG decoders
+  can honour the size while decoding). The detail is decoded fully transformed
+  in one pass on a shared single worker, after the view image appears or
+  immediately on a zoom request. Keep only the current photo's detail and
+  discard stale results by generation. Raise the constant if 100% sharpness on
+  very large originals matters more than memory.
+- Draw zoom and pan directly from the chosen source with
+  `paint_pixbuf_region()` and `ZoomRender` geometry. Do not create a
+  screen-sized scaled pixbuf per frame. Use the view image while it has enough
+  pixels, otherwise detail, and let the shared source cover the fallback.
+- Update the single zoom state on every interaction. Wheel, drag, keyboard and
+  slider events draw with the fast filter through `on_interactive_zoom()`;
+  `zoom_quality_scheduler` runs one good-filter repaint after 120 ms. A pan
+  release repaints the final state directly. Do not reintroduce separate
+  preview gears, demanded-transform caches or stale static-state repaints.
 
 ## Editing conventions
 

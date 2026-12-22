@@ -78,6 +78,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private DragAndDropHandler dnd_handler = null;
     private bool enable_interactive_zoom_refresh = false;
     private OneShotScheduler? zoom_quality_scheduler = null;
+    private OneShotScheduler? zoom_detail_scheduler = null;
     private Gdk.Point zoom_pan_start_point;
     private bool is_pan_in_progress = false;
     private double saved_slider_val = 0.0;
@@ -139,6 +140,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
         // Coalesce the expensive high-quality zoom/pan repaint until the user pauses.
         zoom_quality_scheduler = new OneShotScheduler("EditingHostPage zoom repaint",
             on_zoom_quality_repaint);
+        zoom_detail_scheduler = new OneShotScheduler("EditingHostPage zoom detail",
+            on_zoom_detail_idle);
 
         // when photo is altered need to update it here
         sources.items_altered.connect(on_photos_altered);
@@ -274,6 +277,12 @@ public abstract class EditingHostPage : SinglePhotoPage {
         disconnect_editing_signals();
 
         cancel_crop_ocr();
+        if (zoom_quality_scheduler != null)
+            zoom_quality_scheduler.cancel();
+        if (zoom_detail_scheduler != null)
+            zoom_detail_scheduler.cancel();
+        if (zoom_buffer != null)
+            zoom_buffer.cancel_pending();
         if (text_selection_popup != null) {
             text_selection_popup.destroy();
             text_selection_popup = null;
@@ -325,14 +334,24 @@ public abstract class EditingHostPage : SinglePhotoPage {
         repaint();
     }
 
+    private void schedule_zoom_detail() {
+        // Decode the larger zoom source only after the view image is on screen.
+        // Fast navigation cancels this before it starts; a zoom request starts it
+        // immediately through on_interactive_zoom().
+        zoom_detail_scheduler.after_timeout(200, true);
+    }
+
+    private void on_zoom_detail_idle() {
+        if (zoom_buffer != null && has_photo())
+            zoom_buffer.request_detail();
+    }
+
     private void on_zoom_slider_value_changed() {
         ZoomState new_zoom_state = ZoomState.rescale(get_zoom_state(), zoom_slider.get_value());
 
         if (enable_interactive_zoom_refresh) {
+            set_zoom_state(new_zoom_state);
             on_interactive_zoom(new_zoom_state);
-            
-            if (new_zoom_state.is_default())
-                set_zoom_state(new_zoom_state);
         } else {
             if (new_zoom_state.is_default()) {
                 cancel_zoom();
@@ -358,6 +377,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
 
         ZoomState zoom_state = ZoomState.rescale(get_zoom_state(), zoom_slider.get_value());
         set_zoom_state(zoom_state);
+        zoom_quality_scheduler.cancel();
         
         repaint();
 
@@ -690,9 +710,10 @@ public abstract class EditingHostPage : SinglePhotoPage {
             return;
 
         if (pixbuf != null) {
-            // update the preview image in the zoom buffer
+            // Upgrade the zoom fallback in place; an in-flight detail decode
+            // must survive the viewport image arriving.
             if ((zoom_buffer != null) && (zoom_buffer.get_backing_photo() == photo))
-                zoom_buffer = new ZoomBuffer(this, photo, pixbuf);
+                zoom_buffer.update_preview_image(pixbuf);
 
             // if no tool, use the pixbuf directly, otherwise, let the tool decide what should be
             // displayed
@@ -713,6 +734,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
             
             set_pixbuf(pixbuf, max_dim);
             pixbuf_dirty = false;
+            schedule_zoom_detail();
             
             notify_photo_backing_missing((Photo) photo, false);
         } else if (err != null) {
@@ -879,32 +901,24 @@ public abstract class EditingHostPage : SinglePhotoPage {
         return true;
     }
     
-    private Gdk.Pixbuf get_zoom_pixbuf(Photo new_photo) {
-        Gdk.Pixbuf? pixbuf = cache.get_ready_pixbuf(new_photo);
-        if (pixbuf == null) {
-            try {
-                pixbuf = new_photo.get_preview_pixbuf(get_canvas_scaling());
-            } catch (Error err) {
-                warning("%s", err.message);
-            }
-        }
-        if (pixbuf == null) {
-            // Create empty pixbuf.
-            pixbuf = AppWindow.get_instance().render_icon(Gtk.Stock.MISSING_IMAGE, 
-                Gtk.IconSize.DIALOG, null);
-            get_canvas_scaling().perform_on_pixbuf(pixbuf, Gdk.InterpType.NEAREST, true);
-            
-        }
+    // Best already-decoded image for the zoom fallback.  This never reads a
+    // thumbnail from disk: the viewport decode is started immediately and will
+    // upgrade this placeholder when it arrives.
+    private Gdk.Pixbuf? get_zoom_preview(Photo photo) {
+        Gdk.Pixbuf? pixbuf = ThumbnailCache.get_cached(photo, ThumbnailCache.Size.BIG);
+        if (pixbuf == null)
+            pixbuf = ThumbnailCache.get_cached(photo, ThumbnailCache.Size.MEDIUM);
+
         return pixbuf;
     }
 
     private void replace_photo(Photo new_photo) {
-        // if it's the same Photo object, the scaling hasn't changed, and the photo's file
-        // has not gone missing or re-appeared, there's nothing to do otherwise,
-        // just need to reload the image for the proper scaling. Of course, the photo's pixels
-        // might've changed, so rebuild the zoom buffer.
+        // If it is the same Photo object, the scaling has not changed, and the file has not
+        // gone missing or re-appeared, there is nothing to reload.  Pixel changes set
+        // pixbuf_dirty and go through the full replacement path below.
         if (new_photo.equals(get_photo()) && !pixbuf_dirty && !photo_missing) {
-            zoom_buffer = new ZoomBuffer(this, new_photo, get_zoom_pixbuf(new_photo));
+            if (zoom_buffer == null)
+                zoom_buffer = new ZoomBuffer(this, new_photo, get_zoom_preview(new_photo));
             return;
         }
 
@@ -937,9 +951,13 @@ public abstract class EditingHostPage : SinglePhotoPage {
         if (old_photo != null)
             cancel_prefetch_neighbors(get_view(), old_photo, get_view(), new_photo);
         
+        zoom_detail_scheduler.cancel();
         cancel_zoom();
         
-        zoom_buffer = new ZoomBuffer(this, new_photo, get_zoom_pixbuf(new_photo));
+        if (zoom_buffer == null)
+            zoom_buffer = new ZoomBuffer(this, new_photo, get_zoom_preview(new_photo));
+        else
+            zoom_buffer.set_photo(new_photo, get_zoom_preview(new_photo));
         
         quick_update_pixbuf();
         
@@ -972,23 +990,28 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private void quick_update_pixbuf() {
         Gdk.Pixbuf? pixbuf = cache.get_ready_pixbuf(get_photo());
         if (pixbuf != null) {
+            if (zoom_buffer != null)
+                zoom_buffer.update_preview_image(pixbuf);
             set_pixbuf(pixbuf, get_photo().get_dimensions());
             pixbuf_dirty = false;
+            schedule_zoom_detail();
             
             return;
         }
         
         Scaling scaling = get_canvas_scaling();
         
-        debug("Using progressive load for %s (%s)", get_photo().to_string(), scaling.to_string());
+        debug("Using progressive load for photo %lld (%s)", (long) get_photo().get_photo_id().id,
+            scaling.to_string());
         
-        // throw a resized large thumbnail up to get an image on the screen quickly,
-        // and when ready decode and display the full image
-        try {
-            set_pixbuf(get_photo().get_preview_pixbuf(scaling), get_photo().get_dimensions());
-        } catch (Error err) {
-            warning("%s", err.message);
-        }
+        // Put any already-decoded thumbnail on screen immediately.  No thumbnail
+        // is read or decoded on the GTK loop; the viewport decode is started now
+        // and replaces this placeholder when it arrives.
+        Gdk.Pixbuf? preview = get_zoom_preview(get_photo());
+        if (preview != null)
+            set_pixbuf(preview, get_photo().get_dimensions());
+        else
+            blank_display();
         
         cache.prefetch(get_photo(), BackgroundJob.JobPriority.HIGHEST);
         
@@ -1315,16 +1338,9 @@ public abstract class EditingHostPage : SinglePhotoPage {
         }
 
         if (is_pan_in_progress) {
-            Gdk.Point viewport_center = get_zoom_state().get_viewport_center();
-            int delta_x = ((int) event.x) - zoom_pan_start_point.x;
-            int delta_y = ((int) event.y) - zoom_pan_start_point.y;
-            viewport_center.x -= delta_x;
-            viewport_center.y -= delta_y;
-
-            ZoomState zoom_state = ZoomState.pan(get_zoom_state(), viewport_center);
-            set_zoom_state(zoom_state);
+            // Motion events already updated the zoom state; draw one good-quality
+            // frame at the final position.
             zoom_quality_scheduler.cancel();
-            get_zoom_buffer().flush_demand_cache(zoom_state);
             repaint();
 
             is_pan_in_progress = false;
@@ -1348,6 +1364,8 @@ public abstract class EditingHostPage : SinglePhotoPage {
             return;
         
         pixbuf_dirty = true;
+        if (zoom_buffer != null && map.get(get_photo()).has_subject("image"))
+            zoom_buffer.invalidate_detail();
         
         // if transformed, want to prefetch the original pixbuf for this photo, but after the
         // signal is completed as PixbufCache may remove it in this round of fired signals
@@ -1418,6 +1436,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
             viewport_center.y -= delta_y;
 
             ZoomState zoom_state = ZoomState.pan(get_zoom_state(), viewport_center);
+            set_zoom_state(zoom_state);
 
             on_interactive_zoom(zoom_state);
             schedule_zoom_quality_repaint();

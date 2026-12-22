@@ -35,7 +35,6 @@ UNIT_FILES := \
 	ImportHygiene.vala \
 	image.vala \
 	misc.vala \
-	PanGeometry.vala \
 	SelectionRestore.vala \
 	SettingsRules.vala \
 	string.vala \
@@ -45,6 +44,7 @@ UNIT_FILES := \
 	RowSearch.vala \
 	ViewState.vala \
 	VectorMath.vala \
+	ZoomRender.vala \
 	ui.vala
 
 # Any unit this unit relies upon (and should be initialized before it's initialized) should

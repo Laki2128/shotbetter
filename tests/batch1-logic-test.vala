@@ -42,29 +42,6 @@ private void test_date_adjust() {
         "batch set-all receives batch target");
 }
 
-private void test_pan_geometry() {
-    int sx, sy, dx, dy, w, h;
-    check(PanGeometry.compute_copy_rects(100, 100, 200, 150, 150, 120, 200, 150,
-        out sx, out sy, out dx, out dy, out w, out h),
-        "overlapping pan rectangles intersect");
-    check(sx == 50 && sy == 20 && dx == 0 && dy == 0 && w == 150 && h == 130,
-        "pan intersection maps source and destination correctly");
-    check(!PanGeometry.compute_copy_rects(0, 0, 100, 100, 200, 0, 100, 100,
-        out sx, out sy, out dx, out dy, out w, out h),
-        "disjoint horizontal pan has no overlap");
-    check(!PanGeometry.compute_copy_rects(0, 0, 100, 100, 0, 200, 100, 100,
-        out sx, out sy, out dx, out dy, out w, out h),
-        "disjoint vertical pan has no overlap");
-    check(PanGeometry.compute_copy_rects(0, 0, 100, 100, 0, 0, 100, 100,
-        out sx, out sy, out dx, out dy, out w, out h)
-        && sx == 0 && sy == 0 && dx == 0 && dy == 0 && w == 100 && h == 100,
-        "identical pan rectangles copy the whole view");
-    check(PanGeometry.compute_copy_rects(100, 100, 100, 100, 50, 100, 100, 100,
-        out sx, out sy, out dx, out dy, out w, out h)
-        && sx == 0 && sy == 0 && dx == 50 && dy == 0 && w == 50 && h == 100,
-        "negative pan offset maps destination correctly");
-}
-
 private void test_schema_and_ocr() {
     check(SchemaUpgrade.should_remove_legacy_ocr(17), "schema 17 drops legacy OCR");
     check(!SchemaUpgrade.should_remove_legacy_ocr(18), "schema 18 preserves OCR");
@@ -121,7 +98,6 @@ private void test_wal_checkpoint() {
 private int main(string[] args) {
     test_settings();
     test_date_adjust();
-    test_pan_geometry();
     test_schema_and_ocr();
     test_wal_checkpoint();
 

@@ -78,6 +78,27 @@ Gdk.Pixbuf resize_pixbuf(Gdk.Pixbuf pixbuf, Dimensions resized, Gdk.InterpType i
     return pixbuf.scale_simple(resized.width, resized.height, interp);
 }
 
+// Draw one source region directly into a destination rectangle.  This keeps
+// interactive zoom and panning from allocating a screen-sized pixbuf for every
+// frame; Cairo samples only the visible pixels.
+void paint_pixbuf_region(Cairo.Context ctx, Gdk.Pixbuf source, ZoomRenderRect source_rect,
+    Gdk.Rectangle destination, bool high_quality) {
+    if (source_rect.width <= 0 || source_rect.height <= 0 || destination.width <= 0
+        || destination.height <= 0)
+        return;
+
+    ctx.save();
+    ctx.rectangle(destination.x, destination.y, destination.width, destination.height);
+    ctx.clip();
+    ctx.translate(destination.x, destination.y);
+    ctx.scale((double) destination.width / (double) source_rect.width,
+        (double) destination.height / (double) source_rect.height);
+    Gdk.cairo_set_source_pixbuf(ctx, source, -source_rect.x, -source_rect.y);
+    ctx.get_source().set_filter(high_quality ? Cairo.Filter.GOOD : Cairo.Filter.FAST);
+    ctx.paint();
+    ctx.restore();
+}
+
 private const double DEGREE = Math.PI / 180.0;
 
 void draw_rounded_corners_filled(Cairo.Context ctx, Dimensions dim, Gdk.Point origin,

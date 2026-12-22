@@ -275,6 +275,13 @@ public class ThumbnailCache : Object {
     public static Gdk.Pixbuf fetch(ThumbnailSource source, int scale) throws Error {
         return get_best_cache(scale)._fetch(source);
     }
+
+    // Returns a thumbnail only when it is already in memory.  Callers that
+    // paint the photo page can use this as an immediate placeholder without
+    // blocking the GTK loop on a disk decode.
+    public static Gdk.Pixbuf? get_cached(ThumbnailSource source, Size size) {
+        return get_cache_for(size).fetch_from_memory(source.get_source_id());
+    }
     
     public static void fetch_async(ThumbnailSource source, int scale, AsyncFetchCallback callback,
         Cancellable? cancellable = null) {
