@@ -66,6 +66,8 @@ UNUNITIZED_SRC_FILES = \
 	Dimensions.vala \
 	Box.vala \
 	Photo.vala \
+	LibraryPhoto.vala \
+	LibraryPhotoSourceCollection.vala \
 	Orientation.vala \
 	BatchImport.vala \
 	Dialogs.vala \
