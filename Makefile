@@ -74,6 +74,9 @@ UNUNITIZED_SRC_FILES = \
 	Debug.vala \
 	ColorTransformation.vala \
 	EditingTools.vala \
+	CropTool.vala \
+	RedeyeTool.vala \
+	AdjustTool.vala \
 	Properties.vala \
 	CustomComponents.vala \
 	Config.vala \
