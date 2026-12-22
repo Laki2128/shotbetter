@@ -158,7 +158,9 @@ src/                      Valve/Vala sources, one directory per unit
   library/                main window and library pages
   events/ tags/ albums/   sidebar branches and pages
   searches/               saved-search and search filter UI
-  edit/ (PhotoPage etc.)  non-destructive editing pipeline
+  (root Vala files)       application window, pages and the non-destructive
+                          editing pipeline (PhotoPage, LibraryPhotoPage,
+                          EditingTools, CropTool, RedeyeTool, AdjustTool, ...)
 sdk/                      generated plugin development API (ignored build product)
 ../shotbetter-plugins/    separate repository: plugins, helpers and models
 tools/                    development-only helpers (menu checker, perf, Xephyr drive)

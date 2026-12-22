@@ -1,7 +1,12 @@
 # Camera, date, and recent searches
 
+Search code lives in the `src/searches/` unit: `SearchFilter.vala` holds the
+filter model and predicate, `SearchFilterActions.vala` the shared actions,
+`SearchFilterToolbar.vala` the toolbar, `SearchWidgets.vala` the date and
+recent-search widgets, and `SearchQuery.vala` the structured criteria.
+
 - The search field is the original themed `Gtk.Entry` (`SearchBox` in
-  `src/searches/SearchFilter.vala`). Camera and date selection lives in a separate
+  `src/searches/SearchFilterToolbar.vala`). Camera and date selection lives in a separate
   native `Gtk.ToggleButton` inside a vertically centred `Gtk.ToolItem`
   immediately to its right, with a themed `view-filter` icon and
   `icons/filter-search.png` as the fallback. A plain toggle button is used
