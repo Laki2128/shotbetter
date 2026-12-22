@@ -58,6 +58,9 @@ UNUNITIZED_SRC_FILES = \
 	ThumbnailCache.vala \
 	CheckerboardLayout.vala \
 	PhotoPage.vala \
+	ZoomBuffer.vala \
+	LibraryPhotoPage.vala \
+	OcrCropJob.vala \
 	Page.vala \
 	SortedList.vala \
 	Dimensions.vala \
