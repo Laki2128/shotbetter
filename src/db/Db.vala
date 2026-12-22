@@ -263,7 +263,8 @@ private VerifyResult upgrade_database(int version) {
     // * Added FaceDetectionTable for detected faces and FaceScanTable for the
     //   per-model scan ledger.  Both tables are created on demand by their
     //   table classes.  Legacy FaceTable/PersonTable rows are left untouched
-    //   so an upgrade never discards data from an earlier build.
+    //   so an upgrade never discards data from an earlier build; only the
+    //   cleanup and duplicate-copy helpers still touch those legacy tables.
     //
 
     FaceDetectionTable.get_instance();
