@@ -20,6 +20,19 @@ public class VideoMetadata : MediaMetadata {
     private MetadataDateTime timestamp = null;
     private string title = null;
    
+    public static void warm_up_types() {
+        ensure_type(typeof(VideoMetadata));
+        ensure_type(typeof(MediaMetadata));
+        ensure_type(typeof(MetadataDateTime));
+        ensure_type(typeof(QuickTimeMetadataLoader));
+        ensure_type(typeof(QuickTimeAtom));
+        ensure_type(typeof(AVIMetadataLoader));
+        ensure_type(typeof(AVIChunk));
+    }
+
+    public static void ensure_type(GLib.Type type) {
+    }
+
     public VideoMetadata() {
     }
     

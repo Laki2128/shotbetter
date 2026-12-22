@@ -85,6 +85,12 @@ public class DirectoryMonitor : Object {
     private const uint DELETED_EXPIRATION_MSEC = 500;
     private const int MAX_EXPLORATION_DIRS = 5;
     
+    public static void warm_up_types() {
+        Application.ensure_type(typeof(DirectoryMonitor));
+        Application.ensure_type(typeof(QueryInfoQueueElement));
+        Application.ensure_type(typeof(FileInfoMap));
+    }
+
     private enum FType {
         FILE,
         DIRECTORY,

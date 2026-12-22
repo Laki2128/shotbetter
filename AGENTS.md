@@ -351,6 +351,19 @@ repository only contains the host side and the SDK.  In short:
   code are fine.
 - For non-destructive edits, add `Alteration` entries and commands rather than
   modifying original files.
+- Vala plain classes (anything not derived from `GLib.Object`) are registered
+  lazily as fundamental GTypes.  `g_type_fundamental_next()` does not reserve
+  an id across threads, so two workers touching different plain classes for
+  the first time can hit `cannot register existing fundamental type`.  Call
+  `Application.ensure_type(typeof(Class))` from `Application.warm_up_types()`
+  (or a unit `warm_up_types()` invoked there) for any plain class reachable
+  from workers, before starting worker pools.  A bare `typeof(X);` statement
+  is optimized away by Vala.
+- The `Plugins` registry is read under `registry_mutex` using snapshot
+  helpers; libgee 0.6's `HashMap.values` lazily caches a collection that is
+  not thread-safe.  Keep registry iteration and state reads inside those
+  helpers rather than iterating the global maps directly, especially from
+  analysis or import workers.
 
 ## Face recognition and People
 

@@ -167,6 +167,12 @@ private class AnalysisScanPanel {
 }
 
 public class PreferencesDialog {
+    public static void warm_up_types() {
+        Application.ensure_type(typeof(PreferencesDialog));
+        Application.ensure_type(typeof(PathFormat));
+        Application.ensure_type(typeof(AnalysisScanPanel));
+    }
+
     private class PathFormat {
         public PathFormat(string name, string? pattern) {
             this.name = name;

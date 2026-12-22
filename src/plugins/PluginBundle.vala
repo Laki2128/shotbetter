@@ -24,6 +24,13 @@ private const int64 BUNDLE_MAX_BYTES = (int64) 2 * 1024 * 1024 * 1024;
 private const int BUNDLE_MAX_FILES = 100000;
 
 public class PluginBundleInfo : Object {
+    public static void warm_up_types() {
+        ensure_type(typeof(PluginBundleInfo));
+    }
+
+    public static void ensure_type(GLib.Type type) {
+    }
+
     public string id { get; private set; }
     public string name { get; private set; }
     public string version { get; private set; }
@@ -177,6 +184,14 @@ public class PluginBundleInfo : Object {
 }
 
 public class PluginArchive : Object {
+    public static void warm_up_types() {
+        ensure_type(typeof(PluginArchive));
+        ensure_type(typeof(TreeStats));
+    }
+
+    public static void ensure_type(GLib.Type type) {
+    }
+
     private class TreeStats {
         public int64 bytes = 0;
         public int files = 0;

@@ -187,6 +187,9 @@ static inline void shotbetter_install_crash_handlers(void) {
     sigaction(SIGBUS, &action, NULL);
     sigaction(SIGILL, &action, NULL);
     sigaction(SIGFPE, &action, NULL);
+    // GLib's fatal log handler breaks into the debugger (SIGTRAP on some
+    // builds), so capture it too and leave a support-log trace/report.
+    sigaction(SIGTRAP, &action, NULL);
 }
 
 #endif

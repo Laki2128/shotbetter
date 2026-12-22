@@ -207,6 +207,13 @@ public class LibraryMonitor : DirectoryMonitor {
         }
     }
     
+    public new static void warm_up_types() {
+        DirectoryMonitor.warm_up_types();
+        Application.ensure_type(typeof(LibraryMonitor));
+        Application.ensure_type(typeof(LibraryMonitorPool));
+        Application.ensure_type(typeof(VerifyJob));
+    }
+
     private class VerifyJob {
         public Monitorable monitorable;
         public MediaMonitor monitor;

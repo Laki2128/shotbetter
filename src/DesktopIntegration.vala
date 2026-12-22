@@ -287,6 +287,10 @@ public void set_background_slideshow(Gee.Collection<Photo> photos, double durati
     desktop_slideshow_exporter.export(on_desktop_slideshow_exported);
 }
 
+public void warm_up_types() {
+    Application.ensure_type(typeof(BackgroundSlideshowXMLBuilder));
+}
+
 private void on_desktop_slideshow_exported(Exporter exporter) {
     desktop_slideshow_exporter = null;
     

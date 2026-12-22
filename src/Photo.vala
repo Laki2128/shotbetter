@@ -645,6 +645,12 @@ public abstract class Photo : PhotoSource, Dateable {
         return result;
     }
     
+    public static void warm_up_types() {
+        Photos.warm_up_types();
+        Application.ensure_type(typeof(Photo.ReimportMasterState));
+        Application.ensure_type(typeof(Photo.ReimportEditableState));
+    }
+
     // This method interrogates the specified file and returns a PhotoRow with all relevant
     // information about it.  It uses the PhotoFileInterrogator to do so.  The caller should create
     // a PhotoFileInterrogator with the proper options prior to calling.  prepare_for_import()

@@ -189,6 +189,11 @@ private class SettingsStore : GLib.Object {
 }
 
 public class Config {
+    public static void warm_up_types() {
+        Application.ensure_type(typeof(Config));
+        Application.ensure_type(typeof(GSettingsAdapter));
+    }
+
     public const string PATH_SHOTBETTER = "/apps/shotbetter";
     public const string PATH_SHOTBETTER_PREFS = PATH_SHOTBETTER + "/preferences";
     

@@ -136,10 +136,17 @@ private class PluggableRep {
 
     // Returns true if value changed, false otherwise
     public bool set_enabled(bool enabled) {
-        if (enabled == this.enabled)
+        bool changed = false;
+        {
+            MutexLocker locker = new MutexLocker(registry_mutex);
+            if (enabled != this.enabled) {
+                this.enabled = enabled;
+                changed = true;
+            }
+        }
+        if (!changed)
             return false;
 
-        this.enabled = enabled;
         Config.get_instance().set_plugin_enabled(id, enabled);
         pluggable.activation(enabled);
 
@@ -148,13 +155,28 @@ private class PluggableRep {
 }
 
 private File[] search_dirs;
+private Mutex registry_mutex;
 private Gee.HashMap<string, ModuleRep> module_table;
 private Gee.HashMap<string, PluggableRep> pluggable_table;
 private Gee.HashMap<Type, ExtensionPoint> extension_points;
 private Gee.HashSet<string> core_ids;
 private Gee.ArrayList<LoadError> load_errors;
 
+public void warm_up_types() {
+    Application.ensure_type(typeof(ExtensionPoint));
+    Application.ensure_type(typeof(LoadError));
+    Application.ensure_type(typeof(Notifier));
+    Application.ensure_type(typeof(ModuleRep));
+    Application.ensure_type(typeof(PluggableRep));
+    Application.ensure_type(typeof(ManifestWidgetMediator));
+    Application.ensure_type(typeof(StoreUrl));
+    Application.ensure_type(typeof(StoreVersion));
+    PluginArchive.warm_up_types();
+    PluginBundleInfo.warm_up_types();
+}
+
 public void init() throws Error {
+    registry_mutex = new Mutex();
     search_dirs = new File[0];
     search_dirs += AppDirs.get_user_plugins_dir();
     search_dirs += AppDirs.get_system_plugins_dir();
@@ -222,7 +244,7 @@ public void register_extension_point(Type type, string name, string? icon_name, 
     }
 
     // activate all the pluggables for this extension point
-    foreach (PluggableRep pluggable_rep in pluggable_table.values) {
+    foreach (PluggableRep pluggable_rep in snapshot_pluggable_reps()) {
         if (!pluggable_rep.pluggable.get_type().is_a(type))
             continue;
 
@@ -249,7 +271,7 @@ private string? get_exclusive_group(Spit.Pluggable pluggable) {
 private void normalize_exclusive_groups() {
     Gee.HashMap<string, Gee.ArrayList<PluggableRep>> groups =
         new Gee.HashMap<string, Gee.ArrayList<PluggableRep>>();
-    foreach (PluggableRep pluggable_rep in pluggable_table.values) {
+    foreach (PluggableRep pluggable_rep in snapshot_pluggable_reps()) {
         if (!pluggable_rep.activated || !pluggable_rep.is_enabled())
             continue;
 
@@ -298,12 +320,42 @@ private void normalize_exclusive_groups() {
     }
 }
 
+// Gee.HashMap.values lazily creates a weakly cached collection that is not
+// thread-safe.  Copy the registry entry under the mutex before iterating so
+// workers reading capabilities cannot race the UI or each other.
+private Gee.ArrayList<PluggableRep> snapshot_pluggable_reps() {
+    Gee.ArrayList<PluggableRep> result = new Gee.ArrayList<PluggableRep>();
+    {
+        MutexLocker locker = new MutexLocker(registry_mutex);
+        foreach (PluggableRep pluggable_rep in pluggable_table.values)
+            result.add(pluggable_rep);
+    }
+
+    return result;
+}
+
+private Gee.ArrayList<Spit.Pluggable> snapshot_pluggables(Type? type, bool include_disabled) {
+    Gee.ArrayList<Spit.Pluggable> result = new Gee.ArrayList<Spit.Pluggable>();
+    {
+        MutexLocker locker = new MutexLocker(registry_mutex);
+        foreach (PluggableRep pluggable_rep in pluggable_table.values) {
+            if (!pluggable_rep.activated)
+                continue;
+            if (!include_disabled && !pluggable_rep.is_enabled())
+                continue;
+            if (type != null && !pluggable_rep.pluggable.get_type().is_a(type))
+                continue;
+            result.add(pluggable_rep.pluggable);
+        }
+    }
+
+    return result;
+}
+
 public Gee.Collection<Spit.Pluggable> get_pluggables(bool include_disabled = false) {
     Gee.Collection<Spit.Pluggable> all = new Gee.HashSet<Spit.Pluggable>();
-    foreach (PluggableRep pluggable_rep in pluggable_table.values) {
-        if (pluggable_rep.activated && (include_disabled || pluggable_rep.is_enabled()))
-            all.add(pluggable_rep.pluggable);
-    }
+    foreach (Spit.Pluggable pluggable in snapshot_pluggables(null, include_disabled))
+        all.add(pluggable);
 
     return all;
 }
@@ -312,8 +364,19 @@ public bool is_core_pluggable(Spit.Pluggable pluggable) {
     return core_ids.contains(pluggable.get_id());
 }
 
+private Gee.ArrayList<ModuleRep> snapshot_module_reps() {
+    Gee.ArrayList<ModuleRep> result = new Gee.ArrayList<ModuleRep>();
+    {
+        MutexLocker locker = new MutexLocker(registry_mutex);
+        foreach (ModuleRep module_rep in module_table.values)
+            result.add(module_rep);
+    }
+
+    return result;
+}
+
 private ModuleRep? get_module_for_pluggable(Spit.Pluggable needle) {
-    foreach (ModuleRep module_rep in module_table.values) {
+    foreach (ModuleRep module_rep in snapshot_module_reps()) {
         Spit.Pluggable[]? pluggables = module_rep.spit_module.get_pluggables();
         if (pluggables != null) {
             foreach (Spit.Pluggable pluggable in pluggables) {
@@ -334,13 +397,25 @@ public string? get_pluggable_module_id(Spit.Pluggable needle) {
 
 public Gee.Collection<ExtensionPoint> get_extension_points(CompareFunc? compare_func = null) {
     Gee.Collection<ExtensionPoint> sorted = new Gee.TreeSet<ExtensionPoint>(compare_func);
-    sorted.add_all(extension_points.values);
+    Gee.ArrayList<ExtensionPoint> points = new Gee.ArrayList<ExtensionPoint>();
+    {
+        MutexLocker locker = new MutexLocker(registry_mutex);
+        foreach (ExtensionPoint extension_point in extension_points.values)
+            points.add(extension_point);
+    }
+    sorted.add_all(points);
 
     return sorted;
 }
 
 public ExtensionPoint? get_extension_point_for_pluggable(Spit.Pluggable pluggable) {
-    foreach (ExtensionPoint extension_point in extension_points.values) {
+    Gee.ArrayList<ExtensionPoint> points = new Gee.ArrayList<ExtensionPoint>();
+    {
+        MutexLocker locker = new MutexLocker(registry_mutex);
+        foreach (ExtensionPoint extension_point in extension_points.values)
+            points.add(extension_point);
+    }
+    foreach (ExtensionPoint extension_point in points) {
         if (pluggable.get_type().is_a(extension_point.pluggable_type))
             return extension_point;
     }
@@ -348,10 +423,22 @@ public ExtensionPoint? get_extension_point_for_pluggable(Spit.Pluggable pluggabl
     return null;
 }
 
-public Spit.Pluggable? get_pluggable(string id) {
-    PluggableRep? pluggable_rep = pluggable_table.get(id);
+private PluggableRep? lookup_pluggable_rep(string id) {
+    PluggableRep? result = null;
+    {
+        MutexLocker locker = new MutexLocker(registry_mutex);
+        result = pluggable_table.get(id);
+    }
 
-    return (pluggable_rep != null && pluggable_rep.activated) ? pluggable_rep.pluggable : null;
+    return result;
+}
+
+public Spit.Pluggable? get_pluggable(string id) {
+    PluggableRep? pluggable_rep = lookup_pluggable_rep(id);
+    if (pluggable_rep == null || !pluggable_rep.activated)
+        return null;
+
+    return pluggable_rep.pluggable;
 }
 
 public Gee.Collection<LoadError> get_load_errors() {
@@ -361,29 +448,31 @@ public Gee.Collection<LoadError> get_load_errors() {
 public Gee.Collection<Spit.Pluggable> get_pluggables_for_type(Type type,
     CompareFunc? compare_func = null, bool include_disabled = false) {
     // if this triggers it means the extension point didn't register itself at init() time
-    assert(extension_points.has_key(type));
+    bool registered;
+    {
+        MutexLocker locker = new MutexLocker(registry_mutex);
+        registered = extension_points.has_key(type);
+    }
+    assert(registered);
 
     Gee.Collection<Spit.Pluggable> for_type = new Gee.TreeSet<Spit.Pluggable>(compare_func);
-    foreach (PluggableRep pluggable_rep in pluggable_table.values) {
-        if (pluggable_rep.activated
-            && pluggable_rep.pluggable.get_type().is_a(type)
-            && (include_disabled || pluggable_rep.is_enabled())) {
-            for_type.add(pluggable_rep.pluggable);
-        }
-    }
+    foreach (Spit.Pluggable pluggable in snapshot_pluggables(type, include_disabled))
+        for_type.add(pluggable);
 
     return for_type;
 }
 
 public string? get_pluggable_name(string id) {
-    PluggableRep? pluggable_rep = pluggable_table.get(id);
+    PluggableRep? pluggable_rep = lookup_pluggable_rep(id);
+    if (pluggable_rep == null || !pluggable_rep.activated)
+        return null;
 
-    return (pluggable_rep != null && pluggable_rep.activated)
-        ? pluggable_rep.pluggable.get_pluggable_name() : null;
+    return pluggable_rep.pluggable.get_pluggable_name();
 }
 
 public bool get_pluggable_info(string id, out Spit.PluggableInfo info) {
-    PluggableRep? pluggable_rep = pluggable_table.get(id);
+    info = Spit.PluggableInfo();
+    PluggableRep? pluggable_rep = lookup_pluggable_rep(id);
     if (pluggable_rep == null || !pluggable_rep.activated)
         return false;
 
@@ -393,17 +482,21 @@ public bool get_pluggable_info(string id, out Spit.PluggableInfo info) {
 }
 
 public bool get_pluggable_enabled(string id, out bool enabled) {
-    PluggableRep? pluggable_rep = pluggable_table.get(id);
+    enabled = false;
+    PluggableRep? pluggable_rep = lookup_pluggable_rep(id);
     if (pluggable_rep == null || !pluggable_rep.activated)
         return false;
 
-    enabled = pluggable_rep.is_enabled();
+    {
+        MutexLocker locker = new MutexLocker(registry_mutex);
+        enabled = pluggable_rep.is_enabled();
+    }
 
     return true;
 }
 
 public void set_pluggable_enabled(string id, bool enabled) {
-    PluggableRep? pluggable_rep = pluggable_table.get(id);
+    PluggableRep? pluggable_rep = lookup_pluggable_rep(id);
     if (pluggable_rep == null || !pluggable_rep.activated)
         return;
 
@@ -421,7 +514,7 @@ private void disable_exclusive_siblings(PluggableRep target) {
     if (group == null)
         return;
 
-    foreach (PluggableRep pluggable_rep in pluggable_table.values) {
+    foreach (PluggableRep pluggable_rep in snapshot_pluggable_reps()) {
         if (pluggable_rep == target || !pluggable_rep.activated || !pluggable_rep.is_enabled())
             continue;
 

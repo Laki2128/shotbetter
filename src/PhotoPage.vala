@@ -24,6 +24,10 @@ private class TextSelectionPopupWidgets {
 }
 
 public abstract class EditingHostPage : SinglePhotoPage {
+    public static void warm_up_types() {
+        Application.ensure_type(typeof(TextSelectionPopupWidgets));
+    }
+
     public const int TRINKET_SCALE = 20;
     public const int TRINKET_PADDING = 1;
     

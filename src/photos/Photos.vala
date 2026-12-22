@@ -30,6 +30,20 @@ namespace Photos {
 public void preconfigure() {
 }
 
+public void warm_up_types() {
+    Application.ensure_type(typeof(PhotoImportParams));
+    Application.ensure_type(typeof(PhotoFileInterrogator));
+    Application.ensure_type(typeof(DetectedPhotoInformation));
+    Application.ensure_type(typeof(PhotoFileSniffer));
+    Application.ensure_type(typeof(PhotoFileFormatDriver));
+    Application.ensure_type(typeof(PhotoFileFormatProperties));
+    Application.ensure_type(typeof(PhotoFileAdapter));
+    Application.ensure_type(typeof(PhotoPreview));
+    Application.ensure_type(typeof(PhotoMetadata));
+    Application.ensure_type(typeof(MediaMetadata));
+    Application.ensure_type(typeof(MetadataDateTime));
+}
+
 public void init() throws Error {
 }
 

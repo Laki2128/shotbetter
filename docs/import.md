@@ -6,7 +6,12 @@ per-batch barrier and the coordinator emits results in original order). The
 coordinator delivers prepared-file clusters without holding its worker mutex
 across the interlocked GTK callback. Import and prepare concurrency is capped
 (default at most 4 workers; `SHOTBETTER_IMPORT_WORKERS` overrides it) so a
-large import leaves CPU and disk bandwidth for the UI. Import callbacks use
+large import leaves CPU and disk bandwidth for the UI. Plain Vala classes used by import workers (`PhotoImportParams`,
+`VideoImportParams`, `Thumbnails`, metadata helpers, etc.) are registered on
+the main thread in `Application.warm_up_types()` before any worker pool
+starts; adding another plain class to an import worker path requires the same
+warm-up because Vala fundamental type registration is not thread-safe.
+Import callbacks use
 `Priority.DEFAULT_IDLE`; startup verification/tombstone scan work stays at
 `Priority.LOW` and batches its progress updates. EXIF hashes and thumbnails come
 from the single metadata parse and single image decode in the import worker

@@ -17,6 +17,11 @@
 
 // This dialog displays a boolean search configuration.
 public class SavedSearchDialog {
+    public static void warm_up_types() {
+        Application.ensure_type(typeof(SavedSearchDialog));
+        Application.ensure_type(typeof(SearchRowContainer));
+        Application.ensure_type(typeof(SearchRow));
+    }
     
     // Conatins a search row, with a type selector and remove button.
     private class SearchRowContainer {

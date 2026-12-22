@@ -640,6 +640,12 @@ public abstract class CheckerboardItem : ThumbnailView {
 }
 
 public class CheckerboardLayout : Gtk.DrawingArea {
+    public static void warm_up_types() {
+        Application.ensure_type(typeof(CheckerboardLayout));
+        Application.ensure_type(typeof(CheckerboardItemText));
+        Application.ensure_type(typeof(LayoutRow));
+    }
+
     public const int TOP_PADDING = 16;
     public const int BOTTOM_PADDING = 16;
     public const int ROW_GUTTER_PADDING = 24;

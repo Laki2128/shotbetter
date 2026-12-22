@@ -18,6 +18,11 @@
 public delegate bool Locator<G>(G item);
 
 public class Sidebar.Branch {
+    public static void warm_up_types() {
+        Application.ensure_type(typeof(Sidebar.Branch));
+        Application.ensure_type(typeof(Node));
+    }
+
     [Flags]
     public enum Options {
         NONE = 0,

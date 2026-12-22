@@ -155,6 +155,11 @@ namespace Debug {
         Log.set_handler(null, LogLevelFlags.LEVEL_WARNING, warning_handler);
         Log.set_handler(null, LogLevelFlags.LEVEL_CRITICAL, critical_handler);
         Log.set_handler(null, LogLevelFlags.LEVEL_ERROR, error_handler);
+        // GLib libraries log under their own domains (GLib-GObject, Gdk, ...),
+        // which bypass the default-domain handlers above.  Route them through
+        // the same privacy-filtered handlers so fatal GLib errors reach the
+        // support log and crash reporter instead of only stderr.
+        Log.set_default_handler(default_log_handler);
         
         if(log_mask == 0 && log_file != null) {
             // if the log mask is still 0 and we have a log file, set the
@@ -247,6 +252,22 @@ namespace Debug {
         log(log_err, "ERR", message);
         stderr.printf("Shotbetter fatal error: %s\n", filter_message(message));
         stderr.flush();
+    }
+
+    private void default_log_handler(string? domain, LogLevelFlags flags, string message) {
+        if ((flags & LogLevelFlags.LEVEL_ERROR) != 0) {
+            error_handler(domain, flags, message);
+        } else if ((flags & LogLevelFlags.LEVEL_CRITICAL) != 0) {
+            critical_handler(domain, flags, message);
+        } else if ((flags & LogLevelFlags.LEVEL_WARNING) != 0) {
+            warning_handler(domain, flags, message);
+        } else if ((flags & LogLevelFlags.LEVEL_MESSAGE) != 0) {
+            message_handler(domain, flags, message);
+        } else if ((flags & LogLevelFlags.LEVEL_INFO) != 0) {
+            info_handler(domain, flags, message);
+        } else if ((flags & LogLevelFlags.LEVEL_DEBUG) != 0) {
+            debug_handler(domain, flags, message);
+        }
     }
 }
 

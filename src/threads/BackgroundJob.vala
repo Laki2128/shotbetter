@@ -74,6 +74,12 @@ public delegate void NotificationCallback(BackgroundJob job, NotificationObject?
 // BackgroundJobs to be freed before all the callbacks have been received, or even during a callback,
 // which is an unstable situation.
 public abstract class BackgroundJob {
+    public static void warm_up_types() {
+        Application.ensure_type(typeof(BackgroundJob));
+        Application.ensure_type(typeof(NotificationObject));
+        Application.ensure_type(typeof(NotificationJob));
+    }
+
     public enum JobPriority {
         HIGHEST = 100,
         HIGH = 75,

@@ -13,11 +13,15 @@
   retention and the hidden `--crash-watch` process. `src/crash-handler.h` is
   included only by the generated `CrashReporter.c`, so its static signal state
   is shared by all bridge calls.
+- `Debug.init()` installs a default GLib log handler as well as per-level
+  handlers, so fatal errors from foreign log domains (`GLib-GObject`, etc.)
+  are written to the privacy-filtered support log and reach the watcher.
 - When enabled, the app starts the same executable with `--crash-watch` and a
   control pipe. The watcher does not take the library lock, open the database or
   initialise GTK until a crash needs its dialog. The pipe carries `CLEAN` on
   normal exit, `FATAL` for handled `AppWindow.panic()` errors, `CRASH <signal>`
-  from the signal handler and `DISABLE` from Preferences. EOF without a record
+  from the signal handler (including SIGTRAP from GLib fatal log handlers) and
+  `DISABLE` from Preferences. EOF without a record
   (hard kill, logout, SIGTERM) produces no report and no false crash popup. A
   live watcher dialog uses `CrashReportDialog.run_dialog()`, not
   `Gtk.Dialog.run()`, because copy/GitHub responses must leave the dialog open.

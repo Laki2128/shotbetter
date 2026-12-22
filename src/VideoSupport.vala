@@ -23,6 +23,14 @@ public errordomain VideoError {
                    // malformed data, etc.)
 }
 
+public class VideoSupport {
+    public static void warm_up_types() {
+        Application.ensure_type(typeof(VideoImportParams));
+        Application.ensure_type(typeof(VideoReader));
+        VideoMetadata.warm_up_types();
+    }
+}
+
 public class VideoImportParams {
     // IN:
     public File file;

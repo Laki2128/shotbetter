@@ -33,6 +33,95 @@ public class Application {
     public static void init() {
         get_instance();
     }
+
+    // Vala registers plain (non-GObject) classes as fundamental GTypes.
+    // g_type_fundamental_next() does not reserve an id across threads, so
+    // letting a worker be the first to touch two plain classes can abort the
+    // process with "cannot register existing fundamental type".  Register
+    // every plain type on the main thread before any worker pool starts.
+    public static void warm_up_types() {
+        ensure_type(typeof(AbstractSemaphore));
+        ensure_type(typeof(Alteration));
+        ensure_type(typeof(AggregateProgressMonitor));
+        ensure_type(typeof(UnknownTotalMonitor));
+        ensure_type(typeof(AppDirs));
+        ensure_type(typeof(Application));
+        ensure_type(typeof(BackingFileState));
+        ensure_type(typeof(CameraTable));
+        ensure_type(typeof(DiscoveredCamera));
+        ensure_type(typeof(CommandManager));
+        ensure_type(typeof(DataCollection));
+        ensure_type(typeof(DataSet));
+        ensure_type(typeof(DatabaseTable));
+        ensure_type(typeof(DragAndDropHandler));
+        ensure_type(typeof(ExporterUI));
+        ensure_type(typeof(EditingTool));
+        ensure_type(typeof(PhotoCanvas));
+        ensure_type(typeof(HermiteGammaApproximationFunction));
+        ensure_type(typeof(RGBHistogram));
+        ensure_type(typeof(IntensityHistogram));
+        ensure_type(typeof(PixelTransformation));
+        ensure_type(typeof(PixelTransformationBundle));
+        ensure_type(typeof(PixelTransformer));
+        ensure_type(typeof(PrintManager));
+        ensure_type(typeof(Screensaver));
+        ensure_type(typeof(SearchCondition));
+        ensure_type(typeof(SavedSearchTable));
+        ensure_type(typeof(SearchFilterActions));
+        ensure_type(typeof(TextAction));
+        ensure_type(typeof(SetBackgroundSlideshowDialog));
+        ensure_type(typeof(SourceBacklink));
+        ensure_type(typeof(SourceHoldingTank));
+        ensure_type(typeof(SourceProxy));
+        ensure_type(typeof(SourceSnapshot));
+        ensure_type(typeof(ThemeLoader));
+        ensure_type(typeof(TombstonedFile));
+        ensure_type(typeof(TransactionController));
+        ensure_type(typeof(TransitionClock));
+        ensure_type(typeof(TransitionEffectsManager));
+        ensure_type(typeof(ViewFilter));
+        ensure_type(typeof(ViewManager));
+        ensure_type(typeof(ViewCollection.Monitor));
+        ensure_type(typeof(Workers));
+        ensure_type(typeof(MediaCollectionRegistry));
+        ensure_type(typeof(MonitorableUpdates));
+        ensure_type(typeof(Int64Keys));
+        ensure_type(typeof(KeyValueMap));
+        ensure_type(typeof(Float32Codec));
+        ensure_type(typeof(VectorMath));
+        ensure_type(typeof(OneShotScheduler));
+        ensure_type(typeof(OpTimer));
+        ensure_type(typeof(Analysis.OcrNaming));
+        ensure_type(typeof(Analysis.OcrText));
+        ensure_type(typeof(ContentSearch.SearchScore));
+        ensure_type(typeof(Core.Tracker));
+        ensure_type(typeof(InjectionGroup));
+        ensure_type(typeof(TextEntryDialogMediator));
+        ensure_type(typeof(VideoSupport));
+        ensure_type(typeof(GPhoto.ContextWrapper));
+        ensure_type(typeof(GRaw.ProcessedImage));
+        ensure_type(typeof(GRaw.Processor));
+        ensure_type(typeof(ImportUI.QuestionParams));
+
+        BackgroundJob.warm_up_types();
+        BatchImport.warm_up_types();
+        Plugins.warm_up_types();
+        Config.warm_up_types();
+        DirectoryMonitor.warm_up_types();
+        DesktopIntegration.warm_up_types();
+        LibraryMonitor.warm_up_types();
+        Photo.warm_up_types();
+        VideoSupport.warm_up_types();
+        ThumbnailCache.warm_up_types();
+        PreferencesDialog.warm_up_types();
+        CheckerboardLayout.warm_up_types();
+        EditingHostPage.warm_up_types();
+        SavedSearchDialog.warm_up_types();
+        Sidebar.Branch.warm_up_types();
+    }
+
+    public static void ensure_type(GLib.Type type) {
+    }
     
     public static void terminate() {
         get_instance().exit();

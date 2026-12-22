@@ -210,6 +210,11 @@ public class ThumbnailCache : Object {
     }
     
     // Doing this because static construct {} not working nor new'ing in the above statement
+    public static void warm_up_types() {
+        Application.ensure_type(typeof(Thumbnails));
+        Application.ensure_type(typeof(ImageData));
+    }
+
     public static void init() {
         debug_scheduler = new OneShotScheduler("ThumbnailCache cycle reporter", report_cycle);
         fetch_workers = new Workers(Workers.threads_per_cpu(1), true);

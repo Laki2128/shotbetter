@@ -450,6 +450,22 @@ public class BatchImport : Object {
     // Called at the end of the batched jobs; this will be signalled exactly once for the batch
     public signal void import_complete(ImportManifest manifest, BatchImportRoll import_roll);
 
+    // Vala registers plain (non-GObject) classes as fundamental GTypes.
+    // g_type_fundamental_next() does not reserve an id across threads, so
+    // worker threads must not be the first to touch two different plain
+    // classes.  Register the import types on the main thread at startup.
+    public static void warm_up_types() {
+        Application.ensure_type(typeof(BatchImportJob));
+        Application.ensure_type(typeof(FileImportJob));
+        Application.ensure_type(typeof(BatchImportRoll));
+        Application.ensure_type(typeof(BatchImportResult));
+        Application.ensure_type(typeof(ImportManifest));
+        Application.ensure_type(typeof(FileToPrepare));
+        Application.ensure_type(typeof(PreparedFile));
+        Application.ensure_type(typeof(ReadyForImport));
+        Application.ensure_type(typeof(CompletedImportObject));
+    }
+
     public BatchImport(Gee.Iterable<BatchImportJob> jobs, string name, ImportReporter? reporter,
         Gee.ArrayList<BatchImportJob>? prefailed = null,
         Gee.ArrayList<BatchImportJob>? pre_already_imported = null,

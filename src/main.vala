@@ -439,6 +439,7 @@ void main(string[] args) {
         is_string_empty(filename) ? Resources.APP_LIBRARY_ROLE : Resources.APP_DIRECT_ROLE,
         Resources.APP_VERSION);
     Application.init();
+    Application.warm_up_types();
     
     // set custom data directory if it's been supplied
     if (CommandlineOptions.data_dir != null)
