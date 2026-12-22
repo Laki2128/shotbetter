@@ -59,7 +59,7 @@
   batch progress, and hides once every eligible photo has been attempted.
   Resolving a new model prunes rows for superseded models from both tables and
   resets a stale in-memory index.
-- The Categories view is archived in `src/contentsearch/old/categories/` and
+- The Categories view is archived in `archive/categories/` and
   is not built.  Its vocabulary, `CategoryLabelTable` cache, config keys and
   `ContentSearch.category_vocabulary_hash()` remain so it can be restored; the
   archive README lists the wiring that must be added back.

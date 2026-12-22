@@ -1,7 +1,9 @@
 # Archived: Categories view
 
 The Categories view has been removed from the application for now.  The source
-is kept here so it can be restored without rewriting it.
+is kept in this top-level `archive/categories/` directory (outside
+`src/`) so it is excluded from code searches but can still be restored
+without rewriting it.
 
 The following files are the complete view:
 
@@ -32,8 +34,8 @@ Everything else was left in place so a restore is straightforward:
 
 ## Restoring
 
-1. Move the files back to `src/contentsearch/` and `categories.ui` back to
-   `ui/`.
+1. Move the files from `archive/categories/` back to `src/contentsearch/` and
+   `categories.ui` back to `ui/`.
 2. Add the category sources back to `src/contentsearch/mk/contentsearch.mk` in
    the original order and `categories.ui` back to `RESOURCE_FILES` in the
    `Makefile`.

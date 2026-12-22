@@ -111,7 +111,7 @@ Local-first intelligence, opt-in and private by default.
 **Content search status:** local CLIP-style embeddings, the `shotbetter-labeld`
 helper, the opt-in Label Analysis plugin, content search and Find Similar are
 implemented.  The Categories view is archived for now in
-`src/contentsearch/old/categories/`.  Remaining work is model tiers,
+`archive/categories/`.  Remaining work is model tiers,
 auto-tagging into user tags, smart albums driven by content, and multilingual
 model packs.
 

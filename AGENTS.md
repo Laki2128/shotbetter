@@ -475,7 +475,7 @@ See `docs/ocr.md` for engines, model search order, tiers, engine keys and tools.
   the previous results and show **Searching photos...**;
   `cancel_query()` invalidates in-flight queries without dropping scores.
   **Photos -> Find Similar Photos** resets the shared search filters first.
-- The Categories view is archived in `src/contentsearch/old/categories/`; keep
+- The Categories view is archived in `archive/categories/`; keep
   its vocabulary, cache, config keys and hash wiring plus the archive README.
   Vocabulary strings use `GLib.dgettext()` for display only; prompts and queries
   use stable English ids.

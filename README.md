@@ -277,7 +277,7 @@ exclude it; undo restores it.
 photos.  Opening it clears any active camera/date, text, rating or media
 filter from the shared search bar so all returned photos are visible; filters
 can still be applied within the similar page.  The Categories view is archived
-for now; its source is kept in `src/contentsearch/old/categories/`.
+for now; its source is kept in `archive/categories/`.
 
 Content search is useful for common objects and scenes, but it is not a
 caption reader or a guarantee.  It is weakest for rare concepts, fine-grained
