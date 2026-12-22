@@ -255,7 +255,10 @@ public class LibraryWindow : AppWindow {
         search_toolbar = new SearchFilterToolbar(search_actions);
         
         // create the main layout & start at the Library page
-        create_layout(library_branch.get_main_page());
+        Library.SidebarEntry library_entry = (Library.SidebarEntry) library_branch.get_root();
+        Library.MainPage start_page = (Library.MainPage) library_entry.get_page();
+        ensure_page_registered(library_entry, start_page);
+        create_layout(start_page);
         log_startup_stage("LibraryWindow: layout");
         
         // settings that should persist between sessions
@@ -361,6 +364,8 @@ public class LibraryWindow : AppWindow {
     }
     
     private void register_sidebar_branch(string key, Sidebar.Branch branch, int position) {
+        if (!sidebar_branch_keys.has_key(branch))
+            branch.entry_removed.connect(on_sidebar_branch_entry_removed);
         sidebar_branches.set(key, branch);
         sidebar_branch_keys.set(branch, key);
         sidebar_branch_positions.set(key, position);
@@ -368,6 +373,15 @@ public class LibraryWindow : AppWindow {
             sidebar_branch_order.add(key);
     }
     
+    private void on_sidebar_branch_entry_removed(Sidebar.Branch branch, Sidebar.Entry entry) {
+        if (sidebar_tree.has_branch(branch))
+            return;
+
+        Sidebar.PageRepresentative? pageable = entry as Sidebar.PageRepresentative;
+        if (pageable != null && pageable.has_page())
+            pageable.destroy_page();
+    }
+
     private void graft_sidebar_branch(string key, Sidebar.Branch branch, int position) {
         register_sidebar_branch(key, branch, position);
         if (!hidden_sidebar_keys.contains(key))
@@ -381,7 +395,7 @@ public class LibraryWindow : AppWindow {
         if (!enabled) {
             if (sidebar_tree.has_branch(people_branch)) {
                 if (get_current_page() is People.PersonPage)
-                    switch_to_page(library_branch.get_main_page());
+                    switch_to_library_page();
                 
                 sidebar_tree.prune(people_branch);
             }
@@ -409,7 +423,7 @@ public class LibraryWindow : AppWindow {
         if (!enabled) {
             if (sidebar_tree.has_branch(ocr_text_branch)) {
                 if (get_current_page() is Library.OcrTextPage)
-                    switch_to_page(library_branch.get_main_page());
+                    switch_to_library_page();
 
                 sidebar_tree.prune(ocr_text_branch);
             }
@@ -492,7 +506,7 @@ public class LibraryWindow : AppWindow {
             PluginViewBranch branch = plugin_view_branches.get(id);
             
             if (sidebar_tree.is_selected(branch.get_root()))
-                switch_to_page(library_branch.get_main_page());
+                switch_to_library_page();
             
             if (sidebar_tree.has_branch(branch))
                 sidebar_tree.prune(branch);
@@ -599,6 +613,11 @@ public class LibraryWindow : AppWindow {
         
         apply_sidebar_menu_visibility_to_pages();
 
+        Page? current_page = get_current_page();
+        if (current_page != null)
+            update_common_actions(current_page, current_page.get_view().get_selected_count(),
+                current_page.get_view().get_count());
+
         if (key == "ocr-text")
             Config.get_instance().set_show_ocr_text_branch(visible);
 
@@ -616,7 +635,7 @@ public class LibraryWindow : AppWindow {
             apply_sidebar_order();
         } else if (!visible && grafted) {
             if (sidebar_tree.is_selected(branch.get_root()))
-                switch_to_page(library_branch.get_main_page());
+                switch_to_library_page();
             
             sidebar_tree.prune(branch);
             apply_sidebar_order();
@@ -1041,8 +1060,11 @@ public class LibraryWindow : AppWindow {
     
     protected override void update_common_actions(Page page, int selected_count, int count) {
         set_common_action_sensitive("CommonEmptyTrash", can_empty_trash());
-        set_common_action_visible("CommonJumpToEvent", true);
-        set_common_action_sensitive("CommonJumpToEvent", can_jump_to_event());
+        bool show_jump_to_event = !hidden_sidebar_keys.contains("events")
+            && !(page is EventPage);
+        set_common_action_visible("CommonJumpToEvent", show_jump_to_event);
+        set_common_action_sensitive("CommonJumpToEvent", show_jump_to_event
+            && can_jump_to_event());
         // Fullscreen is also available for the library grid itself, not only for a single photo.
         set_common_action_sensitive("CommonFullscreen", true);
         
@@ -1361,29 +1383,45 @@ public class LibraryWindow : AppWindow {
     }
     
     public void switch_to_library_page() {
-        switch_to_page(library_branch.get_main_page());
+        Library.SidebarEntry entry = (Library.SidebarEntry) library_branch.get_root();
+        Library.MainPage page = (Library.MainPage) entry.get_page();
+        ensure_page_registered(entry, page);
+        switch_to_page(page);
     }
     
     public void switch_to_event(Event event) {
         Events.EventEntry? entry = events_branch.get_entry_for_event(event);
-        if (entry != null)
-            switch_to_page(entry.get_page());
+        if (entry != null) {
+            Page page = entry.get_page();
+            ensure_page_registered(entry, page);
+            switch_to_page(page);
+        }
     }
     
     public void switch_to_tag(Tag tag) {
         Tags.SidebarEntry? entry = tags_branch.get_entry_for_tag(tag);
-        if (entry != null)
-            switch_to_page(entry.get_page());
+        if (entry != null) {
+            Page page = entry.get_page();
+            ensure_page_registered(entry, page);
+            switch_to_page(page);
+        }
     }
 
     public void switch_to_album(Album album) {
         Albums.SidebarEntry? entry = albums_branch.get_entry_for_album(album);
-        if (entry != null)
-            switch_to_page(entry.get_page());
+        if (entry != null) {
+            Page page = entry.get_page();
+            ensure_page_registered(entry, page);
+            switch_to_page(page);
+        }
     }
     
     public void switch_to_people() {
-        switch_to_page(((People.MasterDirectoryEntry) people_branch.get_root()).get_page());
+        People.MasterDirectoryEntry entry =
+            (People.MasterDirectoryEntry) people_branch.get_root();
+        Page page = entry.get_page();
+        ensure_page_registered(entry, page);
+        switch_to_page(page);
     }
     
     public void switch_to_person(int64 person_id) {
@@ -1421,8 +1459,11 @@ public class LibraryWindow : AppWindow {
     
     public void switch_to_saved_search(SavedSearch search) {
         Searches.SidebarEntry? entry = saved_search_branch.get_entry_for_saved_search(search);
-        if (entry != null)
-            switch_to_page(entry.get_page());
+        if (entry != null) {
+            Page page = entry.get_page();
+            ensure_page_registered(entry, page);
+            switch_to_page(page);
+        }
     }
     
     public void switch_to_photo_page(CollectionPage controller, Photo current,
@@ -1621,7 +1662,7 @@ public class LibraryWindow : AppWindow {
         // the (empty) Cameras branch rather than leave a broken one behind.
         if (sidebar_tree.has_branch(camera_branch)) {
             if (get_current_page() is ImportPage)
-                switch_to_page(library_branch.get_main_page());
+                switch_to_library_page();
             
             sidebar_tree.prune(camera_branch);
         }
@@ -1653,6 +1694,7 @@ public class LibraryWindow : AppWindow {
         }
         
         ImportPage page = import_page;
+        ensure_page_registered(entry, page);
         File uri_file = File.new_for_uri(camera.uri);
         
         // find the VFS mount point
@@ -2046,9 +2088,10 @@ public class LibraryWindow : AppWindow {
         // Update search filter to new page.
         toggle_search_bar(should_show_search_bar(), page);
         
-        // Not all pages have sidebar entries
+        // Not all pages have sidebar entries; hidden sidebar sections still allow
+        // their pages to be shown, but have no tree row to select.
         Sidebar.Entry? entry = page_map.get(page);
-        if (entry != null) {
+        if (entry != null && sidebar_tree.has_entry(entry)) {
             sidebar_tree.expand_to_entry(entry);
             sidebar_tree.place_cursor(entry, true);
         }
@@ -2086,13 +2129,25 @@ public class LibraryWindow : AppWindow {
     }
     
     private void on_page_created(Sidebar.PageRepresentative entry, Page page) {
-        assert(!page_map.has_key(page));
+        if (page_map.has_key(page))
+            return;
+
         page_map.set(page, entry);
         
         apply_sidebar_menu_visibility(page);
         add_to_notebook(page);
     }
     
+    private void ensure_page_registered(Sidebar.PageRepresentative entry, Page page) {
+        if (page_map.has_key(page))
+            return;
+
+        // Pages belonging to a hidden sidebar section are not connected to the
+        // tree, so listen directly for their destruction.
+        entry.destroying_page.connect(on_destroying_page);
+        on_page_created(entry, page);
+    }
+
     private void apply_sidebar_menu_visibility_to_pages() {
         foreach (Page page in page_layouts.keys)
             apply_sidebar_menu_visibility(page);
@@ -2103,15 +2158,15 @@ public class LibraryWindow : AppWindow {
         bool show_tags = !hidden_sidebar_keys.contains("tags");
         bool show_albums = !hidden_sidebar_keys.contains("albums");
 
-        Gtk.Action? events_menu = page.get_action("EventsMenu");
+        Gtk.Action? events_menu = page.get_action("EventsMenu", false);
         if (events_menu != null)
             events_menu.visible = show_events;
         
-        Gtk.Action? tags_menu = page.get_action("TagsMenu");
+        Gtk.Action? tags_menu = page.get_action("TagsMenu", false);
         if (tags_menu != null)
             tags_menu.visible = show_tags;
         
-        Gtk.Action? albums_menu = page.get_action("AlbumsMenu");
+        Gtk.Action? albums_menu = page.get_action("AlbumsMenu", false);
         if (albums_menu != null)
             albums_menu.visible = show_albums;
 
@@ -2140,9 +2195,12 @@ public class LibraryWindow : AppWindow {
     }
     
     private void on_destroying_page(Sidebar.PageRepresentative entry, Page page) {
+        if (!page_map.has_key(page))
+            return;
+
         // if page is the current page, switch to fallback before destroying
         if (page == get_current_page())
-            switch_to_page(library_branch.get_main_page());
+            switch_to_library_page();
         
         remove_from_notebook(page);
         
@@ -2182,7 +2240,7 @@ public class LibraryWindow : AppWindow {
         }
         
         // basic all-around default: jump to the Library page
-        switch_to_page(library_branch.get_main_page());
+        switch_to_library_page();
     }
     
     private void subscribe_for_basic_information(Page page) {

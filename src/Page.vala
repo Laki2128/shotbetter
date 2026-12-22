@@ -281,7 +281,7 @@ public abstract class Page : Gtk.ScrolledWindow {
     public virtual void returning_from_fullscreen(FullscreenWindow fsw) {
     }
     
-    public Gtk.Action? get_action(string name) {
+    public Gtk.Action? get_action(string name, bool log_warning = true) {
         if (action_group == null)
             return null;
         
@@ -289,7 +289,7 @@ public abstract class Page : Gtk.ScrolledWindow {
         if (action == null)
             action = get_common_action(name, false);
         
-        if (action == null)
+        if (action == null && log_warning)
             warning("Page %s: Unable to locate action %s", get_page_name(), name);
         
         return action;

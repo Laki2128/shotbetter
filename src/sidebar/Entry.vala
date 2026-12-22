@@ -56,6 +56,8 @@ public interface Sidebar.PageRepresentative : Sidebar.Entry, Sidebar.SelectableE
     public abstract bool has_page();
     
     public abstract Page get_page();
+
+    public abstract void destroy_page();
 }
 
 public interface Sidebar.RenameableEntry : Sidebar.Entry {

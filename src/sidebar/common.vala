@@ -102,15 +102,20 @@ public abstract class Sidebar.SimplePageEntry : Object, Sidebar.Entry, Sidebar.S
         return page;
     }
     
-    internal void pruned(Sidebar.Tree tree) {
+    public void destroy_page() {
         if (page == null)
             return;
         
-        destroying_page(page);
-        page.destroy();
+        Page old_page = page;
         page = null;
+        destroying_page(old_page);
+        old_page.destroy();
     }
     
+    internal void pruned(Sidebar.Tree tree) {
+        destroy_page();
+    }
+
     public Gtk.Menu? get_sidebar_context_menu(Gdk.EventButton event) {
         return get_page().get_page_context_menu();
     }

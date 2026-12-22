@@ -192,6 +192,10 @@ public class Sidebar.Tree : Gtk.TreeView {
         return branches.has_key(branch);
     }
     
+    public bool has_entry(Sidebar.Entry entry) {
+        return entry_map.has_key(entry);
+    }
+
     private EntryWrapper? get_wrapper(Sidebar.Entry entry) {
         EntryWrapper? wrapper = entry_map.get(entry);
         if (wrapper == null)
