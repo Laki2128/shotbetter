@@ -103,9 +103,6 @@ UNUNITIZED_SRC_FILES = \
 	MediaMonitor.vala \
 	PhotoMonitor.vala \
 	VideoMonitor.vala \
-	SearchQuery.vala \
-	SearchFilter.vala \
-	SearchWidgets.vala \
 	MediaViewTracker.vala \
 	Share.vala
 

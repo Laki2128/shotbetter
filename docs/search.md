@@ -1,7 +1,7 @@
 # Camera, date, and recent searches
 
 - The search field is the original themed `Gtk.Entry` (`SearchBox` in
-  `src/SearchFilter.vala`). Camera and date selection lives in a separate
+  `src/searches/SearchFilter.vala`). Camera and date selection lives in a separate
   native `Gtk.ToggleButton` inside a vertically centred `Gtk.ToolItem`
   immediately to its right, with a themed `view-filter` icon and
   `icons/filter-search.png` as the fallback. A plain toggle button is used
@@ -20,7 +20,7 @@
   box's clear icon/Escape and Backspace affect typed text only, not the
   separate filter conditions.
 - Camera and date filters are structured `SearchCamera`/`SearchDate` objects,
-  not text syntax. They live in `src/SearchQuery.vala` (pure logic, unit
+  not text syntax. They live in `src/searches/SearchQuery.vala` (pure logic, unit
   tested) and are copied from the shared toolbar into each page filter. They
   only apply when the page's `SearchFilterCriteria` includes `TOKENS`
   (Library/collection, Favorites, Trash, Offline pages). Name-only directory
@@ -38,9 +38,9 @@
   hint describes this same effective display date rather than the stored date.
 - **Adjust Date and Time** and the custom date filter accept typed dates as
   `DD/MM/YYYY` in addition to the calendars. `DateText` in
-  `src/SearchQuery.vala` (pure logic, unit tested) accepts padded or unpadded
+  `src/searches/SearchQuery.vala` (pure logic, unit tested) accepts padded or unpadded
   day/month and a four-digit year, validates real calendar dates and
-  canonicalizes to `DD/MM/YYYY`. `DateEntryField` in `src/SearchWidgets.vala`
+  canonicalizes to `DD/MM/YYYY`. `DateEntryField` in `src/searches/SearchWidgets.vala`
   keeps the entry and calendar synchronised, delays invalid-date messages
   until focus leaves or submission, and prevents accepting invalid text. The
   format is fixed rather than locale-dependent, and only the input method

@@ -86,7 +86,7 @@ TESTS=(
     "batch1-logic|sqlite3|||tests/batch1-logic-test.vala src/util/SettingsRules.vala src/util/DateAdjust.vala src/util/PanGeometry.vala src/db/SchemaUpgrade.vala src/db/WalCheckpoint.vala src/analysis/OcrResultPolicy.vala"
     "batch2-logic||||tests/batch2-logic-test.vala src/util/SelectionRestore.vala"
     "keyed-ledger|gio-2.0 sqlite3 $GEE_PKG|GEE GETTEXT||tests/keyed-ledger-test.vala src/db/DatabaseTable.vala src/db/KeyedPhotoLedgerTable.vala src/db/TransactionManager.vala src/db/WalCheckpoint.vala"
-    "search-query|$GEE_PKG json-glib-1.0|GEE GETTEXT||tests/search-query-test.vala src/SearchQuery.vala src/util/CameraInfo.vala"
+    "search-query|$GEE_PKG json-glib-1.0|GEE GETTEXT||tests/search-query-test.vala src/searches/SearchQuery.vala src/util/CameraInfo.vala"
 )
 
 compile_test() {

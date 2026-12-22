@@ -261,7 +261,7 @@ entry units.
 ## Search rules
 
 Free-text search is an in-memory `DataView` predicate in
-`src/SearchFilter.vala`. A `MediaSource` builds cached lowercase keywords in
+`src/searches/SearchFilter.vala`. A `MediaSource` builds cached lowercase keywords in
 `MediaDataRepresentation.update_indexable_keywords()` from its title,
 basename, and any extra text supplied by subclasses. After changing such text,
 refresh the cache and emit an `indexable:keywords` alteration.
@@ -269,7 +269,7 @@ refresh the cache and emit an `indexable:keywords` alteration.
 ## Camera, date, and recent searches
 
 - Camera and date filters are structured `SearchCamera`/`SearchDate` objects in
-  `src/SearchQuery.vala` (pure logic, unit tested), not text syntax. They apply
+  `src/searches/SearchQuery.vala` (pure logic, unit tested), not text syntax. They apply
   only where `SearchFilterCriteria` includes `TOKENS` and intersect with the
   current page collection. Camera tokens are ORed within the camera set, date
   tokens are ANDed, and both AND with the text search.

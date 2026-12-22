@@ -27,6 +27,11 @@ UNIT_DIR := searches
 UNIT_FILES := \
 	Branch.vala \
 	SearchBoolean.vala \
+	SearchQuery.vala \
+	SearchFilter.vala \
+	SearchFilterActions.vala \
+	SearchFilterToolbar.vala \
+	SearchWidgets.vala \
 	SavedSearchPage.vala \
 	SavedSearchDialog.vala
 
