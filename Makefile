@@ -62,6 +62,9 @@ UNUNITIZED_SRC_FILES = \
 	LibraryPhotoPage.vala \
 	OcrCropJob.vala \
 	Page.vala \
+	CheckerboardPage.vala \
+	SinglePhotoPage.vala \
+	DragAndDropHandler.vala \
 	SortedList.vala \
 	Dimensions.vala \
 	Box.vala \
