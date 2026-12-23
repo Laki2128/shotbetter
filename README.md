@@ -488,15 +488,15 @@ back in.
 ## Building from source
 
 The build uses Vala 0.56 and a few libraries that are no longer packaged on
-current distributions. A ready-to-use toolchain is distributed as the separate
-`shotbetter-buildenv` tarball. Install the packages listed in `BUILDING.md`,
-then download `shotbetter-*-buildenv-x86_64.tar.xz` from the
-[latest Gitea release](https://git.lakiweb.net/laki/shotbetter/releases/latest) and
-extract it next to the source checkout:
+current distributions. A ready-to-use toolchain is distributed separately as
+`shotbetter-buildenv-debian13-x86_64.tar.xz`. Install the packages listed in
+`BUILDING.md`, then download the asset from the
+[buildenv-v1 release](https://github.com/Laki2128/shotbetter/releases/tag/buildenv-v1)
+and extract it next to the source checkout:
 
 ```sh
 cd /path/to/shotbetter
-tar -C .. -xJf /path/to/shotbetter-0.1.0-buildenv-x86_64.tar.xz
+tar -C .. -xJf /path/to/shotbetter-buildenv-debian13-x86_64.tar.xz
 ```
 
 This creates `/path/to/shotbetter-buildenv`; use the version shown on the

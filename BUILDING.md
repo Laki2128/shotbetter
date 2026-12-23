@@ -9,13 +9,15 @@ toolchain in the sibling directory `../shotbetter-buildenv`.
 
 A fresh checkout does not contain the legacy toolchain. Before the first
 build, install the system development packages listed under
-[Dependencies](#dependencies), then download the `shotbetter-*-buildenv-x86_64.tar.xz`
-asset from the [latest Gitea release](https://git.lakiweb.net/laki/shotbetter/releases/latest)
-and extract it **next to** the source directory:
+[Dependencies](#dependencies), then download the pinned
+`shotbetter-buildenv-debian13-x86_64.tar.xz` asset from the
+[buildenv-v1 release](https://github.com/Laki2128/shotbetter/releases/tag/buildenv-v1)
+and extract it **next to** the source directory. This is a separate toolchain
+asset, not part of a Shotbetter application release.
 
 ```sh
 cd /path/to/shotbetter
-tar -C .. -xJf /path/to/shotbetter-0.1.0-buildenv-x86_64.tar.xz
+tar -C .. -xJf /path/to/shotbetter-buildenv-debian13-x86_64.tar.xz
 ```
 
 Use the version shown on the release page. The archive extracts as

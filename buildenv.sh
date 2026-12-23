@@ -30,8 +30,9 @@ shotbetter_setup_buildenv() {
 
     if [ ! -x "$envdir/valac" ] || [ ! -d "$sysroot" ]; then
         echo "error: build environment not found at $envdir" >&2
-        echo "Download the shotbetter-buildenv tarball from the release page and extract it" >&2
-        echo "next to this checkout, or set SHOTBETTER_BUILDENV to an existing environment." >&2
+        echo "Download shotbetter-buildenv-debian13-x86_64.tar.xz from the buildenv-v1" >&2
+        echo "release and extract it next to this checkout, or set SHOTBETTER_BUILDENV" >&2
+        echo "to an existing environment." >&2
         echo "See 'Build environment setup' in BUILDING.md for the exact commands." >&2
         return 1
     fi
