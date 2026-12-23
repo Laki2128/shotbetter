@@ -1,0 +1,89 @@
+name: Build environment mirror
+
+# Mirrors the pinned Vala/libgee toolchain asset from the GitHub buildenv-v1
+# release to Gitea.  The asset is downloaded from GitHub and checked against
+# the checksum committed in packaging/buildenv.sha256 before publication.
+on:
+  push:
+    tags:
+      - 'buildenv-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing buildenv-v* GitHub release tag to mirror
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  UPSTREAM_GH_REPO: Laki2128/shotbetter
+  ASSET: shotbetter-buildenv-debian13-x86_64.tar.xz
+
+jobs:
+  mirror:
+    name: Mirror build environment release
+    runs-on: debian-trixie
+    timeout-minutes: 30
+    steps:
+      - name: Determine tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="${{ github.event.inputs.tag }}"
+          else
+            tag="${GITHUB_REF#refs/tags/}"
+          fi
+          case "$tag" in
+            buildenv-v*) ;;
+            *) echo "error: toolchain tags must start with 'buildenv-v'" >&2; exit 1 ;;
+          esac
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
+      - name: Download and verify the toolchain
+        run: |
+          mkdir -p dist
+          url="https://github.com/${UPSTREAM_GH_REPO}/releases/download/${TAG}/${ASSET}"
+          curl -fsSL --retry 3 -o "dist/${ASSET}" "$url"
+          (cd dist && sha256sum -c ../packaging/buildenv.sha256)
+          ls -lh "dist/${ASSET}"
+
+      - name: Publish Gitea release
+        env:
+          TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [ -z "${TOKEN:-}" ]; then
+            echo "error: the RELEASE_TOKEN repository secret is not set." >&2
+            exit 1
+          fi
+
+          api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
+          body="Pinned Vala 0.56 / libgee 0.6 toolchain used to build Shotbetter. Not a Shotbetter application release."
+          jq -n --arg tag "$TAG" --arg name "Shotbetter build environment v1" \
+                --arg body "$body" \
+                '{tag_name: $tag, name: $name, body: $body, draft: false, prerelease: true}' \
+              > release.json
+
+          status="$(curl -sS --http1.1 -o release-response.json -w '%{http_code}' \
+            -X POST -H "Authorization: token $TOKEN" \
+            -H 'Content-Type: application/json' --data @release.json "$api/releases")"
+          case "$status" in
+            201) cp release-response.json release.json ;;
+            409) curl -sS --http1.1 -f -H "Authorization: token $TOKEN" \
+                   "$api/releases/tags/$TAG" -o release.json ;;
+            *) echo "error: creating the release failed with HTTP $status" >&2
+               cat release-response.json >&2; exit 1 ;;
+          esac
+
+          id="$(jq -r '.id' release.json)"
+          upload_status="$(curl -sS --http1.1 -o upload-response.json -w '%{http_code}' \
+            -X POST -H "Authorization: token $TOKEN" \
+            -F "attachment=@dist/${ASSET}" \
+            "$api/releases/$id/assets?name=${ASSET}")"
+          case "$upload_status" in
+            201) ;;
+            409) echo "  already attached, skipping" ;;
+            *) echo "error: uploading ${ASSET} failed with HTTP $upload_status" >&2
+               cat upload-response.json >&2; exit 1 ;;
+          esac
+
+          echo "Published ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/$TAG"

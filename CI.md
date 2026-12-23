@@ -92,6 +92,11 @@ The Gitea **Release mirror** workflow (`.gitea/workflows/release.yml`) waits
 for the GitHub release, downloads every asset, checks `SHA256SUMS`, and creates
 or updates the Gitea release.  It does not compile the application.
 
+The pinned `buildenv-v1` toolchain release is mirrored separately by
+`.gitea/workflows/buildenv-release.yml` when a `buildenv-v*` tag is pushed.
+It downloads `shotbetter-buildenv-debian13-x86_64.tar.xz` from GitHub, checks
+it against `packaging/buildenv.sha256`, and publishes the Gitea prerelease.
+
 Finished releases appear at:
 
 ```
