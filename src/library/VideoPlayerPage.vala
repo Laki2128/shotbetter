@@ -48,8 +48,15 @@ public class VideoPlayerPage : Page {
     }
 
     private void build_header() {
+        Gtk.Button fullscreen = new Gtk.Button();
+        fullscreen.set_image(new Gtk.Image.from_stock(Gtk.Stock.FULLSCREEN,
+            Gtk.IconSize.BUTTON));
+        fullscreen.set_relief(Gtk.ReliefStyle.NONE);
+        fullscreen.set_tooltip_text(_("Fullscreen (F11)"));
+        fullscreen.clicked.connect(on_fullscreen_clicked);
+
         Gtk.Button close;
-        header = build_close_header(_("Video"), out title_label, out close);
+        header = build_close_header(_("Video"), out title_label, out close, fullscreen);
         close.clicked.connect(on_close_clicked);
     }
 
@@ -59,6 +66,10 @@ public class VideoPlayerPage : Page {
 
     public override Gtk.Widget? get_page_header() {
         return header;
+    }
+
+    public override bool keeps_toolbar_in_fullscreen() {
+        return true;
     }
 
     public void open_video(Video video) {
@@ -82,6 +93,15 @@ public class VideoPlayerPage : Page {
         player.open(path, display_title);
     }
 
+    public override void switched_to() {
+        base.switched_to();
+
+        Spit.VideoPlayback.PlayerInteraction? interaction =
+            player as Spit.VideoPlayback.PlayerInteraction;
+        if (interaction != null)
+            interaction.focus_media();
+    }
+
     public override void switching_from() {
         // Do not keep playing audio for a page the user has left.
         player.pause();
@@ -94,12 +114,94 @@ public class VideoPlayerPage : Page {
     }
 
     protected override bool on_app_key_pressed(Gdk.EventKey event) {
-        if (Gdk.keyval_name(event.keyval) == "Escape") {
-            LibraryWindow.get_app().close_video_page(this);
+        string key = Gdk.keyval_name(event.keyval);
+        if (key == "Escape") {
+            LibraryWindow window = LibraryWindow.get_app();
+            if (window.is_browser_fullscreen())
+                window.set_browser_fullscreen(false);
+            else
+                window.close_video_page(this);
+
             return true;
         }
 
+        // Handle transport keys before GTK's default arrow-key focus
+        // navigation.  Focused sliders and menus see the event first, so
+        // their normal arrow and Space behaviour is preserved.
+        bool has_command_modifier = (event.state
+            & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK)) != 0;
+        if (!has_command_modifier) {
+            bool shift = (event.state & Gdk.ModifierType.SHIFT_MASK) != 0;
+
+            switch (key) {
+                case "space":
+                case "k":
+                case "K":
+                    player.toggle_pause();
+                    return true;
+
+                case "s":
+                case "S":
+                    player.stop();
+                    return true;
+
+                case "Left":
+                    player.seek_relative(shift ? -30.0 : -10.0);
+                    return true;
+
+                case "Right":
+                    player.seek_relative(shift ? 30.0 : 10.0);
+                    return true;
+
+                case "Up":
+                    player.adjust_volume(5.0);
+                    return true;
+
+                case "Down":
+                    player.adjust_volume(-5.0);
+                    return true;
+
+                case "m":
+                case "M":
+                    player.toggle_mute();
+                    return true;
+
+                case "f":
+                case "F":
+                case "F11":
+                    toggle_fullscreen();
+                    return true;
+
+                case "Return":
+                case "KP_Enter":
+                    if (focus_is_in_player()) {
+                        toggle_fullscreen();
+                        return true;
+                    }
+                    break;
+            }
+        }
+
         return base.on_app_key_pressed(event);
+    }
+
+    private bool focus_is_in_player() {
+        Gtk.Window? window = get_toplevel() as Gtk.Window;
+        Gtk.Widget? focus = window != null ? window.get_focus() : null;
+        if (focus == null)
+            return true;
+
+        Gtk.Widget widget = player.get_widget();
+        return focus == widget || focus.is_ancestor(widget);
+    }
+
+    private void toggle_fullscreen() {
+        LibraryWindow window = LibraryWindow.get_app();
+        window.set_browser_fullscreen(!window.is_browser_fullscreen());
+    }
+
+    private void on_fullscreen_clicked() {
+        toggle_fullscreen();
     }
 
     private void on_close_clicked() {
@@ -116,7 +218,7 @@ public class VideoPlayerPage : Page {
         Gtk.ActionEntry[] actions = base.init_collect_action_entries();
 
         Gtk.ActionEntry close = { "CloseVideoPlayer", Gtk.Stock.CLOSE, TRANSLATABLE,
-            "<Ctrl>W", TRANSLATABLE, on_close };
+            null, TRANSLATABLE, on_close };
         close.label = _("_Close Video");
         actions += close;
 

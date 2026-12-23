@@ -78,6 +78,22 @@ public interface Player : Object {
 }
 
 /**
+ * Optional page-level requests a player can make when it implements this
+ * interface.  The host decides how they affect the containing page, so a
+ * provider never needs to know about LibraryWindow or the library UI.
+ */
+public interface PlayerInteraction : Object {
+    /** The user asked to toggle fullscreen (for example by double-clicking). */
+    public signal void fullscreen_requested();
+
+    /** The player cannot continue and its error panel offers Close. */
+    public signal void close_requested();
+
+    /** Gives keyboard focus to the playback surface, not the controls. */
+    public abstract void focus_media();
+}
+
+/**
  * A provider of in-window video playback.
  */
 public interface Descriptor : Object, Spit.Pluggable {

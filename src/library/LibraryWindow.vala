@@ -86,6 +86,7 @@ public class LibraryWindow : AppWindow {
     private class PageLayout : Gtk.VBox {
         private string page_name;
         private Gtk.Toolbar toolbar;
+        private Gtk.Widget? header;
         private Page page;
         
         public PageLayout(Page page) {
@@ -96,7 +97,7 @@ public class LibraryWindow : AppWindow {
             set_homogeneous(false);
             set_spacing(0);
             
-            Gtk.Widget? header = page.get_page_header();
+            header = page.get_page_header();
             if (header != null) {
                 header.show_all();
                 pack_start(header, false, false, 0);
@@ -117,6 +118,15 @@ public class LibraryWindow : AppWindow {
                 toolbar.visible = visible;
         }
         
+        public void set_header_visible(bool visible) {
+            if (header != null)
+                header.visible = visible;
+        }
+
+        public bool keeps_toolbar_in_fullscreen() {
+            return page.keeps_toolbar_in_fullscreen();
+        }
+
         public override void destroy() {
             // because Page destroys all its own widgets, need to prevent a double-destroy on
             // the toolbar
@@ -648,9 +658,12 @@ public class LibraryWindow : AppWindow {
     public void apply_view_options() {
         sidebar_paned.visible = !browser_fullscreen && Config.get_instance().get_show_sidebar();
         
-        bool show_toolbar = !browser_fullscreen && Config.get_instance().get_show_bottom_bar();
-        foreach (PageLayout layout in page_layouts.values)
-            layout.set_toolbar_visible(show_toolbar);
+        bool toolbar_enabled = Config.get_instance().get_show_bottom_bar();
+        foreach (PageLayout layout in page_layouts.values) {
+            layout.set_toolbar_visible(toolbar_enabled
+                && (!browser_fullscreen || layout.keeps_toolbar_in_fullscreen()));
+            layout.set_header_visible(!browser_fullscreen);
+        }
         
         Page? page = get_current_page();
         if (page != null)
@@ -1550,12 +1563,28 @@ public class LibraryWindow : AppWindow {
         video_page = new Library.VideoPlayerPage(player);
         video_return_page = origin;
         video_temp_file = temp_file;
+        Spit.VideoPlayback.PlayerInteraction? interaction =
+            player as Spit.VideoPlayback.PlayerInteraction;
+        if (interaction != null) {
+            interaction.fullscreen_requested.connect(on_video_fullscreen_requested);
+            interaction.close_requested.connect(on_video_close_requested);
+        }
         show_transient_page(video_page);
         video_page.open_path(path, title);
         
         return true;
     }
     
+    private void on_video_fullscreen_requested() {
+        if (video_page != null && get_current_page() == video_page)
+            set_browser_fullscreen(!browser_fullscreen);
+    }
+
+    private void on_video_close_requested() {
+        if (video_page != null)
+            close_video_page(video_page);
+    }
+
     /**
      * Plays a video inside the main window when a video-playback plugin is
      * available, and falls back to the system default player otherwise.
@@ -1611,6 +1640,8 @@ public class LibraryWindow : AppWindow {
             temp_file = video_temp_file;
             video_return_page = null;
             video_temp_file = null;
+            if (get_current_page() == page && browser_fullscreen)
+                set_browser_fullscreen(false);
         }
 
         close_transient_page(page, return_page);

@@ -572,7 +572,8 @@ public abstract class Page : Gtk.ScrolledWindow {
     // configure the entries without repeating the blocks.
     // Header bar used by transient pages with a title and a close button.
     protected static Gtk.HBox build_close_header(string title,
-        out Gtk.Label title_label, out Gtk.Button close_button) {
+        out Gtk.Label title_label, out Gtk.Button close_button,
+        Gtk.Button? action_button = null) {
         Gtk.HBox header = new Gtk.HBox(false, 10);
         header.set_border_width(12);
 
@@ -587,9 +588,18 @@ public abstract class Page : Gtk.ScrolledWindow {
         close_button.set_relief(Gtk.ReliefStyle.NONE);
         close_button.set_tooltip_text(_("Close"));
         header.pack_end(close_button, false, false, 0);
+
+        if (action_button != null)
+            header.pack_end(action_button, false, false, 0);
+
         header.show_all();
 
         return header;
+    }
+
+    /** Whether the page keeps its bottom toolbar visible in browser fullscreen. */
+    public virtual bool keeps_toolbar_in_fullscreen() {
+        return false;
     }
 
     protected Gtk.ActionEntry[] add_standard_menu_actions(Gtk.ActionEntry[] actions,
