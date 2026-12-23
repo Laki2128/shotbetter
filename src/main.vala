@@ -30,6 +30,39 @@ void log_startup_stage(string stage) {
     startup_stage_mark = elapsed;
 }
 
+// Runs first-run prompts and the optional Pictures import after the window
+// has been mapped and placed by the window manager.
+private void run_first_run_startup(LibraryWindow library_window) {
+    CrashReporter.show_pending_reports(library_window);
+
+    bool do_import = false;
+    if (Config.get_instance().get_show_welcome_dialog() &&
+        LibraryPhoto.global.get_count() == 0) {
+        WelcomeDialog welcome = new WelcomeDialog(library_window);
+        Config.get_instance().set_show_welcome_dialog(
+            welcome.execute(out do_import));
+    } else {
+        Config.get_instance().set_show_welcome_dialog(false);
+    }
+
+    // Existing testers upgrade into this prompt too, even when their library
+    // is not empty and the welcome dialog is long gone.  Closing the window
+    // leaves the choice undecided so it is asked again later.
+    if (CrashReporter.consent_needed()) {
+        CrashReport.Consent consent = CrashReporter.ask_for_consent(library_window);
+        if (consent != CrashReport.Consent.UNDECIDED) {
+            CrashReporter.set_consent(consent);
+            if (consent == CrashReport.Consent.ENABLED)
+                CrashReporter.start_monitor("library");
+        }
+    }
+
+    if (do_import) {
+        do_system_pictures_import = true;
+        run_system_pictures_import();
+    }
+}
+
 // Returns true when this process acquired the library instance lock (and is
 // therefore allowed to run exit cleanup such as the database backup).
 bool library_exec(string[] mounts) {
@@ -191,6 +224,7 @@ bool library_exec(string[] mounts) {
         library_window.mounted_camera_shell_notification(mount, true);
 
     library_window.show_all();
+    library_window.finish_initial_placement();
     log_startup_stage("show_all");
     // Process the initial expose synchronously: --import exits as soon as the
     // import finishes, often before an idle can run, and we still want a
@@ -203,32 +237,13 @@ bool library_exec(string[] mounts) {
         // welcome dialog would otherwise block an unattended run.
         run_commandline_import(CommandlineOptions.import_dir);
     } else {
-        CrashReporter.show_pending_reports(library_window);
-
-        if (Config.get_instance().get_show_welcome_dialog() &&
-            LibraryPhoto.global.get_count() == 0) {
-            WelcomeDialog welcome = new WelcomeDialog(library_window);
-            Config.get_instance().set_show_welcome_dialog(
-                welcome.execute(out do_system_pictures_import));
-        } else {
-            Config.get_instance().set_show_welcome_dialog(false);
-        }
-
-        // Existing testers upgrade into this prompt too, even when their
-        // library is not empty and the welcome dialog is long gone.  Closing
-        // the window leaves the choice undecided so it is asked again later.
-        if (CrashReporter.consent_needed()) {
-            CrashReport.Consent consent = CrashReporter.ask_for_consent(library_window);
-            if (consent != CrashReport.Consent.UNDECIDED) {
-                CrashReporter.set_consent(consent);
-                if (consent == CrashReport.Consent.ENABLED)
-                    CrashReporter.start_monitor("library");
-            }
-        }
+        // Let the window manager place the main window before showing modal
+        // first-run dialogs or starting an import that changes its contents.
+        GLib.Timeout.add(100, () => {
+            run_first_run_startup(library_window);
+            return false;
+        });
     }
-    
-    if (do_system_pictures_import)
-        run_system_pictures_import();
     
     log_startup_stage("Gtk.main()");
     debug("%lf seconds to Gtk.main()", startup_timer.elapsed());
@@ -319,6 +334,7 @@ void editing_exec(string filename) {
     
     DirectWindow direct_window = new DirectWindow(initial_file);
     direct_window.show_all();
+    direct_window.finish_initial_placement();
     
     debug("%lf seconds to Gtk.main()", startup_timer.elapsed());
     

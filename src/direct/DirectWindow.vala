@@ -77,7 +77,8 @@ public class DirectWindow : AppWindow {
         if (!get_direct_page().check_quit())
             return;
 
-        Config.get_instance().set_direct_window_state(maximized, dimensions);
+        Config.get_instance().set_direct_window_state(maximized,
+            get_window_dimensions_for_save());
         
         base.on_quit();
     }

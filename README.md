@@ -488,9 +488,21 @@ back in.
 ## Building from source
 
 The build uses Vala 0.56 and a few libraries that are no longer packaged on
-current distributions. A ready-to-use toolchain is included in the separate
-`shotbetter-buildenv` tarball. See `BUILDING.md` for the details and the
-package names for Debian, Fedora and Arch.
+current distributions. A ready-to-use toolchain is distributed as the separate
+`shotbetter-buildenv` tarball. Install the packages listed in `BUILDING.md`,
+then download `shotbetter-*-buildenv-x86_64.tar.xz` from the
+[latest release](https://github.com/Laki2128/shotbetter/releases/latest) and
+extract it next to the source checkout:
+
+```sh
+cd /path/to/shotbetter
+tar -C .. -xJf /path/to/shotbetter-0.1.0-buildenv-x86_64.tar.xz
+```
+
+This creates `/path/to/shotbetter-buildenv`; use the version shown on the
+release page. To keep it elsewhere, point `SHOTBETTER_BUILDENV` at the
+directory containing `valac` and `sysroot`. See `BUILDING.md` for details and
+the package names for Debian, Fedora and Arch.
 
 Quick build:
 

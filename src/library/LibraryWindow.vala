@@ -1023,7 +1023,8 @@ public class LibraryWindow : AppWindow {
     }
     
     protected override void on_quit() {
-        Config.get_instance().set_library_window_state(maximized, dimensions);
+        Config.get_instance().set_library_window_state(maximized,
+            get_window_dimensions_for_save());
 
         Config.get_instance().set_sidebar_position(client_paned.position);
 
@@ -1037,7 +1038,7 @@ public class LibraryWindow : AppWindow {
     }
     
     private void on_file_import() {
-        Gtk.FileChooserDialog import_dialog = new Gtk.FileChooserDialog(_("Import From Folder"), null,
+        Gtk.FileChooserDialog import_dialog = new Gtk.FileChooserDialog(_("Import From Folder"), this,
             Gtk.FileChooserAction.SELECT_FOLDER, Gtk.Stock.CANCEL, Gtk.ResponseType.CANCEL, 
             Gtk.Stock.OK, Gtk.ResponseType.OK);
         import_dialog.set_local_only(false);
@@ -1045,21 +1046,40 @@ public class LibraryWindow : AppWindow {
         import_dialog.set_current_folder(import_dir);
         
         int response = import_dialog.run();
-        
+
+        // Copy everything needed from the chooser before destroying it.  The
+        // copy/move prompt must not open while the modal chooser is still
+        // visible, or window managers may stack the prompt behind it.
+        GLib.SList<string>? uris = null;
+        string? current_folder = import_dialog.get_current_folder();
+        bool all_inside_library = true;
+
         if (response == Gtk.ResponseType.OK) {
-            // force file linking if directory is inside current library directory
-            Gtk.ResponseType copy_files_response =
-                AppDirs.is_in_import_dir(File.new_for_uri(import_dialog.get_uri()))
-                    ? Gtk.ResponseType.REJECT : copy_files_dialog();
+            uris = import_dialog.get_uris();
+            foreach (string uri in uris) {
+                if (!AppDirs.is_in_import_dir(File.new_for_uri(uri))) {
+                    all_inside_library = false;
+                    break;
+                }
+            }
+        }
+
+        import_dialog.destroy();
+
+        if (response == Gtk.ResponseType.OK && uris != null) {
+            // Force file linking if every selected directory is inside the
+            // current library directory.
+            Gtk.ResponseType copy_files_response = all_inside_library
+                ? Gtk.ResponseType.REJECT : copy_files_dialog();
             
             if (copy_files_response != Gtk.ResponseType.CANCEL) {
-                dispatch_import_jobs(import_dialog.get_uris(), "folders", 
+                dispatch_import_jobs(uris, "folders",
                     copy_files_response == Gtk.ResponseType.ACCEPT);
             }
         }
-        
-        import_dir = import_dialog.get_current_folder();
-        import_dialog.destroy();
+
+        if (current_folder != null)
+            import_dir = current_folder;
     }
     
     protected override void update_common_action_availability(Page? old_page, Page? new_page) {

@@ -5,6 +5,32 @@ release. It is written in Vala and needs several libraries whose modern
 versions have incompatible APIs, so the build uses a self-contained legacy
 toolchain in the sibling directory `../shotbetter-buildenv`.
 
+## Build environment setup
+
+A fresh checkout does not contain the legacy toolchain. Before the first
+build, install the system development packages listed under
+[Dependencies](#dependencies), then download the `shotbetter-*-buildenv-x86_64.tar.xz`
+asset from the [latest GitHub release](https://github.com/Laki2128/shotbetter/releases/latest)
+and extract it **next to** the source directory:
+
+```sh
+cd /path/to/shotbetter
+tar -C .. -xJf /path/to/shotbetter-0.1.0-buildenv-x86_64.tar.xz
+```
+
+Use the version shown on the release page. The archive extracts as
+`shotbetter-buildenv`, so the result must be:
+
+```text
+/path/to/shotbetter/
+/path/to/shotbetter-buildenv/valac
+/path/to/shotbetter-buildenv/sysroot/
+```
+
+The extracted directory is ignored by this repository and can be reused for
+later builds. To keep it elsewhere, set `SHOTBETTER_BUILDENV` to the directory
+containing `valac` and `sysroot`.
+
 ## Quick build
 
 ```sh

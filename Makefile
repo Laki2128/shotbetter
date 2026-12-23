@@ -67,6 +67,7 @@ UNUNITIZED_SRC_FILES = \
 	DragAndDropHandler.vala \
 	SortedList.vala \
 	Dimensions.vala \
+	WindowGeometry.vala \
 	Box.vala \
 	Photo.vala \
 	LibraryPhoto.vala \

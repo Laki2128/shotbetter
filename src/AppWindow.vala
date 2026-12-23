@@ -263,6 +263,15 @@ public abstract class PageWindow : Gtk.Window {
 // notifications Page is expecting when switching back and forth.
 public abstract class AppWindow : PageWindow {
     public const int DND_ICON_SCALE = 128;
+
+    // Window-manager decorations are outside the client size.  These
+    // conservative allowances keep the title bar on screen on small desktops
+    // whose frame extents are not known until the window is mapped.
+    private const int FRAME_WIDTH_ALLOWANCE = 32;
+    private const int FRAME_HEIGHT_ALLOWANCE = 48;
+    private const uint INITIAL_PLACEMENT_SETTLE_MSEC = 100;
+
+    private bool initial_placement_started = false;
     
     protected static AppWindow instance = null;
     
@@ -301,10 +310,11 @@ public abstract class AppWindow : PageWindow {
             Config.get_instance().get_direct_window_state(out maximized, out dimensions);
         }
 
+        dimensions = fit_dimensions_to_workarea(dimensions, null);
         set_default_size(dimensions.width, dimensions.height);
 
-        if (maximized)
-            maximize();
+        // Maximization is requested by finish_initial_placement() after the
+        // window has been mapped, which is what most window managers expect.
 
         assert(command_manager == null);
         command_manager = new CommandManager();
@@ -402,6 +412,131 @@ public abstract class AppWindow : PageWindow {
 
     public static FullscreenWindow get_fullscreen() {
         return fullscreen_window;
+    }
+
+    private static Gdk.Rectangle get_monitor_workarea(Gdk.Screen screen, int monitor) {
+        Gdk.Rectangle monitor_area;
+        screen.get_monitor_geometry(monitor, out monitor_area);
+
+        // GDK 2 has no monitor-workarea accessor.  Read the root property that
+        // window managers publish and intersect it with this monitor so panels
+        // and docks are excluded.
+        Gdk.Window root = screen.get_root_window();
+        Gdk.Atom actual_type = Gdk.Atom.intern("NONE", false);
+        int actual_format = 0;
+        uchar[] data = new uchar[0];
+        bool have_workarea = root != null && Gdk.property_get(root,
+            Gdk.Atom.intern("_NET_WORKAREA", false), Gdk.Atom.intern("CARDINAL", false),
+            0, 4, 0, out actual_type, out actual_format, out data)
+            && actual_format == 32 && data.length >= 4;
+
+        if (!have_workarea)
+            return monitor_area;
+
+        // GDK returns format-32 properties as an array of gulong items.
+        ulong* values = (ulong*) data;
+        int workarea_x = (int) values[0];
+        int workarea_y = (int) values[1];
+        int workarea_width = (int) values[2];
+        int workarea_height = (int) values[3];
+
+        int left = int.max(monitor_area.x, workarea_x);
+        int top = int.max(monitor_area.y, workarea_y);
+        int right = int.min(monitor_area.x + monitor_area.width,
+            workarea_x + workarea_width);
+        int bottom = int.min(monitor_area.y + monitor_area.height,
+            workarea_y + workarea_height);
+
+        if (right > left && bottom > top) {
+            Gdk.Rectangle area = Gdk.Rectangle();
+            area.x = left;
+            area.y = top;
+            area.width = right - left;
+            area.height = bottom - top;
+            return area;
+        }
+
+        return monitor_area;
+    }
+
+    protected Dimensions fit_dimensions_to_workarea(Dimensions desired, Gdk.Window? target) {
+        Gdk.Screen screen = get_screen();
+        int monitor = screen.get_primary_monitor();
+        if (monitor < 0)
+            monitor = 0;
+
+        if (target != null) {
+            int target_monitor = screen.get_monitor_at_window(target);
+            if (target_monitor >= 0)
+                monitor = target_monitor;
+        }
+
+        Gdk.Rectangle area = get_monitor_workarea(screen, monitor);
+        int width, height;
+        WindowGeometry.constrain_size(desired.width, desired.height, area.width, area.height,
+            FRAME_WIDTH_ALLOWANCE, FRAME_HEIGHT_ALLOWANCE, out width, out height);
+
+        return Dimensions(width, height);
+    }
+
+    // Returns the size to persist.  A non-maximized window is clamped to its
+    // monitor so a bad saved size cannot make it start off screen next time.
+    protected Dimensions get_window_dimensions_for_save() {
+        if (maximized)
+            return dimensions;
+
+        return fit_dimensions_to_workarea(dimensions, get_window());
+    }
+
+    // Call after show_all().  It lets the window manager map and place the
+    // window before applying the saved maximized state, then makes a single
+    // check that the title bar did not end up outside the work area.
+    public void finish_initial_placement() {
+        if (initial_placement_started)
+            return;
+
+        initial_placement_started = true;
+
+        if (maximized) {
+            maximize();
+            return;
+        }
+
+        GLib.Timeout.add(INITIAL_PLACEMENT_SETTLE_MSEC, () => {
+            constrain_initial_frame();
+            return false;
+        });
+    }
+
+    private void constrain_initial_frame() {
+        if (maximized)
+            return;
+
+        Gdk.Window? gdk_window = get_window();
+        if (gdk_window == null)
+            return;
+
+        Gdk.Rectangle frame;
+        gdk_window.get_frame_extents(out frame);
+        if (frame.width <= 0 || frame.height <= 0)
+            return;
+
+        Gdk.Screen screen = get_screen();
+        int monitor = screen.get_monitor_at_window(gdk_window);
+        if (monitor < 0)
+            monitor = 0;
+
+        Gdk.Rectangle area = get_monitor_workarea(screen, monitor);
+        int x, y;
+        WindowGeometry.constrain_frame_position(frame.x, frame.y, frame.width, frame.height,
+            area.x, area.y, area.width, area.height, out x, out y);
+
+        if (x == frame.x && y == frame.y)
+            return;
+
+        int window_x, window_y;
+        gdk_window.get_position(out window_x, out window_y);
+        move(window_x + (x - frame.x), window_y + (y - frame.y));
     }
 
     public static Gtk.Builder create_builder(string glade_filename = "shotbetter.glade", void *user = null) {
