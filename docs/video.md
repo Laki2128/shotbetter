@@ -25,5 +25,7 @@
   `play_video()` falls back to the old `AppInfo.launch_default_for_uri()`
   behaviour.
 - Switching away from the player page pauses playback.  Closing the page calls
-  `Player.close()` and releases the mpv context.  Do not add database writes or
-  schema changes to the player; videos remain ordinary library entries.
+  `Player.close()` and releases the mpv context.  It returns to the page from
+  which playback was opened (or the main library page if that page no longer
+  exists).  Do not add database writes or schema changes to the player; videos
+  remain ordinary library entries.

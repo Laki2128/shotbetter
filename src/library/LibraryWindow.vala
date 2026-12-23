@@ -1520,9 +1520,16 @@ public class LibraryWindow : AppWindow {
     }
     
     private bool open_video_page(string path, string? title, Page? return_page, File? temp_file) {
+        // A null return page means the page visible now.  When replacing the
+        // video while the player is already shown, keep the page the user
+        // originally came from rather than making the player its own target.
+        Page? origin = return_page != null ? return_page : get_current_page();
+        if (origin == video_page)
+            origin = video_return_page;
+
         if (video_page != null) {
             File? old_temp = video_temp_file;
-            video_return_page = return_page;
+            video_return_page = origin;
             video_temp_file = temp_file;
             switch_to_page(video_page);
             video_page.open_path(path, title);
@@ -1541,7 +1548,7 @@ public class LibraryWindow : AppWindow {
             return false;
         
         video_page = new Library.VideoPlayerPage(player);
-        video_return_page = return_page;
+        video_return_page = origin;
         video_temp_file = temp_file;
         show_transient_page(video_page);
         video_page.open_path(path, title);
