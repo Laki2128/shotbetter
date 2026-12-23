@@ -103,6 +103,8 @@ add hard drive support (it adds the photos to a database on the hard drive, and 
 
 move extended info to a sidebar
 
+TRAY ICON - apple photos takes "days-weeks" to scan photos. tray icon could help optimise shotbetter by letting it run in the background as a service.
+
 
 ## 2. Smart library
 
