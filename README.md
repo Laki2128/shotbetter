@@ -6,10 +6,10 @@ tag and rate them, and handles basic editing, slideshows, printing and export.
 It is a fork of Shotwell 0.10.1, so it uses the GTK2 interface from that
 release.
 
-**Downloads:** [GitHub Releases](https://github.com/Laki2128/shotbetter/releases)  
-**Bug reports and feature requests:** [GitHub Issues](https://github.com/Laki2128/shotbetter/issues)  
+**Downloads:** [Gitea Releases](https://git.lakiweb.net/laki/shotbetter/releases)  
+**Bug reports and feature requests:** [Gitea Issues](https://git.lakiweb.net/laki/shotbetter/issues)  
 **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Security:** [SECURITY.md](SECURITY.md)  
-**Maintainer:** laki <mail@lakiweb.net> · **Development mirror:** [git.lakiweb.net/laki/shotbetter](https://git.lakiweb.net/laki/shotbetter)
+**Maintainer:** laki <mail@lakiweb.net> · **GitHub mirror:** [Laki2128/shotbetter](https://github.com/Laki2128/shotbetter)
 
 Shotbetter keeps its own library in `~/.shotbetter`, separate from any
 installed Shotwell copy. Your original photo files are not moved or changed
@@ -25,7 +25,7 @@ cd shotbetter
 ```
 
 Download the package for your system from the
-[latest GitHub release](https://github.com/Laki2128/shotbetter/releases/latest).
+[latest Gitea release](https://git.lakiweb.net/laki/shotbetter/releases/latest).
 
 ### Debian or Ubuntu
 
@@ -491,7 +491,7 @@ The build uses Vala 0.56 and a few libraries that are no longer packaged on
 current distributions. A ready-to-use toolchain is distributed as the separate
 `shotbetter-buildenv` tarball. Install the packages listed in `BUILDING.md`,
 then download `shotbetter-*-buildenv-x86_64.tar.xz` from the
-[latest release](https://github.com/Laki2128/shotbetter/releases/latest) and
+[latest Gitea release](https://git.lakiweb.net/laki/shotbetter/releases/latest) and
 extract it next to the source checkout:
 
 ```sh
@@ -579,9 +579,8 @@ SHOTBETTER_VERSION=0.1.0 SHOTBETTER_RELEASE=alpha ./packaging/build-packages.sh
 
 The `origin` remote is the Gitea development repository at
 `git.lakiweb.net` and `github` is the public GitHub repository. The hosted
-release setup and the Gitea mirror are documented in `CI.md` and
-`BUILDING.md`; report bugs through
-[GitHub Issues](https://github.com/Laki2128/shotbetter/issues) or the
+release setup and the GitHub mirror are documented in `CI.md` and
+`BUILDING.md`; report bugs through the
 [Gitea tracker](https://git.lakiweb.net/laki/shotbetter/issues). See
 `CONTRIBUTING.md` before opening a pull request.
 
