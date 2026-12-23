@@ -80,6 +80,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
     private OneShotScheduler? zoom_quality_scheduler = null;
     private OneShotScheduler? zoom_detail_scheduler = null;
     private Gdk.Point zoom_pan_start_point;
+    private Gdk.Point zoom_pan_start_center;
     private bool is_pan_in_progress = false;
     private double saved_slider_val = 0.0;
     private ZoomBuffer? zoom_buffer = null;
@@ -1308,6 +1309,7 @@ public abstract class EditingHostPage : SinglePhotoPage {
         if ((current_tool == null) && (zoom_slider.get_value() != 0.0)) {
             zoom_pan_start_point.x = (int) event.x;
             zoom_pan_start_point.y = (int) event.y;
+            zoom_pan_start_center = get_zoom_state().get_viewport_center();
             is_pan_in_progress = true;
             suspend_cursor_hiding();
 
@@ -1431,9 +1433,10 @@ public abstract class EditingHostPage : SinglePhotoPage {
             int delta_x = ((int) event.x) - zoom_pan_start_point.x;
             int delta_y = ((int) event.y) - zoom_pan_start_point.y;
 
-            Gdk.Point viewport_center = get_zoom_state().get_viewport_center();
-            viewport_center.x -= delta_x;
-            viewport_center.y -= delta_y;
+            Gdk.Point viewport_center = {
+                zoom_pan_start_center.x - delta_x,
+                zoom_pan_start_center.y - delta_y
+            };
 
             ZoomState zoom_state = ZoomState.pan(get_zoom_state(), viewport_center);
             set_zoom_state(zoom_state);

@@ -521,10 +521,19 @@ public struct ZoomState {
         int zoomed_width = get_zoomed_width();
         int zoomed_height = get_zoomed_height();
 
-        viewport_center.x = viewport_center.x.clamp(viewport_dimensions.width / 2,
-            zoomed_width - (viewport_dimensions.width / 2) - 1);
-        viewport_center.y = viewport_center.y.clamp(viewport_dimensions.height / 2,
-            zoomed_height - (viewport_dimensions.height / 2) - 1);
+        if (zoomed_width > viewport_dimensions.width) {
+            viewport_center.x = viewport_center.x.clamp(viewport_dimensions.width / 2,
+                zoomed_width - (viewport_dimensions.width / 2));
+        } else {
+            viewport_center.x = zoomed_width / 2;
+        }
+
+        if (zoomed_height > viewport_dimensions.height) {
+            viewport_center.y = viewport_center.y.clamp(viewport_dimensions.height / 2,
+                zoomed_height - (viewport_dimensions.height / 2));
+        } else {
+            viewport_center.y = zoomed_height / 2;
+        }
     }
     
     private void center_viewport() {
